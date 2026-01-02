@@ -6,6 +6,8 @@ from sklearn.metrics import accuracy_score, classification_report, confusion_mat
 import xgboost as xgb
 import matplotlib.pyplot as plt
 from datetime import datetime
+import pickle
+import os
 
 def load_and_validate_data():
     features = pd.read_csv("engineered_features.csv", low_memory=False)
@@ -132,6 +134,16 @@ for run in range(n_runs):
         best_model = xgb_model
         best_scaler = scaler
         best_test_df = test_df.copy()
+
+# Save the best model, scaler, and feature columns
+print("\nSaving model...")
+with open('model.pkl', 'wb') as f:
+    pickle.dump(best_model, f)
+with open('scaler.pkl', 'wb') as f:
+    pickle.dump(best_scaler, f)
+with open('feature_columns.pkl', 'wb') as f:
+    pickle.dump(feature_columns, f)
+print("Model saved successfully!")
 
 
 # post-training printouts
