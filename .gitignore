@@ -17,6 +17,9 @@ Back-End/data/raw/
 Back-End/data/processed/
 Back-End/data/engineered_features.csv
 
+# Generated reports and analysis outputs
+Back-End/reports/
+
 # Node
 node_modules/
 npm-debug.log*

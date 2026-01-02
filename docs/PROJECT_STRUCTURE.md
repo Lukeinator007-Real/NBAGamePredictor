@@ -23,11 +23,10 @@ Back-End/
 │   └── app.py                    # Main API application
 │
 ├── models/                        # Model Training
-│   ├── XGBoostModel.py           # XGBoost classifier training
-│   └── Model.py                  # Alternative LSTM model (legacy)
+│   └── ComprehensiveGameWinnerModel.py  # XGBoost classifier training
 │
 ├── data_pipeline/                 # Data Processing
-│   ├── feature_engineering.py    # Create features from processed data
+│   ├── comprehensive_feature_engineering.py  # Create comprehensive features
 │   ├── build_datasets.py         # Build structured datasets from raw data
 │   ├── validate_csvs.py          # Validate data integrity
 │   └── analyze_generated_datasets.py  # Dataset quality analysis
@@ -45,13 +44,19 @@ Back-End/
 │   │   ├── player_game_features.csv
 │   │   └── player_season_features.csv
 │   │
-│   ├── engineered_features.csv   # Final features for model training
-│   └── dataset_quality_report.json
+│   └── engineered_features.csv   # Final features for model training
 │
 ├── saved_models/                  # Trained Model Artifacts
 │   ├── model.pkl                 # Trained XGBoost model
 │   ├── scaler.pkl                # Feature scaler
 │   └── feature_columns.pkl       # Feature column names
+│
+├── reports/                      # Analysis and Reports
+│   ├── dataset_quality_report.json  # Dataset quality analysis
+│   ├── feature_correlations.csv    # Feature correlation analysis
+│   ├── feature_importance.csv      # Feature importance rankings
+│   ├── validation_results.csv      # Model validation results
+│   └── model_analysis.png         # Model performance visualizations
 │
 └── config/                        # Configuration
     ├── requirements.txt           # Python dependencies
@@ -75,8 +80,9 @@ Front-End/
 │   ├── App.css                   # Application styles
 │   ├── index.js                  # React entry point
 │   ├── index.css                 # Global styles
-│   └── components/               # React Components
-│       ├── TeamPicker.js         # Team selection component
+│   ├── components/               # React Components
+│   │   └── TeamPicker.js         # Team selection component
+│   └── data/                     # Static Data Files
 │       └── team_info.json        # Team data and logos
 │
 ├── public/                        # Static Assets
@@ -128,12 +134,9 @@ docs/
 ├── QUICK_INSTALL_NODEJS.md      # Quick Node.js setup
 ├── QUICK_FIX_NODEJS.md          # Node.js troubleshooting
 ├── PYCHARM_SETUP.md             # PyCharm IDE configuration
-├── TRACKED_FILES_SUMMARY.md     # Git tracking information
 ├── FUTURE_IMPROVEMENTS.md       # Advanced feature ideas
-├── STRUCTURE.md                 # Back-End structure details
-├── REORGANIZATION_COMPLETE.md  # Reorganization notes
-├── REORGANIZATION_SUMMARY.md    # Reorganization summary
-├── UPDATES_IMPLEMENTED.md       # Updates implementation log
+├── COMPREHENSIVE_MODEL_APPROACH.md  # Comprehensive model documentation
+├── NEXT_STEPS_AFTER_TRAINING.md # Post-training guide
 └── QUICK_START.md               # Quick start reference
 ```
 
@@ -157,11 +160,11 @@ Processed Data (data/processed/)
     ├── player_game_features.csv
     └── player_season_features.csv
     ↓
-feature_engineering.py
+comprehensive_feature_engineering.py
     ↓
 Engineered Features (data/engineered_features.csv)
     ↓
-XGBoostModel.py
+ComprehensiveGameWinnerModel.py
     ↓
 Trained Model (saved_models/)
     ├── model.pkl

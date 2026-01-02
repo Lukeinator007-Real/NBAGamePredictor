@@ -29,16 +29,18 @@ install_dependencies.bat
 
 3. If you don't have `engineered_features.csv`, run feature engineering first:
 ```bash
-py feature_engineering.py
+cd Back-End\data_pipeline
+py comprehensive_feature_engineering.py
 # OR
-python feature_engineering.py
+python comprehensive_feature_engineering.py
 ```
 
 4. Train and save the model:
 ```bash
-py XGBoostModel.py
+cd Back-End\models
+py ComprehensiveGameWinnerModel.py
 # OR
-python XGBoostModel.py
+python ComprehensiveGameWinnerModel.py
 ```
 
 This will create:
@@ -121,8 +123,8 @@ The frontend will open automatically in your browser at `http://localhost:3000`
 ## Troubleshooting
 
 ### Model not found error
-- Make sure you've run `XGBoostModel.py` to train and save the model
-- Check that `model.pkl`, `scaler.pkl`, and `feature_columns.pkl` exist in the `Back-End` directory
+- Make sure you've run `ComprehensiveGameWinnerModel.py` to train and save the model
+- Check that `model.pkl`, `scaler.pkl`, and `feature_columns.pkl` exist in the `Back-End/saved_models` directory
 
 ### CORS errors
 - Make sure the backend server is running on port 5000
@@ -134,8 +136,12 @@ The frontend will open automatically in your browser at `http://localhost:3000`
 - Make sure both servers are running simultaneously
 
 ### Data files missing
-- You need `preprocessed_h2h.csv` in the `Back-End` directory
-- Run `feature_engineering.py` to generate `engineered_features.csv`
+- You need the processed datasets in `Back-End/data/processed/`:
+  - `game_level_features.csv`
+  - `team_level_features.csv`
+  - `player_game_features.csv`
+  - `player_season_features.csv`
+- Run `comprehensive_feature_engineering.py` to generate `engineered_features.csv`
 
 ## Project Structure
 

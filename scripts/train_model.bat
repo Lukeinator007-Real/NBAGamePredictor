@@ -34,10 +34,10 @@ echo.
 echo ========================================
 echo Model training complete!
 echo Check saved_models folder for:
-echo   - feature_correlations.csv (top correlated features)
-echo   - feature_importance.csv (most important features)
-echo   - validation_results.csv (prediction validation)
-echo   - model_analysis.png (visualizations)
+echo   - reports/feature_correlations.csv (top correlated features)
+echo   - reports/feature_importance.csv (most important features)
+echo   - reports/validation_results.csv (prediction validation)
+echo   - reports/model_analysis.png (visualizations)
 echo ========================================
 pause
 

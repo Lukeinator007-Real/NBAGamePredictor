@@ -10,23 +10,23 @@ Your model training generated several important files in `Back-End/saved_models/
 - **`model.pkl`** - The trained XGBoost model
 - **`scaler.pkl`** - Feature scaler for predictions
 - **`feature_columns.pkl`** - List of features used
-- **`feature_correlations.csv`** - Features ranked by correlation with game winners
-- **`feature_importance.csv`** - Features ranked by model importance
-- **`validation_results.csv`** - All predictions vs actual results
-- **`model_analysis.png`** - Visualizations of model performance
+- **`Back-End/reports/feature_correlations.csv`** - Features ranked by correlation with game winners
+- **`Back-End/reports/feature_importance.csv`** - Features ranked by model importance
+- **`Back-End/reports/validation_results.csv`** - All predictions vs actual results
+- **`Back-End/reports/model_analysis.png`** - Visualizations of model performance
 
 ### Review the Results:
 
 1. **Check Model Accuracy:**
-   - Open `Back-End/saved_models/validation_results.csv` to see prediction accuracy
-   - Look at `model_analysis.png` for visual performance metrics
+   - Open `Back-End/reports/validation_results.csv` to see prediction accuracy
+   - Look at `Back-End/reports/model_analysis.png` for visual performance metrics
 
 2. **See Most Important Features:**
-   - Open `Back-End/saved_models/feature_importance.csv`
+   - Open `Back-End/reports/feature_importance.csv`
    - These are the features the model finds most useful for predictions
 
 3. **View Correlations:**
-   - Open `Back-End/saved_models/feature_correlations.csv`
+   - Open `Back-End/reports/feature_correlations.csv`
    - See which features correlate most with game winners
 
 ## 🚀 Step 2: Start the Backend API Server
@@ -140,8 +140,8 @@ This will:
 - Verify CORS is enabled in the API
 
 ### Predictions seem off?
-- Review `validation_results.csv` to see model accuracy
-- Check `feature_importance.csv` to understand what the model values
+- Review `Back-End/reports/validation_results.csv` to see model accuracy
+- Check `Back-End/reports/feature_importance.csv` to understand what the model values
 - Consider retraining with different parameters
 
 ## 📚 Additional Resources

@@ -36,7 +36,7 @@ Before training, the model:
 - Calculates correlation of every feature with `home_win` (the target)
 - Identifies the top 30 features with highest correlation
 - Shows which features favor home wins vs away wins
-- Saves correlation analysis to `saved_models/feature_correlations.csv`
+- Saves correlation analysis to `reports/feature_correlations.csv`
 
 ### 3. **Model Training & Validation**
 
@@ -60,13 +60,13 @@ For each game in the test set:
 - Compares to actual winner
 - Tracks correct/incorrect predictions
 - Shows sample predictions with probabilities
-- Saves all validation results to `saved_models/validation_results.csv`
+- Saves all validation results to `reports/validation_results.csv`
 
 ### 5. **Feature Importance**
 
 After training:
 - Shows top 30 most important features for predictions
-- Saves feature importance to `saved_models/feature_importance.csv`
+- Saves feature importance to `reports/feature_importance.csv`
 - Creates visualizations showing:
   - Feature importance rankings
   - Confusion matrix
@@ -122,10 +122,10 @@ After training, check `Back-End/saved_models/` for:
 - `model.pkl` - Trained model
 - `scaler.pkl` - Feature scaler
 - `feature_columns.pkl` - List of features used
-- `feature_correlations.csv` - Correlation analysis
-- `feature_importance.csv` - Feature importance rankings
-- `validation_results.csv` - All predictions vs actual results
-- `model_analysis.png` - Visualizations
+- `reports/feature_correlations.csv` - Correlation analysis
+- `reports/feature_importance.csv` - Feature importance rankings
+- `reports/validation_results.csv` - All predictions vs actual results
+- `reports/model_analysis.png` - Visualizations
 
 ## Usage
 

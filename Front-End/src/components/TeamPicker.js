@@ -1,6 +1,6 @@
 import React from 'react';
 import { Select, MenuItem, FormControl, InputLabel } from '@mui/material';
-import teamAssets from './team_info.json';
+import teamAssets from '../data/team_info.json';
 
 function TeamPicker(props) {
 

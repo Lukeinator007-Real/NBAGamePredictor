@@ -75,8 +75,9 @@ def analyze_correlations(features):
     # Save correlation analysis
     corr_df = pd.DataFrame(sorted_correlations, columns=['Feature', 'Correlation'])
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    corr_path = os.path.join(base_dir, "saved_models", "feature_correlations.csv")
-    os.makedirs(os.path.dirname(corr_path), exist_ok=True)
+    reports_dir = os.path.join(base_dir, "reports")
+    os.makedirs(reports_dir, exist_ok=True)
+    corr_path = os.path.join(reports_dir, "feature_correlations.csv")
     corr_df.to_csv(corr_path, index=False)
     print(f"\n✓ Saved correlation analysis to {corr_path}")
     
@@ -291,13 +292,15 @@ def train_and_validate_model(features, feature_cols):
         pickle.dump(feature_cols, f)
     print(f"✓ Saved feature columns to {feature_path}")
     
-    # Save feature importance
-    importance_path = os.path.join(saved_models_dir, 'feature_importance.csv')
+    # Save feature importance and validation results to reports directory
+    reports_dir = os.path.join(base_dir, "reports")
+    os.makedirs(reports_dir, exist_ok=True)
+    
+    importance_path = os.path.join(reports_dir, 'feature_importance.csv')
     feature_importance.to_csv(importance_path, index=False)
     print(f"✓ Saved feature importance to {importance_path}")
     
-    # Save validation results
-    validation_path = os.path.join(saved_models_dir, 'validation_results.csv')
+    validation_path = os.path.join(reports_dir, 'validation_results.csv')
     test_df[['gameId', 'gameDate', 'home_teamName', 'away_teamName', 
              'predicted_home_win', 'predicted_home_win_prob', 
              'actual_home_win', 'correct']].to_csv(validation_path, index=False)
@@ -359,7 +362,9 @@ def train_and_validate_model(features, feature_cols):
     axes[1, 1].tick_params(axis='x', rotation=45)
     
     plt.tight_layout()
-    viz_path = os.path.join(saved_models_dir, 'model_analysis.png')
+    reports_dir = os.path.join(base_dir, "reports")
+    os.makedirs(reports_dir, exist_ok=True)
+    viz_path = os.path.join(reports_dir, 'model_analysis.png')
     plt.savefig(viz_path, dpi=150, bbox_inches='tight')
     print(f"✓ Saved visualization to {viz_path}")
     plt.close()

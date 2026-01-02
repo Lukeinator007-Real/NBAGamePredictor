@@ -223,12 +223,14 @@ def main():
         full_report[name] = analyze_file(name, path)
 
     # Save report
-    report_path = os.path.join(BASE_DIR, "dataset_quality_report.json")
+    reports_dir = os.path.join(BASE_DIR, "reports")
+    os.makedirs(reports_dir, exist_ok=True)
+    report_path = os.path.join(reports_dir, "dataset_quality_report.json")
     with open(report_path, "w") as f:
         json.dump(full_report, f, indent=4)
 
     print("\n==============================================================")
-    print(" Analysis Complete — Results saved to dataset_quality_report.json")
+    print(f" Analysis Complete — Results saved to {report_path}")
     print("==============================================================\n")
 
 

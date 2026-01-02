@@ -13,7 +13,7 @@ The Back-End has been organized into a clear structure by purpose:
 - **`data/`** - All data files (raw, processed, engineered)
 - **`config/`** - Configuration files
 
-See **`STRUCTURE.md`** for detailed documentation of the folder organization.
+See **[docs/PROJECT_STRUCTURE.md](../docs/PROJECT_STRUCTURE.md)** for detailed documentation of the folder organization.
 
 ## Setup
 
@@ -67,9 +67,9 @@ Before running the API server, you need to train and save the model:
 
 ```bash
 cd Back-End\models
-py XGBoostModel.py
+py ComprehensiveGameWinnerModel.py
 # OR
-python XGBoostModel.py
+python ComprehensiveGameWinnerModel.py
 ```
 
 This will:
@@ -134,9 +134,8 @@ Health check endpoint to verify the server is running and model is loaded.
 ### Directory Structure
 
 - **`api/app.py`** - Flask API server with prediction endpoints
-- **`models/XGBoostModel.py`** - Trains and saves the XGBoost model
-- **`models/Model.py`** - Alternative LSTM model (legacy)
-- **`data_pipeline/feature_engineering.py`** - Creates engineered features
+- **`models/ComprehensiveGameWinnerModel.py`** - Trains and saves the XGBoost model
+- **`data_pipeline/comprehensive_feature_engineering.py`** - Creates comprehensive engineered features
 - **`data_pipeline/build_datasets.py`** - Builds structured datasets from raw CSV files
 - **`data_pipeline/validate_csvs.py`** - Validates required columns and data integrity
 - **`data_pipeline/analyze_generated_datasets.py`** - Dataset quality analysis
@@ -144,5 +143,6 @@ Health check endpoint to verify the server is running and model is loaded.
 - **`config/requirements.txt`** - Python dependencies
 - **`data/`** - All data files (raw, processed, engineered features)
 - **`saved_models/`** - Trained model files (.pkl)
+- **`reports/`** - Analysis outputs and reports (CSV, JSON, PNG)
 
-See **`STRUCTURE.md`** for complete directory documentation.
+See **[docs/PROJECT_STRUCTURE.md](../docs/PROJECT_STRUCTURE.md)** for complete directory documentation.

@@ -99,7 +99,7 @@ The project uses structured datasets in `Back-End/data/processed/`:
 Generate features from processed data:
 ```bash
 cd Back-End\data_pipeline
-py feature_engineering.py
+py comprehensive_feature_engineering.py
 ```
 
 ### Model Training
@@ -107,7 +107,7 @@ py feature_engineering.py
 Train the XGBoost model:
 ```bash
 cd Back-End\models
-py XGBoostModel.py
+py ComprehensiveGameWinnerModel.py
 ```
 
 ## 📊 Model Performance

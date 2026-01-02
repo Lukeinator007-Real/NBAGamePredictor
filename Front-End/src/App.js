@@ -2,7 +2,7 @@ import React, {useEffect, useState} from 'react';
 import { Typography, Container, Slider, Box, CircularProgress, Alert } from '@mui/material';
 import TeamPicker from './components/TeamPicker';
 import axios from 'axios';
-import teamAssets from './components/team_info.json';
+import teamAssets from './data/team_info.json';
 import './App.css';
 
 const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000';
