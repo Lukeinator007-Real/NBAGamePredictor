@@ -1,22 +1,63 @@
 import React, {useEffect, useState} from 'react';
-import { Typography, Container, Slider, Box } from '@mui/material';
+import { Typography, Container, Slider, Box, CircularProgress, Alert } from '@mui/material';
 import TeamPicker from './components/TeamPicker';
 import axios from 'axios';
 import teamAssets from './components/team_info.json';
 import './App.css';
 
+const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000';
+
 function App() {
   const [homeTeam, setHomeTeam] = useState(null);
   const [guestTeam, setGuestTeam] = useState(null);
-  //const [homeTeamData, setHomeTeamData] = useState(null);
-  //const [guestTeamData, setGuestTeamData] = useState(null);
-  const [winningTeam, setWinningTeam] = useState("");
-  const [winningTeamPercentage, setWinningTeamPercentage] = useState(0);
+  const [winningTeam, setWinningTeam] = useState(null);
+  const [winningTeamPercentage, setWinningTeamPercentage] = useState(50);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
+  const [prediction, setPrediction] = useState(null);
 
-  // useEffect(() => {
-  //   // setHomeTeamData(teamAssets.teams.find(item => item.team === homeTeam));
-  //   // setGuestTeamData(teamAssets.teams.find(item => item.team === guestTeam));
-  // }, [homeTeam, guestTeam])
+  useEffect(() => {
+    // Make prediction when both teams are selected
+    if (homeTeam && guestTeam) {
+      makePrediction();
+    } else {
+      // Reset prediction when teams are deselected
+      setPrediction(null);
+      setWinningTeamPercentage(50);
+      setWinningTeam(null);
+    }
+  }, [homeTeam, guestTeam]);
+
+  const makePrediction = async () => {
+    if (!homeTeam || !guestTeam) return;
+    
+    setLoading(true);
+    setError(null);
+    
+    try {
+      const response = await axios.post(`${API_URL}/api/predict`, {
+        homeTeam: homeTeam,
+        awayTeam: guestTeam
+      });
+      
+      const data = response.data;
+      setPrediction(data);
+      
+      if (data.prediction === 'home') {
+        setWinningTeam(homeTeam);
+        setWinningTeamPercentage(data.homeWinProbability * 100);
+      } else {
+        setWinningTeam(guestTeam);
+        setWinningTeamPercentage(data.awayWinProbability * 100);
+      }
+    } catch (err) {
+      console.error('Prediction error:', err);
+      setError(err.response?.data?.error || 'Failed to get prediction. Make sure the backend server is running.');
+      setWinningTeamPercentage(50);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
     <div className='App'>
@@ -53,38 +94,82 @@ function App() {
         />
         </Container>
         <Container sx={{
-          height: '25vh',
+          minHeight: '25vh',
           width: '75vh',
           display: 'flex',
-          justifyContent: 'space-evenly',
+          flexDirection: 'column',
+          justifyContent: 'center',
           alignItems: 'center',
-          padding: '10px',
+          padding: '20px',
+          gap: '20px',
         }}>
-          {(homeTeam && guestTeam) && <Slider sx={{
-            height: 10,
-            padding: '15px 0',
-            color: 'transparent',
-    
-            '& .MuiSlider-thumb': {
-              display: 'none',
-            },
-    
-            '& .MuiSlider-track': {
-              backgroundColor: homeTeam.primary_color,
-              border: '2px solid ' + homeTeam.secondary_color,
-              borderRadius: 2,
-            },
-    
-            '& .MuiSlider-rail': {
-              backgroundColor: guestTeam.primary_color,
-              border: '2px solid ' + guestTeam.secondary_color,
-              borderRadius: 2,
-              opacity: 1,
-            },
-
-          }}
-          defaultValue={50}
-          />}  
+          {error && (
+            <Alert severity="error" sx={{ width: '100%', maxWidth: '600px' }}>
+              {error}
+            </Alert>
+          )}
+          
+          {(homeTeam && guestTeam) && (
+            <>
+              {loading ? (
+                <CircularProgress />
+              ) : (
+                <>
+                  <Slider 
+                    sx={{
+                      width: '100%',
+                      maxWidth: '600px',
+                      height: 10,
+                      padding: '15px 0',
+                      color: 'transparent',
+              
+                      '& .MuiSlider-thumb': {
+                        display: 'none',
+                      },
+              
+                      '& .MuiSlider-track': {
+                        backgroundColor: homeTeam.primary_color,
+                        border: '2px solid ' + homeTeam.secondary_color,
+                        borderRadius: 2,
+                      },
+              
+                      '& .MuiSlider-rail': {
+                        backgroundColor: guestTeam.primary_color,
+                        border: '2px solid ' + guestTeam.secondary_color,
+                        borderRadius: 2,
+                        opacity: 1,
+                      },
+                    }}
+                    value={winningTeamPercentage}
+                    min={0}
+                    max={100}
+                    disabled
+                  />
+                  {prediction && (
+                    <Box sx={{ textAlign: 'center', mt: 2 }}>
+                      <Typography variant="h6" sx={{ mb: 1 }}>
+                        Prediction
+                      </Typography>
+                      <Typography variant="h5" sx={{ 
+                        fontWeight: 'bold',
+                        color: winningTeam === homeTeam ? homeTeam.primary_color : guestTeam.primary_color
+                      }}>
+                        {winningTeam === homeTeam ? homeTeam.full_name : guestTeam.full_name}
+                      </Typography>
+                      <Typography variant="body1" sx={{ mt: 1 }}>
+                        {winningTeamPercentage.toFixed(1)}% win probability
+                      </Typography>
+                      <Typography variant="body2" sx={{ mt: 1, color: 'text.secondary' }}>
+                        {prediction.homeWinProbability > prediction.awayWinProbability 
+                          ? `${homeTeam.full_name}: ${(prediction.homeWinProbability * 100).toFixed(1)}%`
+                          : `${guestTeam.full_name}: ${(prediction.awayWinProbability * 100).toFixed(1)}%`}
+                      </Typography>
+                    </Box>
+                  )}
+                </>
+              )}
+            </>
+          )}
         </Container>
     </div>
   );
