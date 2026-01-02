@@ -74,7 +74,7 @@ def load_model():
         print("Model files not found. Please train the model first by running XGBoostModel.py")
         return False
 
-def get_team_stats_from_data(team_abbr, features_df):
+def get_team_stats_from_data(team_abbr, features_df, feature_columns):
     """Get the most recent stats for a team from the engineered features"""
     # Try to find team by matching team name
     team_full_name = TEAM_MAPPING.get(team_abbr.lower(), "")
@@ -100,44 +100,58 @@ def get_team_stats_from_data(team_abbr, features_df):
     # Determine if team was home or away
     is_home = team_name_keyword.lower() in str(most_recent['home_teamName']).lower()
     
-    if is_home:
-        # Extract home team features
-        stats = {
-            'home_last_5_teamScore': most_recent.get('home_last_5_teamScore', 100),
-            'home_last_5_fieldGoalsPercentage': most_recent.get('home_last_5_fieldGoalsPercentage', 0.45),
-            'home_last_5_threePointersPercentage': most_recent.get('home_last_5_threePointersPercentage', 0.35),
-            'home_last_5_freeThrowsPercentage': most_recent.get('home_last_5_freeThrowsPercentage', 0.75),
-            'home_last_5_reboundsTotal': most_recent.get('home_last_5_reboundsTotal', 45),
-            'home_last_5_assists': most_recent.get('home_last_5_assists', 25),
-            'home_last_5_turnovers': most_recent.get('home_last_5_turnovers', 15),
-            'home_last_5_steals': most_recent.get('home_last_5_steals', 8),
-            'home_last_5_blocks': most_recent.get('home_last_5_blocks', 5),
-            'home_last_5_plusMinusPoints': most_recent.get('home_last_5_plusMinusPoints', 0),
-            'home_last_5_win': most_recent.get('home_last_5_win', 0.5),
-            'home_days_rest': most_recent.get('home_days_rest', 2)
-        }
-    else:
-        # Extract away team features
-        stats = {
-            'home_last_5_teamScore': most_recent.get('away_last_5_teamScore', 100),
-            'home_last_5_fieldGoalsPercentage': most_recent.get('away_last_5_fieldGoalsPercentage', 0.45),
-            'home_last_5_threePointersPercentage': most_recent.get('away_last_5_threePointersPercentage', 0.35),
-            'home_last_5_freeThrowsPercentage': most_recent.get('away_last_5_freeThrowsPercentage', 0.75),
-            'home_last_5_reboundsTotal': most_recent.get('away_last_5_reboundsTotal', 45),
-            'home_last_5_assists': most_recent.get('away_last_5_assists', 25),
-            'home_last_5_turnovers': most_recent.get('away_last_5_turnovers', 15),
-            'home_last_5_steals': most_recent.get('away_last_5_steals', 8),
-            'home_last_5_blocks': most_recent.get('away_last_5_blocks', 5),
-            'home_last_5_plusMinusPoints': most_recent.get('away_last_5_plusMinusPoints', 0),
-            'home_last_5_win': most_recent.get('away_last_5_win', 0.5),
-            'home_days_rest': most_recent.get('away_days_rest', 2)
-        }
+    # Extract all available features dynamically
+    stats = {}
+    for col in feature_columns:
+        if col in most_recent:
+            stats[col] = most_recent[col]
+        else:
+            # Provide default values based on feature type
+            if 'home_' in col or 'away_' in col:
+                prefix = 'home_' if is_home else 'away_'
+                if col.startswith(prefix):
+                    # Try to get value, otherwise use default
+                    if 'last_5_teamScore' in col:
+                        stats[col] = 100
+                    elif 'fieldGoalsPercentage' in col or 'fg_pct' in col:
+                        stats[col] = 0.45
+                    elif 'threePointersPercentage' in col or '3p_pct' in col:
+                        stats[col] = 0.35
+                    elif 'freeThrowsPercentage' in col or 'ft_pct' in col:
+                        stats[col] = 0.75
+                    elif 'reboundsTotal' in col or 'rebounds' in col:
+                        stats[col] = 45
+                    elif 'assists' in col:
+                        stats[col] = 25
+                    elif 'turnovers' in col:
+                        stats[col] = 15
+                    elif 'steals' in col:
+                        stats[col] = 7
+                    elif 'blocks' in col:
+                        stats[col] = 5
+                    elif 'plusMinusPoints' in col or 'plus_minus' in col:
+                        stats[col] = 0
+                    elif 'win' in col:
+                        stats[col] = 0.5
+                    elif 'days_rest' in col:
+                        stats[col] = 2
+                    elif 'season_avg' in col:
+                        stats[col] = 100 if 'pts' in col else 0.45
+                    elif 'recent_player' in col:
+                        stats[col] = 0
+                    elif 'roster_' in col:
+                        stats[col] = 15.0 if 'per' in col else 0.0
+                    else:
+                        stats[col] = 0
     
     return stats
 
 def create_prediction_features(home_team_abbr, away_team_abbr):
-    """Create feature vector for prediction"""
+    """Create feature vector for prediction using all available features"""
     global feature_columns
+    
+    if feature_columns is None:
+        return None
     
     # Try to load engineered features to get real stats
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -151,85 +165,65 @@ def create_prediction_features(home_team_abbr, away_team_abbr):
             pass
     
     # Get stats for both teams
-    home_stats = get_team_stats_from_data(home_team_abbr, features_df) if features_df is not None else None
-    away_stats = get_team_stats_from_data(away_team_abbr, features_df) if features_df is not None else None
+    home_stats = get_team_stats_from_data(home_team_abbr, features_df, feature_columns) if features_df is not None else None
+    away_stats = get_team_stats_from_data(away_team_abbr, features_df, feature_columns) if features_df is not None else None
     
-    # If we couldn't get real stats, use default/average values
-    if home_stats is None:
-        home_stats = {
-            'home_last_5_teamScore': 110,
-            'home_last_5_fieldGoalsPercentage': 0.46,
-            'home_last_5_threePointersPercentage': 0.36,
-            'home_last_5_freeThrowsPercentage': 0.78,
-            'home_last_5_reboundsTotal': 44,
-            'home_last_5_assists': 26,
-            'home_last_5_turnovers': 14,
-            'home_last_5_steals': 7,
-            'home_last_5_blocks': 5,
-            'home_last_5_plusMinusPoints': 2,
-            'home_last_5_win': 0.55,
-            'home_days_rest': 2
-        }
+    # Build feature vector dynamically based on feature_columns
+    feature_vector = []
     
-    if away_stats is None:
-        away_stats = {
-            'away_last_5_teamScore': 108,
-            'away_last_5_fieldGoalsPercentage': 0.45,
-            'away_last_5_threePointersPercentage': 0.35,
-            'away_last_5_freeThrowsPercentage': 0.77,
-            'away_last_5_reboundsTotal': 43,
-            'away_last_5_assists': 25,
-            'away_last_5_turnovers': 15,
-            'away_last_5_steals': 7,
-            'away_last_5_blocks': 4,
-            'away_last_5_plusMinusPoints': 0,
-            'away_last_5_win': 0.50,
-            'away_days_rest': 2
-        }
-    else:
-        # Convert away stats to proper feature names
-        away_stats = {
-            'away_last_5_teamScore': away_stats['home_last_5_teamScore'],
-            'away_last_5_fieldGoalsPercentage': away_stats['home_last_5_fieldGoalsPercentage'],
-            'away_last_5_threePointersPercentage': away_stats['home_last_5_threePointersPercentage'],
-            'away_last_5_freeThrowsPercentage': away_stats['home_last_5_freeThrowsPercentage'],
-            'away_last_5_reboundsTotal': away_stats['home_last_5_reboundsTotal'],
-            'away_last_5_assists': away_stats['home_last_5_assists'],
-            'away_last_5_turnovers': away_stats['home_last_5_turnovers'],
-            'away_last_5_steals': away_stats['home_last_5_steals'],
-            'away_last_5_blocks': away_stats['home_last_5_blocks'],
-            'away_last_5_plusMinusPoints': away_stats['home_last_5_plusMinusPoints'],
-            'away_last_5_win': away_stats['home_last_5_win'],
-            'away_days_rest': away_stats['home_days_rest']
-        }
-    
-    # Combine into feature vector in the correct order
-    feature_vector = [
-        home_stats['home_last_5_teamScore'],
-        home_stats['home_last_5_fieldGoalsPercentage'],
-        home_stats['home_last_5_threePointersPercentage'],
-        home_stats['home_last_5_freeThrowsPercentage'],
-        home_stats['home_last_5_reboundsTotal'],
-        home_stats['home_last_5_assists'],
-        home_stats['home_last_5_turnovers'],
-        home_stats['home_last_5_steals'],
-        home_stats['home_last_5_blocks'],
-        home_stats['home_last_5_plusMinusPoints'],
-        home_stats['home_last_5_win'],
-        away_stats['away_last_5_teamScore'],
-        away_stats['away_last_5_fieldGoalsPercentage'],
-        away_stats['away_last_5_threePointersPercentage'],
-        away_stats['away_last_5_freeThrowsPercentage'],
-        away_stats['away_last_5_reboundsTotal'],
-        away_stats['away_last_5_assists'],
-        away_stats['away_last_5_turnovers'],
-        away_stats['away_last_5_steals'],
-        away_stats['away_last_5_blocks'],
-        away_stats['away_last_5_plusMinusPoints'],
-        away_stats['away_last_5_win'],
-        home_stats['home_days_rest'],
-        away_stats['away_days_rest']
-    ]
+    for col in feature_columns:
+        value = None
+        
+        # Try to get value from home_stats or away_stats
+        if home_stats is not None and col in home_stats:
+            value = home_stats[col]
+        elif away_stats is not None:
+            # Check if this is a home feature that should come from away team's away stats
+            if col.startswith('home_') and away_stats is not None:
+                # Try to find corresponding away feature
+                away_col = col.replace('home_', 'away_')
+                if away_col in away_stats:
+                    value = away_stats[away_col]
+            elif col.startswith('away_') and away_stats is not None:
+                if col in away_stats:
+                    value = away_stats[col]
+        
+        # If still no value, use default based on feature type
+        if value is None or pd.isna(value):
+            if 'last_5_teamScore' in col:
+                value = 100
+            elif 'fieldGoalsPercentage' in col or 'fg_pct' in col:
+                value = 0.45
+            elif 'threePointersPercentage' in col or '3p_pct' in col:
+                value = 0.35
+            elif 'freeThrowsPercentage' in col or 'ft_pct' in col:
+                value = 0.75
+            elif 'reboundsTotal' in col or 'rebounds' in col:
+                value = 45
+            elif 'assists' in col:
+                value = 25
+            elif 'turnovers' in col:
+                value = 15
+            elif 'steals' in col:
+                value = 7
+            elif 'blocks' in col:
+                value = 5
+            elif 'plusMinusPoints' in col or 'plus_minus' in col:
+                value = 0
+            elif 'win' in col:
+                value = 0.5
+            elif 'days_rest' in col:
+                value = 2
+            elif 'season_avg' in col:
+                value = 100 if 'pts' in col else 0.45
+            elif 'recent_player' in col:
+                value = 0
+            elif 'roster_' in col:
+                value = 15.0 if 'per' in col else 0.0
+            else:
+                value = 0
+        
+        feature_vector.append(value)
     
     return np.array(feature_vector).reshape(1, -1)
 
@@ -255,6 +249,9 @@ def predict():
         
         # Create feature vector
         features = create_prediction_features(home_abbr, away_abbr)
+        
+        if features is None:
+            return jsonify({'error': 'Could not create feature vector. Model may not be properly loaded.'}), 500
         
         # Scale features
         features_scaled = scaler.transform(features)
