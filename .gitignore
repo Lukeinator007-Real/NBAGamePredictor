@@ -11,6 +11,12 @@ ENV/
 *.pkl
 *.pickle
 
+# Data files (too large for git)
+*.csv
+Back-End/data/raw/
+Back-End/data/processed/
+Back-End/data/engineered_features.csv
+
 # Node
 node_modules/
 npm-debug.log*

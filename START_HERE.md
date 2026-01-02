@@ -48,11 +48,17 @@ This will create:
 
 ## Step 2: Start the Backend API Server
 
-In the `Back-End` directory, run:
+In the `Back-End/api` directory, run:
 ```bash
+cd Back-End\api
 py app.py
 # OR
 python app.py
+```
+
+**Or use the batch file:**
+```bash
+start_backend.bat
 ```
 
 The server will start on `http://localhost:5000`
@@ -96,7 +102,7 @@ start_frontend.bat
 
 **Option 2: Manual installation:**
 ```bash
-cd Front-End/main
+cd Front-End
 npm install    # First time only
 npm start      # Start the React app
 ```
@@ -135,20 +141,21 @@ The frontend will open automatically in your browser at `http://localhost:3000`
 
 ```
 NBAGamePredictor-1/
-├── Back-End/
-│   ├── app.py                 # Flask API server
-│   ├── XGBoostModel.py        # Model training script
-│   ├── feature_engineering.py # Feature creation
-│   ├── requirements.txt       # Python dependencies
-│   └── *.csv                  # Data files
-├── Front-End/
-│   └── main/
-│       ├── src/
-│       │   ├── App.js         # Main React component
-│       │   └── components/    # React components
-│       └── package.json       # Node dependencies
+├── Back-End/                 # Python backend and ML models
+│   ├── api/                  # Flask API server
+│   ├── models/               # Model training scripts
+│   ├── data_pipeline/        # Data processing
+│   ├── data/                 # Data files
+│   └── config/               # Configuration
+├── Front-End/                # React frontend
+│   ├── src/                  # React source code
+│   └── public/               # Static assets
+├── scripts/                  # Utility scripts
+├── docs/                     # Documentation
 └── START_HERE.md             # This file
 ```
+
+See **[docs/PROJECT_STRUCTURE.md](docs/PROJECT_STRUCTURE.md)** for detailed structure.
 
 ## Next Steps
 

@@ -1,0 +1,47 @@
+# Quick Fix: Node.js Installed but Not Recognized
+
+## If you installed Node.js via Chocolatey:
+
+**The installation message says:**
+> "Environment Vars (like PATH) have changed. Close/reopen your shell to see the changes (or in powershell/cmd.exe just type `refreshenv`)."
+
+### Solution 1: Use refreshenv (Easiest)
+```powershell
+refreshenv
+node --version
+npm --version
+```
+
+### Solution 2: Close and Reopen Terminal
+1. Close your current terminal/IDE completely
+2. Open a new terminal/IDE
+3. Node.js should now be available
+
+### Solution 3: Use the Updated Scripts
+The batch files (`start_frontend.bat` and `install_frontend_dependencies.bat`) now automatically run `refreshenv` if Chocolatey is detected.
+
+## Verify Installation
+
+After refreshing, test:
+```bash
+node --version   # Should show v24.12.0
+npm --version    # Should show 11.6.2
+```
+
+## Next Steps
+
+Once Node.js is working:
+
+1. **Install frontend dependencies:**
+   ```bash
+   cd Front-End
+   npm install
+   ```
+
+2. **Start the frontend:**
+   ```bash
+   npm start
+   ```
+
+Or just double-click `start_frontend.bat` - it will handle everything automatically!
+

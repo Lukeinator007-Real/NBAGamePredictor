@@ -2,21 +2,71 @@
 
 This directory contains the backend code for the NBA Game Predictor application.
 
+## 📁 Directory Structure
+
+The Back-End has been organized into a clear structure by purpose:
+
+- **`api/`** - Flask API server
+- **`models/`** - Model training scripts
+- **`saved_models/`** - Trained model files (.pkl)
+- **`data_pipeline/`** - Data processing and feature engineering
+- **`data/`** - All data files (raw, processed, engineered)
+- **`config/`** - Configuration files
+
+See **`STRUCTURE.md`** for detailed documentation of the folder organization.
+
 ## Setup
 
 1. Install Python dependencies:
 ```bash
 # On Windows, use:
-py -m pip install flask flask-cors pandas numpy scikit-learn xgboost matplotlib
+cd Back-End\config
+py -m pip install -r requirements.txt
 # OR
-python -m pip install flask flask-cors pandas numpy scikit-learn xgboost
+python -m pip install -r requirements.txt
 ```
+
+## Data Pipeline
+
+The project now uses structured processed datasets located in `data/processed/`:
+
+- **`game_level_features.csv`** - Game-by-game statistics for matchups
+- **`team_level_features.csv`** - Team season-level statistics  
+- **`player_game_features.csv`** - Player performance in individual games
+- **`player_season_features.csv`** - Player season-level statistics
+
+### Building Datasets (If Needed)
+
+If you have raw data files in `data/raw/`, you can rebuild the processed datasets:
+
+```bash
+cd Back-End\data_pipeline
+
+# Discover schema from raw CSV files
+py build_datasets.py --discover
+
+# Build merged datasets (team, player, game level)
+py build_datasets.py --merge
+
+# Validate generated CSV files
+py validate_csvs.py
+
+# Analyze dataset quality
+py analyze_generated_datasets.py
+```
+
+This creates structured datasets in `data/processed/`:
+- `team_level_features.csv` - Team season statistics
+- `player_season_features.csv` - Player season aggregates
+- `player_game_features.csv` - Player game statistics
+- `game_level_features.csv` - Game-level features with matchups
 
 ## Training the Model
 
 Before running the API server, you need to train and save the model:
 
 ```bash
+cd Back-End\models
 py XGBoostModel.py
 # OR
 python XGBoostModel.py
@@ -32,6 +82,7 @@ This will:
 After training the model, start the Flask API server:
 
 ```bash
+cd Back-End\api
 py app.py
 # OR
 python app.py
@@ -80,8 +131,18 @@ Health check endpoint to verify the server is running and model is loaded.
 
 ## Files
 
-- `feature_engineering.py` - Creates engineered features from raw data
-- `XGBoostModel.py` - Trains and saves the XGBoost model
-- `app.py` - Flask API server
-- `engineered_features.csv` - Processed features dataset
-- `preprocessed_h2h.csv` - Preprocessed game data
+### Directory Structure
+
+- **`api/app.py`** - Flask API server with prediction endpoints
+- **`models/XGBoostModel.py`** - Trains and saves the XGBoost model
+- **`models/Model.py`** - Alternative LSTM model (legacy)
+- **`data_pipeline/feature_engineering.py`** - Creates engineered features
+- **`data_pipeline/build_datasets.py`** - Builds structured datasets from raw CSV files
+- **`data_pipeline/validate_csvs.py`** - Validates required columns and data integrity
+- **`data_pipeline/analyze_generated_datasets.py`** - Dataset quality analysis
+- **`config/schema_config.json`** - Configuration for dataset building
+- **`config/requirements.txt`** - Python dependencies
+- **`data/`** - All data files (raw, processed, engineered features)
+- **`saved_models/`** - Trained model files (.pkl)
+
+See **`STRUCTURE.md`** for complete directory documentation.

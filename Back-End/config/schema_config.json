@@ -1,0 +1,163 @@
+{
+  "team_abbrev_file": "Team Abbrev.csv",
+
+  "team_merge_keys": ["season", "abbreviation"],
+
+  "team_columns": {
+    "Team Stats Per Game.csv": [
+      "mp_per_game", "fg_per_game", "fga_per_game", "fg_percent",
+      "x3p_per_game", "x3pa_per_game", "x3p_percent",
+      "x2p_per_game", "x2pa_per_game", "x2p_percent",
+      "ft_per_game", "fta_per_game", "ft_percent",
+      "orb_per_game", "drb_per_game", "trb_per_game",
+      "ast_per_game", "stl_per_game", "blk_per_game",
+      "tov_per_game", "pf_per_game", "pts_per_game",
+      "season", "abbreviation"
+    ],
+
+    "Team Stats Per 100 Poss.csv": [
+      "fg_per_100_poss", "fga_per_100_poss", "fg_percent",
+      "x3p_per_100_poss", "x3pa_per_100_poss", "x3p_percent",
+      "x2p_per_100_poss", "x2pa_per_100_poss", "x2p_percent",
+      "ft_per_100_poss", "fta_per_100_poss", "ft_percent",
+      "orb_per_100_poss", "drb_per_100_poss", "trb_per_100_poss",
+      "ast_per_100_poss", "stl_per_100_poss", "blk_per_100_poss",
+      "tov_per_100_poss", "pf_per_100_poss", "pts_per_100_poss",
+      "season", "abbreviation"
+    ],
+
+    "Opponent Stats Per Game.csv": [
+      "opp_fg_per_game", "opp_fga_per_game", "opp_fg_percent",
+      "opp_x3p_per_game", "opp_x3pa_per_game", "opp_x3p_percent",
+      "opp_x2p_per_game", "opp_x2pa_per_game", "opp_x2p_percent",
+      "opp_ft_per_game", "opp_fta_per_game", "opp_ft_percent",
+      "opp_orb_per_game", "opp_drb_per_game", "opp_trb_per_game",
+      "opp_ast_per_game", "opp_stl_per_game", "opp_blk_per_game",
+      "opp_tov_per_game", "opp_pf_per_game", "opp_pts_per_game",
+      "season", "abbreviation"
+    ],
+
+    "Opponent Stats Per 100 Poss.csv": [
+      "opp_fg_per_100_poss", "opp_fga_per_100_poss", "opp_fg_percent",
+      "opp_x3p_per_100_poss", "opp_x3pa_per_100_poss", "opp_x3p_percent",
+      "opp_x2p_per_100_poss", "opp_x2pa_per_100_poss", "opp_x2p_percent",
+      "opp_ft_per_100_poss", "opp_fta_per_100_poss", "opp_ft_percent",
+      "opp_orb_per_100_poss", "opp_drb_per_100_poss", "opp_trb_per_100_poss",
+      "opp_ast_per_100_poss", "opp_stl_per_100_poss", "opp_blk_per_100_poss",
+      "opp_tov_per_100_poss", "opp_pf_per_100_poss", "opp_pts_per_100_poss",
+      "season", "abbreviation"
+    ],
+
+    "Team Totals.csv": [
+      "fg", "fga", "fg_percent",
+      "x3p", "x3pa", "x3p_percent",
+      "x2p", "x2pa", "x2p_percent",
+      "ft", "fta", "ft_percent",
+      "orb", "drb", "trb",
+      "ast", "stl", "blk",
+      "tov", "pf", "pts",
+      "season", "abbreviation"
+    ]
+  },
+
+  "player_season_merge_keys": ["player_id", "season"],
+
+  "player_season_columns": {
+    "Advanced.csv": [
+      "per", "ts_percent", "x3p_ar", "f_tr",
+      "orb_percent", "drb_percent", "trb_percent",
+      "ast_percent", "stl_percent", "blk_percent",
+      "tov_percent", "usg_percent", "ows", "dws",
+      "ws", "ws_48", "obpm", "dbpm", "bpm", "vorp",
+      "player_id", "season", "team"
+    ],
+
+    "Player Totals.csv": [
+      "g", "gs", "mp",
+      "fg", "fga", "fg_percent",
+      "x3p", "x3pa", "x3p_percent",
+      "x2p", "x2pa", "x2p_percent",
+      "ft", "fta", "ft_percent",
+      "orb", "drb", "trb",
+      "ast", "stl", "blk",
+      "tov", "pf", "pts",
+      "player_id", "season", "team"
+    ],
+
+    "Per 100 Poss.csv": [
+      "fg_per_100_poss", "fga_per_100_poss", "fg_percent",
+      "x3p_per_100_poss", "x3pa_per_100_poss", "x3p_percent",
+      "x2p_per_100_poss", "x2pa_per_100_poss", "x2p_percent",
+      "e_fg_percent", "ft_per_100_poss", "fta_per_100_poss", "ft_percent",
+      "orb_per_100_poss", "drb_per_100_poss", "trb_per_100_poss",
+      "ast_per_100_poss", "stl_per_100_poss", "blk_per_100_poss",
+      "tov_per_100_poss", "pf_per_100_poss", "pts_per_100_poss",
+      "o_rtg", "d_rtg",
+      "player_id", "season", "team"
+    ],
+
+    "Player Shooting.csv": [
+      "fg_percent", "avg_dist_fga",
+      "percent_fga_from_x2p_range", "percent_fga_from_x0_3_range",
+      "percent_fga_from_x3_10_range", "percent_fga_from_x10_16_range",
+      "percent_fga_from_x16_3p_range", "percent_fga_from_x3p_range",
+      "fg_percent_from_x2p_range", "fg_percent_from_x0_3_range",
+      "fg_percent_from_x3_10_range", "fg_percent_from_x10_16_range",
+      "fg_percent_from_x16_3p_range", "fg_percent_from_x3p_range",
+      "percent_assisted_x2p_fg", "percent_assisted_x3p_fg",
+      "percent_dunks_of_fga", "num_of_dunks",
+      "percent_corner_3s_of_3pa", "corner_3_point_percent",
+      "player_id", "season", "team"
+    ],
+
+    "Player Play By Play.csv": [
+      "pg_percent", "sg_percent", "sf_percent",
+      "pf_percent", "c_percent",
+      "on_court_plus_minus_per_100_poss",
+      "net_plus_minus_per_100_poss",
+      "bad_pass_turnover", "lost_ball_turnover",
+      "shooting_foul_committed", "offensive_foul_committed",
+      "shooting_foul_drawn", "offensive_foul_drawn",
+      "points_generated_by_assists", "and1", "fga_blocked",
+      "player_id", "season", "team"
+    ],
+
+    "Player Season Info.csv": [
+      "experience", "player_id", "season", "team"
+    ]
+  },
+
+  "player_game_file": "PlayerStatistics.csv",
+
+  "player_game_columns": {
+    "PlayerStatistics.csv": [
+      "personId", "gameId", "gameDateTimeEst",
+      "playerteamName", "opponentteamName",
+      "numMinutes", "points", "assists", "blocks", "steals",
+      "fieldGoalsAttempted", "fieldGoalsMade", "fieldGoalsPercentage",
+      "threePointersAttempted", "threePointersMade", "threePointersPercentage",
+      "freeThrowsAttempted", "freeThrowsMade", "freeThrowsPercentage",
+      "reboundsDefensive", "reboundsOffensive", "reboundsTotal",
+      "foulsPersonal", "turnovers", "plusMinusPoints"
+    ]
+  },
+
+  "game_merge_keys": ["gameId", "teamId"],
+
+  "game_columns": {
+    "Games.csv": [
+      "gameId", "gameDateTimeEst",
+      "hometeamId", "awayteamId",
+      "hometeamCity", "awayteamCity",
+      "hometeamName", "awayteamName",
+      "homeScore", "awayScore", "winner"
+    ],
+
+    "TeamStatistics.csv": [
+      "gameId", "teamId",
+      "win", "teamScore", "opponentScore",
+      "assists", "blocks", "steals",
+      "reboundsTotal", "turnovers", "plusMinusPoints"
+    ]
+  }
+}
