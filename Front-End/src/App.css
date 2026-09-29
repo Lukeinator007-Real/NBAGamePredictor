@@ -1,5 +1,7 @@
+/* height:100vh clipped any content taller than the viewport -- the app now has
+   tabs and tables below the fold, so it must be min-height. */
 .App {
-  background-color: lightgray;
-  height: 100vh;
+  min-height: 100vh;
   margin: 0;
+  background-color: #F3F4F6;
 }

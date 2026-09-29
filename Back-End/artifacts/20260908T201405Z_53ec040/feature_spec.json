@@ -1,0 +1,106 @@
+{
+  "names": [
+    "D_elo",
+    "D_talent",
+    "D_pm",
+    "D_avail",
+    "D_n_rot",
+    "D_hhi",
+    "D_rest",
+    "D_b2b",
+    "D_std_net",
+    "is_playoff"
+  ],
+  "features": [
+    {
+      "name": "D_elo",
+      "group": "team_strength",
+      "null_policy": "REQUIRED",
+      "prior": null,
+      "lo": -600,
+      "hi": 600,
+      "description": "Elo rating difference, home minus away (home court lives in the intercept)"
+    },
+    {
+      "name": "D_talent",
+      "group": "player_talent",
+      "null_policy": "IMPUTE_PRIOR",
+      "prior": 0.0,
+      "lo": -15,
+      "hi": 15,
+      "description": "Minutes-weighted career Game Score per 36 of the projected rotation"
+    },
+    {
+      "name": "D_pm",
+      "group": "player_talent",
+      "null_policy": "IMPUTE_PRIOR",
+      "prior": 0.0,
+      "lo": -20,
+      "hi": 20,
+      "description": "Minutes-weighted career plus-minus per 36"
+    },
+    {
+      "name": "D_avail",
+      "group": "availability",
+      "null_policy": "IMPUTE_PRIOR",
+      "prior": 0.0,
+      "lo": -1,
+      "hi": 1,
+      "description": "Share of projected minutes expected to be available"
+    },
+    {
+      "name": "D_n_rot",
+      "group": "rotation_shape",
+      "null_policy": "IMPUTE_PRIOR",
+      "prior": 0.0,
+      "lo": -12,
+      "hi": 12,
+      "description": "Rotation depth: players projected above the minutes threshold"
+    },
+    {
+      "name": "D_hhi",
+      "group": "rotation_shape",
+      "null_policy": "IMPUTE_PRIOR",
+      "prior": 0.0,
+      "lo": -1,
+      "hi": 1,
+      "description": "Minutes concentration (Herfindahl) of the projected rotation"
+    },
+    {
+      "name": "D_rest",
+      "group": "rest_schedule",
+      "null_policy": "REQUIRED",
+      "prior": null,
+      "lo": -6,
+      "hi": 6,
+      "description": "Days rest, clipped to [0,6] because the effect reverses past +2 (rust)"
+    },
+    {
+      "name": "D_b2b",
+      "group": "rest_schedule",
+      "null_policy": "REQUIRED",
+      "prior": null,
+      "lo": -1,
+      "hi": 1,
+      "description": "Back-to-back indicator difference"
+    },
+    {
+      "name": "D_std_net",
+      "group": "team_form",
+      "null_policy": "IMPUTE_PRIOR",
+      "prior": 0.0,
+      "lo": -40,
+      "hi": 40,
+      "description": "Season-to-date net rating difference"
+    },
+    {
+      "name": "is_playoff",
+      "group": "context",
+      "null_policy": "REQUIRED",
+      "prior": null,
+      "lo": 0,
+      "hi": 1,
+      "description": "Playoff/play-in flag; home advantage is materially larger there"
+    }
+  ]
+}

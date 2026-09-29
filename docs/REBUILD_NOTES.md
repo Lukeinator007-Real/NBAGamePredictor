@@ -1,0 +1,263 @@
+# NBA Game Predictor — Rebuild Notes
+
+Running log of analysis, decisions, and progress. Newest phase at the bottom.
+
+---
+
+## Phase 0 — Baseline audit (2026-09-08)
+
+### Data inventory (all present, verified intact)
+
+| File | Rows | Notes |
+|---|---|---|
+| `data/raw/PlayerStatistics.csv` | ~1.6M | Player box score per game. The crown jewel for player-level modeling. |
+| `data/raw/TeamStatistics.csv` | 144,608 | Team-game rows, rich (paint pts, fast break, lead changes, coachId, seasonWins/Losses). |
+| `data/raw/Games.csv` | ~72k games | Game metadata incl. `gameType`, `attendance`, `arenaId`, series info. |
+| `data/processed/game_level_features.csv` | 144,608 | Team-game level merge of Games + TeamStatistics. |
+| `data/processed/player_game_features.csv` | 1,639,236 | Player-game box scores. |
+| `data/processed/player_season_features.csv` | 26,875 | Advanced: PER, TS%, BPM, VORP, WS, USG%, position shares, on-court +/-. |
+| `data/processed/team_level_features.csv` | 1,961 | Team-season aggregates incl. opponent stats (per-100-poss). |
+
+`engineered_features.csv`: **7,359 games**, 2020-07-30 → 2025-12-07, 1,157 columns.
+Home win base rate = **0.5532** (so "always pick home" = 55.3% accuracy — the floor any model must beat).
+
+### CRITICAL DEFECTS FOUND
+
+**D1 — The deployed API's predictions are meaningless.** *(severity: fatal)*
+`api/app.py::get_team_stats_from_data` pulls the team's **most recent game row** from
+`engineered_features.csv`. That row is a whole-game record containing *both* `home_*` and
+`away_*` columns. Then `create_prediction_features` does:
+```python
+if home_stats is not None and col in home_stats:
+    value = home_stats[col]
+elif away_stats is not None:   # <-- dead code
+```
+Because `most_recent` contains every feature column, `col in home_stats` is true for **all**
+columns. The entire feature vector is therefore taken from a single arbitrary historical game
+involving the home team; the away team is never consulted. The `elif` branch never executes.
+Worse: if that historical game was one where the team played *away*, the `home_*` features
+describe their opponent.
+Observed symptom: BOS(h) vs LAL -> away 76.3%; LAL(h) vs BOS -> away 64.3%. Both "away" because
+the output is a function of an unrelated past game, not the requested matchup.
+
+**D2 — Test-set leakage in model selection.** *(severity: high)*
+`ComprehensiveGameWinnerModel.py` runs 5 hyperparameter configs, passes
+`eval_set=[(X_test_scaled, y_test)]`, and keeps the one with the best **test** accuracy.
+The reported accuracy is therefore optimistically biased and is not an out-of-sample estimate.
+
+**D3 — Season-aggregate lookahead leakage.** *(severity: high)*
+`home_season_*` / `away_season_*` (94 features each) come from `team_level_features.csv`, which
+is **full-season** aggregate. `roster_*` (300 each) come from `player_season_features.csv`,
+also full-season. Predicting a January game using end-of-April season totals leaks the future.
+Rolling features are clean — they correctly use `.shift(1)`.
+
+**D4 — 90% of the data is unused.** *(severity: high)*
+Only 7,359 games engineered vs ~72k games available in `Games.csv`. Cause to be determined
+(likely an inner join against the season-level tables restricting to recent seasons).
+
+**D5 — No real player/rotation modeling.** *(severity: high — this is the user's core ask)*
+`roster_*` features are crude season aggregates (sum/mean/max) over a roster. There is no
+minutes weighting, no availability/injury handling, no rotation depth, no lineup chemistry.
+
+**D6 — No explainability.** The API returns only a probability. No reasons, no drivers.
+
+### Constraints (from user)
+- Do **not** delete `data/processed/` or `data/raw/`. Preserve both.
+- Goal: predict games using player-level detail rolled up to team strength (quality, minutes,
+  rotation, chemistry).
+- Frontend must explain *why*, surfacing insight from the data — not just a winner.
+- Later: investigate auto-refreshing data on model run.
+
+### Decisions
+- **DEC-1**: Rebuild the feature pipeline from `data/raw/` + `data/processed/` into a new
+  point-in-time-correct dataset. Leave existing CSVs untouched; write new artifacts alongside.
+- **DEC-2**: Every feature must be computable strictly from information available *before tipoff*.
+  Enforced by construction (shift/expanding) and verified by an explicit leakage audit.
+- **DEC-3**: Benchmarks the model must beat: always-home (0.553), Elo, and a market-free
+  team-strength baseline. Report calibration (Brier, log loss, reliability), not just accuracy.
+
+### D1 confirmed empirically
+
+Held the home team fixed at BOS and varied the away team across five very different opponents:
+
+| Matchup | Home win prob | Away win prob | Pick |
+|---|---|---|---|
+| BOS vs LAL | 0.236786 | 0.763214 | away |
+| BOS vs GSW | 0.236786 | 0.763214 | away |
+| BOS vs MIA | 0.236786 | 0.763214 | away |
+| BOS vs DEN | 0.236786 | 0.763214 | away |
+| BOS vs SAS | 0.236786 | 0.763214 | away |
+
+Identical to six decimal places. The opponent has **zero** effect on the prediction. This is not a
+bias to be tuned away — the deployed model output is a constant per home team.
+
+---
+
+## Phase 1 — Expert fleet analysis (in progress)
+
+Dispatched 9 domain experts (data integrity, leakage audit, NBA analytics, player/rotation modeling,
+ML methodology, explainability, backend architecture, frontend UX, data refresh), each followed by a
+skeptical reviewer tasked with refuting any recommendation that doesn't survive contact with the real
+data, then a lead architect to synthesize one buildable plan.
+
+### Phase 1 result — 19 agents, 2.09M tokens, 0 failures
+
+Full plan: [ARCHITECTURE_PLAN.md](ARCHITECTURE_PLAN.md). The lead architect **re-ran every contested
+measurement** rather than arbitrating between experts. Headlines:
+
+**Measured baseline ladder** (walk-forward, 12 test seasons 2013-2024, n=14,237, single fit per
+season, test opened once, no test-set selection):
+
+| Model | Accuracy | Log loss | Brier |
+|---|---|---|---|
+| always-home | 0.5668 | 0.6857 | 0.2463 |
+| raw Elo formula (no fitting) | 0.6527 | 0.6186 | 0.2151 |
+| logistic: Elo + rest | 0.6579 | 0.6160 | 0.2138 |
+| **logistic: Elo + rest + player layer** | **0.6683** | **0.6079** | **0.2103** |
+
+**The player layer — the user's core ask — is the single largest legitimate gain available**:
+-0.0081 logloss over Elo+rest, paired SE 0.0012, ~7 sigma. Everything the old pipeline added on top
+(season-to-date efficiency, four factors, 10-game form) is worth -0.0007 (SE 0.0004) — a tenth as
+much. Those features earn a place on the explanation panels, not in the model.
+
+**Ship target: accuracy 0.66-0.67, logloss 0.605-0.615, ECE < 0.020.** Anything >= 0.72 on a full
+season is a leakage bug, not a result. The old pipeline's claimed 0.6588 decomposes as ~0.626 true
+signal + ~2 points of season-aggregate leakage + ~0.4 points of best-of-5 test selection.
+
+### Data facts that overturn assumptions (all measured)
+
+- **Season must come from `gameId`, never from the date.** `gameId` is 8 chars; digit 0 is the class
+  ('1' preseason 1,873 / '2' regular 65,957 / '4' playoffs 4,441 / '5' play-in 31 / '6' cup final 2),
+  digits 1-2 are the season start year. `gameDate.dt.year` is correct for only **37.3%** of games and
+  the month>=8 heuristic breaks on the 164 COVID-bubble games.
+- **The player->team join is exact**: 1,639,236 / 1,639,236 = 100.0000% on
+  `(gameId, UPPER(city)|UPPER(name))`, zero fan-out.
+- **Root cause of a second silent bug**: `player_game_features.csv` stores `playerteamName`
+  UPPERCASE while `game_level_features.csv` stores it Title Case. That single case mismatch is why
+  all **108 `player_*` columns in engineered_features.csv are constant 0.0**.
+- Box-score completeness starts at season 1985 (not 1996). Player `plusMinusPoints` is fabricated
+  before 1996 — it is literally the team point differential copied onto every player row (100.0%
+  constant within team-game for every season 1985-1995).
+- `numMinutes` uses **MM.SS encoding only from season 2021** (30.04% fractional). Decode as
+  `floor(m)+(m-floor(m))*100/60`. Team minutes are clean integers — never apply the decode there.
+- Home-win base rate is **non-stationary**: 0.600 (1985+), 0.5872 (1996+), 0.5516 (2020+). The
+  0.5532 figure I quoted earlier is specific to the old 7,359-game window. Every fold must be scored
+  against **its own** always-home rate.
+- 2 of 72,304 games are placeholders with 0-0 scores and a fabricated winner (22400627, 22400988).
+- `pd.to_datetime` **crashes** on this data: 46 rows carry a UTC offset. Parse with
+  `.str.slice(0,19)` + `format='ISO8601'` to stay naive-local.
+
+### Decisions made on measurement, not preference
+
+- **Logistic regression beats XGBoost** (0.6079 vs 0.6106, paired SE 0.0006). Ship the linear model;
+  XGBoost survives only as a challenger that must win by > 1 paired SE.
+- **Platt beats isotonic** (0.6093 vs 0.6140). The model is overconfident by 1.5-3.3 points in every
+  bin above 0.35 (ECE 0.0245).
+- **Availability as a soft weight closes the deployment gap.** Weighting by
+  `projected_minutes x prior-5-game participation` scores 0.6103 vs 0.6095 with post-tipoff oracle
+  knowledge. The oracle is worth 0.0008 — so we can ship the honest number.
+- **Chemistry in the causal sense is NOT derivable.** No stint, lineup, substitution, or on/off
+  column exists in any file. Five-man lineup ratings and on/off differentials are impossible at any
+  cost. We ship *rotation continuity* (pairwise co-appearance, normalised by games played) and label
+  it exactly that. The UI gets a "what the model does not know" panel.
+- No SHAP dependency: for a logistic model `contribution_j = beta_j * (x_j - mean_j)/sd_j` is
+  **exact** and sums to `logit(p) - intercept`. Bars are in log-odds because attributions are only
+  additive there.
+- Dropped: `team_level_features.csv` entirely (full-season aggregates = the D3 leak source),
+  arena/travel/timezone features (arenaId is '0' on 18.5% of games, no coordinate table), and
+  Basketball-Reference enrichment (no id bridge; personId is an NBA int, player_id is a BBRef slug;
+  intersection empty).
+
+---
+
+## Phase 2 — Implementation (in progress)
+
+### Build complete — 16 steps, all verified
+
+Independent reproduction of the architect's measurements (I re-ran everything rather than
+trusting the report):
+
+| Quantity | Architect | Mine |
+|---|---|---|
+| Games in `Games.csv` | 72,304 | 72,304 |
+| Class counts | 2:65957 4:4441 1:1873 5:31 6:2 | identical |
+| Player->team join | 100.0000%, 0 fan-out | 100.0000%, 0 fan-out |
+| Raw Elo accuracy (2013-24) | 0.6527 | 0.6529 |
+| Raw Elo log loss | 0.6186 | 0.6181 |
+| Validation log loss | 0.6079 | 0.6078 |
+| Validation accuracy | 0.6683 | 0.6680 |
+| n_rot median / hhi mean | 8 / 0.123 | 8 / 0.1185 |
+
+**Player plus-minus boundary confirmed exactly**: share of team-games where player
+plusMinusPoints varies is 0.0000 for every season 1990-1995 and 0.9984+ from 1996. Razor sharp.
+
+### FINAL HOLDOUT (seasons 2021-2024, opened once, 4,913 games)
+
+| Model | Log loss | Accuracy | Brier | AUC | ECE |
+|---|---|---|---|---|---|
+| always-home | 0.6875 | 0.5530 | — | — | — |
+| raw Elo formula | 0.6273 | 0.6483 | — | — | — |
+| **shipped model** | **0.6176** | **0.6609** | 0.2153 | 0.7081 | 0.0148 |
+
+Brier skill vs base rate **0.1321**. Beats the raw Elo formula, which is the "has it learned
+anything" gate.
+
+**Honest note on the gates.** Accuracy 0.6609 clears the >=0.655 gate. Log loss 0.6176 **misses**
+the <=0.615 gate by 0.0026. I did not retune to fix this — tuning against a holdout is exactly the
+D2 defect. The validation block reads 0.6078 and the holdout 0.6176; the gap is real and is driven
+by 2022 (log loss 0.6420, the worst of the four). The pre-registered target band was 0.605-0.615, so
+we land just outside it. That is the honest number.
+
+### Decisions made on measurement, and the ones that went against the plan
+
+- **Rotation continuity: DROPPED.** Pre-committed gate, paired delta -0.00013 (SE 0.00013) — pure
+  noise. It almost certainly re-measures what `D_avail`/`D_n_rot`/`D_hhi` already capture. The UI
+  states that true chemistry is not computable rather than shipping a proxy that adds nothing.
+- **`is_playoff`: DROPPED.** Fitted coefficient was exactly +0.0000, because training is
+  regular-season-only so it is constant in every training row. Shipping it would have put a
+  permanently empty bar in the explanation UI.
+- **Shuffled-label control PASSES**: on permuted labels the model scores +0.0008 *worse* than the
+  base-rate entropy floor (accuracy delta +0.0001); on real labels it beats the floor by -0.0740.
+  My first version of this test hardcoded `log_loss > 0.68`, which was wrong — the correct floor is
+  the base-rate entropy (0.6712 here). Same hardcoded-baseline mistake the plan warns about.
+- **Constancy detector corrected**: it originally counted entirely-NULL groups as "constant",
+  flagging 285 pre-1996 team-seasons that simply have no player data. Coverage gaps and leakage are
+  now reported separately — conflating them would let a real leak hide behind a coverage number.
+- **Train/serve parity bug found and fixed.** The parity test caught serving 12.977 vs training
+  13.003 on team talent. Cause: training used a player's rating *as recorded at game i*; serving
+  used his last appearance's rating, which excludes that appearance. Both leak-free, but they
+  disagreed — and the training value is unreproducible at serve time because the game hasn't
+  happened. Both paths now use the POST-game rating of the most recent prior appearance: identical,
+  and strictly fresher. Metrics unchanged (0.6176/0.6609), confirming a correctness fix rather than
+  a performance hack.
+
+### Verified outcomes
+
+- **D1 is dead.** Five opponents against the same home team now give five different probabilities;
+  a test asserts it at the HTTP layer. Denver is favoured *on the road* at Boston (0.483) — an
+  answer the old model was structurally incapable of producing.
+- **Player layer works as intended.** Nikola Jokic is identified as Denver's top contributor
+  (GS/36 = 24.5, highest in the data). Marking him out swings Boston from 0.483 to 0.631,
+  **+14.75 points**, and drops Denver's talent from 13.93 to 12.10.
+- **Explanation reconciles exactly**: base 0.311 + group sum 0.2005 = 0.5115, sigma(0.5115) = 0.6252.
+  Asserted every request and in tests.
+- **Latency**: server-side p50 **0.9 ms** (old code spent 0.61 s per request just reading a CSV).
+- **31 tests pass**, including the leakage detector validated against the OLD artifact — it catches
+  the known-bad `season_*`/`roster_*` families without false-positiving on the correctly-shifted
+  `rolling_*` ones.
+- **Originals preserved**: `data/raw` and `data/processed` are byte-identical to the OneDrive
+  source. The only addition under `data/` is the new `interim/` directory.
+
+### Still open
+
+- Log loss sits 0.0026 outside the pre-registered band. Legitimate next moves, all requiring
+  fresh validation work and none of them touching the holdout: sweep the Elo hyperparameters
+  (K, HFA, carryover were defaults, never tuned), sweep the player-rating shrinkage
+  (K=400 minutes, LG=8.0 and the 5-game window were chosen by inspection), and test interaction
+  terms (talent x availability, pace mismatch x rest) which were never tried.
+- Training excludes playoffs, so playoff home advantage (0.6447 vs 0.6164) is uncaptured.
+- No 80% probability interval yet. The honest construction is the empirical spread of holdout
+  outcomes per predicted-probability bin; it must be built and validated before the UI draws one.
+- The snapshot ends 2025-12-07. Every panel states its as-of date.
+- Live refresh: the seam exists (`scripts/refresh_state.py`), the network fetch does not — per the
+  user's "once we have a real working product".

@@ -1,59 +1,45 @@
-import React from 'react';
-import { Select, MenuItem, FormControl, InputLabel } from '@mui/material';
-import teamAssets from '../data/team_info.json';
+import React, { useId } from 'react';
+import { Box, FormControl, InputLabel, MenuItem, Select } from '@mui/material';
+import { allTeams, getTeam } from '../lib/teamColors';
 
-function TeamPicker(props) {
-
-  const imagePath = `/assets/team_logos/${props.team}.svg`;
-  //
-
-  const getTeam = (team) => {
-    return (teamAssets.teams.find(item => item.team === team))
-  };
-
-  const handleSelect = (e) => {
-    props.setTeam(e.target.value)
-  };
+/**
+ * Team selector.
+ *
+ * Keyed on the 3-letter code with '' as the null sentinel. The previous version
+ * used the whole team OBJECT as the Select value, which meant MUI compared
+ * options by reference and warned about an out-of-range value; it also made
+ * `props.opTeam !== getTeam(...)` an identity comparison that filtered nothing
+ * reliably. Comparing codes fixes both.
+ */
+export default function TeamPicker({ label, value, exclude, onChange }) {
+  const labelId = useId();
+  const team = getTeam(value);
 
   return (
-    <div
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center'
-      }}
-    >
-      {(props.team !== null) && <img src={props.team.logo} alt="" width={150}/>}
-      <FormControl>
-        <InputLabel>Team</InputLabel>
+    <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1 }}>
+      <Box sx={{ height: 110, display: 'flex', alignItems: 'center' }}>
+        {team ? (
+          <img src={team.logo} alt="" width={100} height={100} style={{ objectFit: 'contain' }} />
+        ) : (
+          <Box sx={{ width: 100, height: 100, borderRadius: '50%', bgcolor: 'action.hover' }} />
+        )}
+      </Box>
+      <FormControl sx={{ width: 240 }} size="small">
+        <InputLabel id={labelId}>{label}</InputLabel>
         <Select
-          labelId="team-select-label"
-          id="team-select"
-          value={props.team}
-          label={"Team"}
-          onChange={handleSelect}
-          sx={{width: "250px"}}
-          MenuProps={{
-            PaperProps: {
-              style: {
-                maxHeight: 200, /* Max height of the dropdown */
-                overflowY: 'auto', /* Enable vertical scrolling */
-              },
-            },
-          }}
+          labelId={labelId}
+          value={value || ''}
+          label={label}
+          onChange={(e) => onChange(e.target.value)}
+          MenuProps={{ PaperProps: { style: { maxHeight: 320 } } }}
         >
-          {teamAssets.teams.map((nbateam) => 
-            (props.opTeam !== getTeam(nbateam.team) && 
-            <MenuItem key={nbateam.team} 
-              value={getTeam(nbateam.team)}
-            >
-              {nbateam.full_name}
+          {allTeams().map((t) => (
+            <MenuItem key={t.team} value={t.team} disabled={t.team === exclude}>
+              {t.full_name}
             </MenuItem>
           ))}
         </Select>
       </FormControl>
-    </div>
+    </Box>
   );
 }
-
-export default TeamPicker;
