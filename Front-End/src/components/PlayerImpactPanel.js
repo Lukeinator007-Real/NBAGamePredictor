@@ -1,14 +1,15 @@
 import React from 'react';
 import {
-  Box, Button, Checkbox, Chip, Table, TableBody, TableCell,
+  Alert, Box, Button, Checkbox, Chip, Table, TableBody, TableCell,
   TableHead, TableRow, Typography,
 } from '@mui/material';
-import { rotationTalent, formatDay } from '../lib/predictionFields';
+import { rotationTalent, formatDay, formatNumber } from '../lib/predictionFields';
+import { atCap, CAP_MESSAGE, MAX_OUT_PER_SIDE } from '../lib/overrides';
 
 /**
  * Who actually drives each team's rating.
  *
- * Two things this panel must not do, both of which it used to do.
+ * Three things this panel must not do, all of which it used to do.
  *
  * It must not print a rating it computed itself. The API shares each player's
  * minutes against the WHOLE roster and then sends only the top 12, so summing
@@ -23,6 +24,14 @@ import { rotationTalent, formatDay } from '../lib/predictionFields';
  * above the table, driven by the local override list rather than by the
  * payload, plus a reset for the whole side.
  *
+ * It must not let the user build a line-up the model cannot speak about. Mark
+ * out eleven of twelve and the availability and minute-concentration inputs
+ * land tens of standard deviations outside anything in training, where the
+ * calibration step has no support, and the app answers 99 percent in the same
+ * bold type as a normal prediction. Four per side is the limit, the remaining
+ * boxes are disabled once it is reached, and the reason is on screen rather
+ * than implied by a control that quietly stops working.
+ *
  * The checkbox is a user override, not a data feed. There is no injury source in
  * this dataset, so the only way to model "he sits tonight" is for a human to say so.
  */
@@ -31,13 +40,15 @@ function Side({
 }) {
   const rows = players.filter((p) => p.side === side);
   if (rows.length === 0 && forcedOut.length === 0) return null;
-  const rowSum = rows.reduce((s, p) => s + p.contribution, 0);
+  const rowSum = rows.reduce((s, p) => s + (Number.isFinite(p.contribution) ? p.contribution : 0), 0);
   const rating = talent != null ? talent : rowSum;
   const missing = rating - rowSum;
   const nameOf = (id) => outNames[id] || `player ${id}`;
+  const full = atCap(forcedOut);
+  const capId = `out-cap-${side}`;
 
   return (
-    <Box sx={{ flex: '1 1 340px', minWidth: 300 }}>
+    <Box sx={{ flex: '1 1 340px', minWidth: 0 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1, flexWrap: 'wrap' }}>
         <Box sx={{ width: 12, height: 12, borderRadius: '2px', bgcolor: color }} />
         <Typography variant="subtitle1" component="h3">{teamName}</Typography>
@@ -47,7 +58,7 @@ function Side({
       {forcedOut.length > 0 && (
         <Box sx={{ mb: 1.5, display: 'flex', gap: 0.75, alignItems: 'center', flexWrap: 'wrap' }}>
           <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-            Marked out by you:
+            Marked out by you ({forcedOut.length} of {MAX_OUT_PER_SIDE}):
           </Typography>
           {forcedOut.map((id) => (
             <Chip
@@ -65,6 +76,10 @@ function Side({
         </Box>
       )}
 
+      {full && (
+        <Alert severity="info" id={capId} sx={{ mb: 1.5 }}>{CAP_MESSAGE}</Alert>
+      )}
+
       <Box sx={{ overflowX: 'auto' }} tabIndex={0} role="group"
            aria-label={`${teamName} rotation table, scrollable`}>
         <Table size="small" aria-label={`${teamName} rotation and rating contributions`}>
@@ -73,29 +88,43 @@ function Side({
               <TableCell>Player</TableCell>
               <TableCell align="right">Proj min</TableCell>
               <TableCell align="right">GS/36</TableCell>
-              <TableCell align="right">Share of rating</TableCell>
+              <TableCell align="right">Rating points</TableCell>
               <TableCell align="center">Out</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
             {rows.map((p) => {
               const out = forcedOut.includes(p.person_id) || p.status === 'user_marked_out';
+              // A ticked box always stays usable, or the override would be a
+              // one-way door. Only the untickable rest go disabled.
+              const blocked = full && !out;
               return (
-                <TableRow key={p.person_id} sx={{ opacity: out ? 0.45 : 1 }}>
-                  <TableCell component="th" scope="row">
+                <TableRow key={p.person_id}
+                          sx={{ bgcolor: out ? 'action.hover' : 'transparent' }}>
+                  <TableCell component="th" scope="row"
+                             sx={{ textDecoration: out ? 'line-through' : 'none' }}>
                     {p.name}
                     {p.participation_rate < 0.8 && (
                       <Chip size="small" variant="outlined" sx={{ ml: 0.75, height: 18 }}
                             label={`played ${Math.round(p.participation_rate * 5)}/5`} />
                     )}
                   </TableCell>
-                  <TableCell align="right">{p.exp_minutes.toFixed(1)}</TableCell>
-                  <TableCell align="right">{p.gs36.toFixed(1)}</TableCell>
-                  <TableCell align="right">{p.contribution.toFixed(2)}</TableCell>
+                  <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                    {formatNumber(p.exp_minutes, 1, '')}
+                  </TableCell>
+                  <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                    {formatNumber(p.gs36, 1, '')}
+                  </TableCell>
+                  <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                    {formatNumber(p.contribution, 2, '')}
+                  </TableCell>
                   <TableCell align="center" padding="none">
-                    <Checkbox size="small" checked={out}
+                    <Checkbox size="small" checked={out} disabled={blocked}
                               onChange={() => onToggleOut(side, p.person_id, p.name)}
-                              inputProps={{ 'aria-label': `mark ${p.name}, ${teamName}, out` }} />
+                              inputProps={{
+                                'aria-label': `mark ${p.name}, ${teamName}, out`,
+                                'aria-describedby': blocked ? capId : undefined,
+                              }} />
                   </TableCell>
                 </TableRow>
               );
@@ -127,12 +156,14 @@ export default function PlayerImpactPanel({
       <Typography variant="h6" component="h2" gutterBottom>Players</Typography>
       <Typography variant="body2" sx={{ color: 'text.secondary', mb: 2 }}>
         Projected minutes come from each player&apos;s share of his team&apos;s last 5 games
-        {stateDay ? ` as of ${stateDay}` : ''}. &ldquo;Share of rating&rdquo; is
-        projected-minute share multiplied by career production per 36 minutes. Only the top 12
-        players are listed, so the rows add up to most of the team rating rather than all of
-        it. The rating beside each team name is the one the model used.
+        {stateDay ? ` as of ${stateDay}` : ''}. &ldquo;Rating points&rdquo; is
+        projected-minute share multiplied by career offensive production per 36 minutes. Only the
+        top 12 players are listed, so the rows add up to most of the team rating rather than all
+        of it. The rating beside each team name is the one the model used.
         Tick <em>Out</em> to see the prediction without a player, then untick the box or
-        remove the chip to put him back.
+        remove the chip to put him back. Up to {MAX_OUT_PER_SIDE} players per team: beyond that
+        the line-up is too far from anything the model was trained on for the answer to mean
+        much.
       </Typography>
       <Box sx={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
         <Side players={players} side="home" color={colors.home}

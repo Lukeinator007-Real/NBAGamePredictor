@@ -10,6 +10,28 @@ const ASSUMED_REST_NOTE = 'No schedule is loaded, so rest and back to backs are 
 
 const GREY = '#9CA3AF';
 
+/** Axis ink. #D1D5DB measured 1.47:1 on the white card, where 3:1 is required. */
+const AXIS = '#6B7280';
+
+/**
+ * The end of the scale, in log-odds, and the half-width it occupies.
+ *
+ * The bars used to be normalised to the largest contribution in the current
+ * response, so the longest bar was always 48 percent of the width whatever it
+ * actually measured: across 40 probed matchups the top group ranged from 0.057
+ * to 1.291 log-odds and every one of them rendered an identical full-length
+ * bar. Length, the loudest channel in the chart, encoded nothing. A fixed
+ * domain costs nothing and makes a long bar mean the same thing every time.
+ * Plus or minus 1 log-odds is roughly a 73/27 split from an even start, which
+ * covers nearly every real contribution; anything past it is drawn at full
+ * length with a caret and the exact number is printed beside it regardless.
+ */
+const DOMAIN = 1.0;
+const HALF_WIDTH = 48;
+
+/** Enough width that a genuinely tiny factor reads as tiny rather than absent. */
+const MIN_BAR = 0.4;
+
 /**
  * Why the model landed where it did.
  *
@@ -27,10 +49,14 @@ export default function KeyFactorsPanel({ explanation, colors, homeName, awayNam
   const [asTable, setAsTable] = useState(false);
   if (!explanation || !explanation.groups || explanation.groups.length === 0) return null;
   const groups = explanation.groups;
-  const max = Math.max(...groups.map((g) => Math.abs(g.logodds)), 0.01);
   const isAssumed = (g) => Boolean(restAssumed) && g.id === 'rest_schedule';
-  const signed = (x) => `${x > 0 ? '+' : ''}${x.toFixed(3)}`;
-  const spoken = (x) => `${x > 0 ? 'plus' : 'minus'} ${Math.abs(x).toFixed(3)} log-odds`;
+  const valueOf = (g) => (typeof g.logodds === 'number' && Number.isFinite(g.logodds)
+    ? g.logodds : null);
+  const signed = (n) => `${n > 0 ? '+' : ''}${n.toFixed(3)}`;
+  const spoken = (n) => `${n > 0 ? 'plus' : 'minus'} ${Math.abs(n).toFixed(3)} log-odds`;
+
+  const ticks = [-1, -0.5, 0, 0.5, 1];
+  const tickX = (t) => 50 + (t / DOMAIN) * HALF_WIDTH;
 
   return (
     <Box>
@@ -39,9 +65,14 @@ export default function KeyFactorsPanel({ explanation, colors, homeName, awayNam
         Each bar is that factor&apos;s exact contribution in log-odds. They sum, with the
         baseline, to the final number above. Right favours {homeName}; left favours {awayName}.
       </Typography>
-      <Typography variant="body2" sx={{ color: 'text.secondary', mb: 2 }}>
+      <Typography variant="body2" sx={{ color: 'text.secondary', mb: 1 }}>
         A positive number favours the home team, a negative one favours the away team, and the
         further from zero the more that factor moved the prediction.
+      </Typography>
+      <Typography variant="body2" sx={{ color: 'text.secondary', mb: 2 }}>
+        The scale below is fixed from minus 1 to plus 1 log-odds, so a bar of a given length
+        means the same thing in every matchup. A factor past the end of the scale is drawn full
+        length with a pointer, and its exact value is always printed beside its name.
       </Typography>
 
       {!explanation.reconciles && (
@@ -52,7 +83,7 @@ export default function KeyFactorsPanel({ explanation, colors, homeName, awayNam
       )}
 
       <Button size="small" variant="outlined" sx={{ mb: 2 }}
-              aria-expanded={asTable} onClick={() => setAsTable((x) => !x)}>
+              aria-expanded={asTable} onClick={() => setAsTable((on) => !on)}>
         {asTable ? 'Show as bars' : 'Show as table'}
       </Button>
 
@@ -66,57 +97,125 @@ export default function KeyFactorsPanel({ explanation, colors, homeName, awayNam
             </TableRow>
           </TableHead>
           <TableBody>
-            {groups.map((g) => (
-              <TableRow key={g.id}>
-                <TableCell component="th" scope="row">
-                  {g.label}{isAssumed(g) ? ' (assumed, not measured)' : ''}
-                </TableCell>
-                <TableCell align="right" sx={{ fontFamily: 'monospace' }}>
-                  <span aria-label={spoken(g.logodds)}>{signed(g.logodds)}</span>
-                </TableCell>
-                <TableCell>{g.logodds > 0 ? homeName : awayName}</TableCell>
-              </TableRow>
-            ))}
+            {groups.map((g) => {
+              const value = valueOf(g);
+              return (
+                <TableRow key={g.id}>
+                  <TableCell component="th" scope="row">
+                    {g.label}{isAssumed(g) ? ' (assumed, not measured)' : ''}
+                  </TableCell>
+                  <TableCell align="right"
+                             sx={{ fontFamily: 'monospace', fontVariantNumeric: 'tabular-nums' }}>
+                    {value == null
+                      ? 'not reported'
+                      : <span aria-label={spoken(value)}>{signed(value)}</span>}
+                  </TableCell>
+                  <TableCell>
+                    {value == null ? 'unknown' : (value > 0 ? homeName : awayName)}
+                  </TableCell>
+                </TableRow>
+              );
+            })}
           </TableBody>
         </Table>
-      ) : groups.map((g) => {
-        const w = (Math.abs(g.logodds) / max) * 48;
-        const favHome = g.logodds > 0;
-        const assumed = isAssumed(g);
-        const fill = assumed ? GREY : (favHome ? colors.home : colors.away);
-        return (
-          <Box key={g.id} sx={{ mb: 2.5, opacity: assumed ? 0.7 : 1 }}>
-            <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.5, gap: 1 }}>
-              <Typography variant="subtitle2" component="h3">
-                {g.label}
-                {assumed && (
-                  <Chip size="small" variant="outlined" sx={{ ml: 0.75, height: 18 }}
-                        label="assumed, not measured" />
-                )}
+      ) : (
+        <>
+          {/* The scale, drawn once above the bars. aria-hidden because the
+              sentence above says the same thing in words. */}
+          <Box sx={{ mb: 1 }}>
+            <svg width="100%" height="22" aria-hidden="true" focusable="false">
+              <line x1={`${tickX(-1)}%`} y1="14" x2={`${tickX(1)}%`} y2="14"
+                    stroke={AXIS} strokeWidth="1" />
+              {ticks.map((t) => (
+                <g key={t}>
+                  <line x1={`${tickX(t)}%`} y1="10" x2={`${tickX(t)}%`} y2="18"
+                        stroke={AXIS} strokeWidth="1" />
+                  <text x={`${tickX(t)}%`} y="7" fontSize="0.65em" textAnchor="middle" fill={AXIS}>
+                    {t > 0 ? `+${t}` : t}
+                  </text>
+                </g>
+              ))}
+            </svg>
+            <Box sx={{ display: 'flex', justifyContent: 'space-between' }}>
+              <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+                favours {awayName}
               </Typography>
-              <Typography variant="caption" aria-label={spoken(g.logodds)}
-                          sx={{ fontFamily: 'monospace', color: 'text.secondary' }}>
-                {signed(g.logodds)}
+              <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+                favours {homeName}
               </Typography>
             </Box>
-            <svg width="100%" height="16" role="img"
-                 aria-label={`${g.label}: ${spoken(g.logodds)}, favours ${favHome ? homeName : awayName}${assumed ? ', assumed rather than measured' : ''}`}>
-              <line x1="50%" y1="0" x2="50%" y2="16" stroke="#6B7280" strokeWidth="1" />
-              <rect
-                x={favHome ? '50%' : `${50 - w}%`}
-                y="3"
-                width={`${w}%`}
-                height="10"
-                rx="2"
-                fill={fill}
-              />
-            </svg>
-            <Typography variant="body2" sx={{ mt: 0.75, color: 'text.primary' }}>
-              {assumed ? ASSUMED_REST_NOTE : g.sentence}
-            </Typography>
           </Box>
-        );
-      })}
+
+          {groups.map((g) => {
+            const value = valueOf(g);
+            const assumed = isAssumed(g);
+            if (value == null) {
+              return (
+                <Box key={g.id} sx={{ mb: 2.5 }}>
+                  <Typography variant="subtitle2" component="h3">{g.label}</Typography>
+                  <Typography variant="body2" sx={{ mt: 0.75 }}>
+                    This factor&apos;s contribution was not reported, so no bar is drawn for it.
+                  </Typography>
+                </Box>
+              );
+            }
+            const capped = Math.abs(value) > DOMAIN;
+            const w = Math.max((Math.min(Math.abs(value), DOMAIN) / DOMAIN) * HALF_WIDTH, MIN_BAR);
+            const favHome = value > 0;
+            const fill = assumed ? GREY : (favHome ? colors.home : colors.away);
+            const spokenValue = `${spoken(value)}, favours ${favHome ? homeName : awayName}`
+              + `${capped ? ', past the end of the scale' : ''}`
+              + `${assumed ? ', assumed rather than measured' : ''}`;
+            return (
+              <Box key={g.id} sx={{ mb: 2.5, opacity: assumed ? 0.85 : 1 }}>
+                <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 0.5, gap: 1 }}>
+                  <Typography variant="subtitle2" component="h3">
+                    {g.label}
+                    {assumed && (
+                      <Chip size="small" variant="outlined" sx={{ ml: 0.75, height: 18 }}
+                            label="assumed, not measured" />
+                    )}
+                  </Typography>
+                  <Typography variant="caption" aria-label={spoken(value)}
+                              sx={{ fontFamily: 'monospace', color: 'text.secondary',
+                                    fontVariantNumeric: 'tabular-nums' }}>
+                    {signed(value)}
+                  </Typography>
+                </Box>
+                <svg width="100%" height="16" role="img" aria-label={`${g.label}: ${spokenValue}`}>
+                  <line x1="50%" y1="0" x2="50%" y2="16" stroke={AXIS} strokeWidth="1" />
+                  <rect
+                    x={favHome ? '50%' : `${50 - w}%`}
+                    y="3"
+                    width={`${w}%`}
+                    height="10"
+                    rx="2"
+                    fill={fill}
+                  />
+                  {/* Past the end of the fixed scale. Drawn as a character
+                      rather than a polygon because only x, not points, can be
+                      given as a percentage of a fluid width. */}
+                  {capped && (
+                    <text
+                      x={`${tickX(favHome ? 1 : -1)}%`}
+                      y="13"
+                      fontSize="0.85em"
+                      fontWeight="700"
+                      textAnchor={favHome ? 'start' : 'end'}
+                      fill={fill}
+                    >
+                      {favHome ? '>' : '<'}
+                    </text>
+                  )}
+                </svg>
+                <Typography variant="body2" sx={{ mt: 0.75, color: 'text.primary' }}>
+                  {assumed ? ASSUMED_REST_NOTE : g.sentence}
+                </Typography>
+              </Box>
+            );
+          })}
+        </>
+      )}
 
       <Divider sx={{ my: 2 }} />
       <Typography variant="subtitle2" component="h3" gutterBottom>The case against</Typography>
