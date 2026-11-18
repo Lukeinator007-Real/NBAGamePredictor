@@ -728,18 +728,29 @@ def _game_date(raw, floor_ts):
 
 
 def _season_start_for(ts):
-    """The NBA season a tipoff belongs to, as the `season_start` year.
+    """The NBA season a FUTURE tipoff belongs to, as the `season_start` year.
 
-    The spine's convention, checked against all 99,048 rows: season 2025 is the
+    READ THE NEXT TWO PARAGRAPHS BEFORE REUSING THIS. `docs/ARCHITECTURE_PLAN.md`
+    line 55 says, correctly, never to derive a season from a date: the season
+    lives in digits 1 and 2 of the gameId, `gameDate.dt.year` is right for only
+    37.3 percent of games, and a month cutover breaks on the COVID bubble. That
+    rule governs every stored game, and this function must never be used on one.
+    It exists for the one case the rule cannot cover: a tipoff that has not been
+    played, has no gameId, and is not in any schedule table this project holds.
+
+    What it is allowed to decide is correspondingly small. The only caller is
+    _player_layer_staleness, which uses it to choose whether to add a WARNING.
+    It never reaches a feature, a model input or a stored row.
+
+    The spine's convention, measured on all 99,048 rows: season 2025 is the
     season whose first game was 2025-10-21, and `season_start` is the calendar
-    year the October tipoffs fall in. An August cutover reproduces it for every
-    season in the data except 2019-20, whose COVID restart ran to 2020-10-11 and
-    which this rule would call season 2020.
+    year the October tipoffs fall in. An August cutover reproduces it exactly
+    except on 360 team-game rows, all of them the 2019-20 season's bubble
+    restart, which ran to 2020-10-11 and which this rule would call season 2020.
 
-    That single historical exception only ever makes this function say "a later
-    season" when the truth is "the same season", which is the safe direction
-    here: the caller uses it to decide whether to WARN that the player layer is
-    stale, so erring this way over-discloses rather than under-discloses.
+    That exception only ever makes this function say "a later season" when the
+    truth is "the same season", which is the safe direction for its one job:
+    erring this way over-discloses rather than under-discloses.
     """
     t = pd.Timestamp(ts)
     return int(t.year) if int(t.month) >= SEASON_CUTOVER_MONTH else int(t.year) - 1
