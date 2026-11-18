@@ -6,7 +6,7 @@ import TrackRecordPanel from './TrackRecordPanel';
 import { readExtrapolation } from '../lib/predictionFields';
 import { readReliabilityRows, reliabilityHighlights, THIN_BIN } from '../lib/reliability';
 import { readTrackRecord } from '../lib/trackRecord';
-import useModelInfo from '../hooks/useModelInfo';
+
 
 /**
  * What the model is, how well it actually does, and what it cannot see.
@@ -25,13 +25,12 @@ import useModelInfo from '../hooks/useModelInfo';
  *
  * Two blocks here need data the prediction response does not carry: the
  * calibration curve, which only GET /api/model returns, and the backtest
- * record, which the backend is adding as this is written. Both come in through
- * `useModelInfo`, both are read defensively, and both render nothing when the
- * data is not there, so this panel works against the service exactly as it is
- * today.
+ * record, which the backend added while this was being written. Both arrive as
+ * `payloads`, fetched once by the app rather than once per panel, both are read
+ * defensively, and both render nothing when the data is not there, so this
+ * panel works against the service exactly as it is today.
  */
-export default function ModelHonestyPanel({ prediction }) {
-  const { payloads } = useModelInfo();
+export default function ModelHonestyPanel({ prediction, payloads }) {
   if (!prediction) return null;
   const { meta, limitations } = prediction;
   const m = meta || {};
@@ -42,7 +41,7 @@ export default function ModelHonestyPanel({ prediction }) {
   // The prediction payload is checked first in both cases, so that if either
   // block is ever folded into /api/predict this panel picks it up without a
   // change here.
-  const sources = [prediction].concat(payloads);
+  const sources = [prediction].concat(payloads || []);
   const curveSource = sources.find((p) => readReliabilityRows(p).length > 0) || null;
   const recordSource = sources.find((p) => readTrackRecord(p)) || null;
 
@@ -99,11 +98,23 @@ export default function ModelHonestyPanel({ prediction }) {
           'ranking quality', 'auc')}
       </Box>
 
+      {/* This block used to say that professional betting markets land in the
+          high 60s and that the model sits in a realistic band. Set beside the
+          accuracy figure above it, that invites one inference: this is nearly
+          as good as the book, so it can be bet with. The number was also
+          unsourced, and the project's own build spec recorded that it could not
+          be verified because there is no odds data anywhere in the repository.
+          The comparison that CAN be backed is the always-home baseline, which
+          is measured on the same games, so that is the only one left here. */}
       <Typography variant="body2" sx={{ mt: 1, mb: 2 }}>
         For scale: simply always picking the home team gets about{' '}
-        {h.always_home != null ? `${(h.always_home * 100).toFixed(1)}%` : '55%'}, and
-        professional betting markets land in the high 60s. This model is in a realistic
-        band, so treat anything claiming much more as broken rather than brilliant.
+        {h.always_home != null ? `${(h.always_home * 100).toFixed(1)}%` : '55%'}. This model
+        has never been scored against a betting line, because this project has no odds data
+        of any kind. Straight-up accuracy is also not what decides whether a bet wins: a
+        price already carries the book&apos;s margin, and beating it needs same-day injury
+        and rest news that exists nowhere in this dataset. Do not read the figure above as an
+        edge over a market, and treat any similar project claiming much more as broken rather
+        than brilliant.
       </Typography>
 
       {curveSource && (
@@ -130,8 +141,11 @@ export default function ModelHonestyPanel({ prediction }) {
         What the model does not know
       </Typography>
       <List dense disablePadding>
-        {(limitations || []).map((l) => (
-          <ListItem key={l} sx={{ pl: 0, alignItems: 'flex-start' }}>
+        {/* Keyed by position: the text is a whole sentence from the server, so
+            two identical limitations would collide, and a long string is a poor
+            key for a static list that never reorders. */}
+        {(limitations || []).map((l, i) => (
+          <ListItem key={`limitation-${i}`} sx={{ pl: 0, alignItems: 'flex-start' }}>
             <ListItemText primaryTypographyProps={{ variant: 'body2', color: 'text.secondary' }}
                           primary={l} />
           </ListItem>

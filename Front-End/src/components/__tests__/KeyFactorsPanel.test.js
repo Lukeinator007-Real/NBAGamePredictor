@@ -157,3 +157,30 @@ describe('the assumed-schedule flag is read defensively', () => {
     expect(isScheduleAssumed({})).toBe(false);
   });
 });
+
+describe('a breakdown that did not arrive says so', () => {
+  test('an empty group list explains the gap instead of rendering nothing', () => {
+    render(
+      <KeyFactorsPanel
+        explanation={{ groups: [] }}
+        colors={colors}
+        homeName="Boston Celtics"
+        awayName="Denver Nuggets"
+      />,
+    );
+    expect(screen.getByRole('heading', { name: 'Why' })).toBeInTheDocument();
+    expect(screen.getByText(/arrived without its factor breakdown/)).toBeInTheDocument();
+  });
+
+  test('a missing explanation object is handled the same way', () => {
+    render(
+      <KeyFactorsPanel
+        explanation={null}
+        colors={colors}
+        homeName="Boston Celtics"
+        awayName="Denver Nuggets"
+      />,
+    );
+    expect(screen.getByText(/arrived without its factor breakdown/)).toBeInTheDocument();
+  });
+});

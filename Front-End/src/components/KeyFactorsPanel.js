@@ -4,15 +4,11 @@ import {
   TableHead, TableRow, Typography,
 } from '@mui/material';
 import Explain from './Explain';
+import { useChartInk } from '../theme';
 
 const ASSUMED_REST_NOTE = 'No schedule is loaded, so rest and back to backs are assumed to '
   + 'be the same for both teams. This factor is an assumption, not a measurement, and it is '
   + 'not telling you anything about tonight.';
-
-const GREY = '#9CA3AF';
-
-/** Axis ink. #D1D5DB measured 1.47:1 on the white card, where 3:1 is required. */
-const AXIS = '#6B7280';
 
 /**
  * The end of the scale, in log-odds, and the half-width it occupies.
@@ -48,7 +44,22 @@ const MIN_BAR = 0.4;
  */
 export default function KeyFactorsPanel({ explanation, colors, homeName, awayName, restAssumed }) {
   const [asTable, setAsTable] = useState(false);
-  if (!explanation || !explanation.groups || explanation.groups.length === 0) return null;
+  const ink = useChartInk();
+  const AXIS = ink.axis;
+  // An empty breakdown used to render nothing at all, so the tab opened onto
+  // blank padding and the reader could not tell a missing field from a bug.
+  if (!explanation || !explanation.groups || explanation.groups.length === 0) {
+    return (
+      <Box>
+        <Typography variant="h6" component="h2" gutterBottom>Why</Typography>
+        <Alert severity="info">
+          This prediction arrived without its factor breakdown, so there is nothing to draw
+          here. The probability above is unaffected. The breakdown normally comes from the
+          same request, so this usually means the service answered with an older shape.
+        </Alert>
+      </Box>
+    );
+  }
   const groups = explanation.groups;
   const isAssumed = (g) => Boolean(restAssumed) && g.id === 'rest_schedule';
   const valueOf = (g) => (typeof g.logodds === 'number' && Number.isFinite(g.logodds)
@@ -177,7 +188,7 @@ export default function KeyFactorsPanel({ explanation, colors, homeName, awayNam
             const capped = Math.abs(value) > DOMAIN;
             const w = Math.max((Math.min(Math.abs(value), DOMAIN) / DOMAIN) * HALF_WIDTH, MIN_BAR);
             const favHome = value > 0;
-            const fill = assumed ? GREY : (favHome ? colors.home : colors.away);
+            const fill = assumed ? ink.assumed : (favHome ? colors.home : colors.away);
             const spokenValue = `${spoken(value)}, favours ${favHome ? homeName : awayName}`
               + `${capped ? ', past the end of the scale' : ''}`
               + `${assumed ? ', assumed rather than measured' : ''}`;
@@ -199,6 +210,12 @@ export default function KeyFactorsPanel({ explanation, colors, homeName, awayNam
                 </Box>
                 <svg width="100%" height="16" role="img" aria-label={`${g.label}: ${spokenValue}`}>
                   <line x1="50%" y1="0" x2="50%" y2="16" stroke={AXIS} strokeWidth="1" />
+                  {/* The 1px outline is what keeps the bar a bar when the fill
+                      is close to the page: three brand colours are near white
+                      on the light theme and eight are near black on the dark
+                      one. The outline token is proved to clear 3:1 against the
+                      surface in both, so the silhouette never depends on the
+                      fill inside it. */}
                   <rect
                     x={favHome ? '50%' : `${50 - w}%`}
                     y="3"
@@ -206,6 +223,8 @@ export default function KeyFactorsPanel({ explanation, colors, homeName, awayNam
                     height="10"
                     rx="2"
                     fill={fill}
+                    stroke={ink.outline}
+                    strokeWidth="1"
                   />
                   {/* Past the end of the fixed scale. Drawn as a character
                       rather than a polygon because only x, not points, can be

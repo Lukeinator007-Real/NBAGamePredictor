@@ -3,7 +3,7 @@
 Predicts NBA game outcomes from player-level data, and **shows its reasoning**.
 
 Measured walk-forward on 4,913 games from the holdout seasons 2021 to 2024, which
-were opened once: **66.1% accuracy, 0.6176 log loss, 0.0148 calibration error**,
+were opened once: **66.1% accuracy, 0.6173 log loss, 0.0120 calibration error**,
 against an always-pick-the-home-team baseline of 55.3% and the raw Elo formula at
 64.8%.
 
@@ -35,12 +35,14 @@ cd "C:\Users\luke\CodingProjects\NBAGamePredictor\Front-End"; npm start
 Then pick a home and away team. That is it, provided a trained bundle is present under
 `Back-End/artifacts/`.
 
-**A fresh clone does not have one.** `.gitignore` excludes `*.pkl`, so `model.pkl`,
-`calibrator.pkl` and `team_state.pkl` are untracked; only `feature_spec.json`,
-`metrics.json`, `metadata.json` and the `CURRENT` pointer are in git. Without the pkl
-files `api/app.py` raises at startup and never binds port 5000. Copy a bundle directory
-across from a machine that has one, or retrain (below). Retraining also needs the large
-files under `Back-End/data/`, which arrive outside git.
+**A fresh clone does have one.** Each build directory carries a pickle-free text bundle,
+`model.json` and `team_state.json`, both checksummed and both tracked in git alongside
+`feature_spec.json`, `metrics.json`, `metadata.json` and the `CURRENT` pointer. The
+loader prefers that format and executes no pickle to read it;
+`python -m nba.bundle_format check` verifies a bundle without starting the API.
+
+Retraining is the part that needs what git does not carry: the large files under
+`Back-End/data/`, which arrive outside it.
 
 ---
 
@@ -63,14 +65,26 @@ full accuracy point and 0.0081 log loss over Elo-plus-rest on the validation sea
 ([docs/REBUILD_NOTES.md](docs/REBUILD_NOTES.md), measured during the rebuild and not
 re-measured since).
 
-The UI has three tabs:
+The verdict card carries the two probabilities, both teams' records, the date the
+prediction is for, how old the team data is, the distance from the always-home baseline,
+and what happened in the past games the model put in the same range. Marking players out
+is capped at four a side, because past that the line-up stops resembling anything the
+model was fitted on. The matchup and the what-if line-up are in the URL, so a prediction
+can be linked, and *Copy summary as text* produces a paste-able block with the caveats
+attached.
 
-- **Why**: every factor's exact contribution in log-odds, with a plain-English
-  sentence, plus a mandatory *case against* the pick.
+Below it are three tabs:
+
+- **Why**: every factor's exact contribution in log-odds on a fixed scale, with a
+  plain-English sentence, a table view, and a mandatory *case against* the pick.
 - **Players**: who drives each team's rating, and a checkbox to mark a player
   **out** and watch the prediction move.
-- **Model**: the real accuracy, calibration error, and an explicit list of what
-  the model cannot see.
+- **How reliable?**: the measured accuracy and calibration, a calibration curve over the
+  holdout games, the backtest record by strength label including its biggest misses, and
+  an explicit list of what the model cannot see.
+
+It follows the system light or dark setting, and every colour in it is checked against the
+surface it is drawn on by a test rather than by eye.
 
 ---
 
@@ -153,9 +167,14 @@ and [docs/ARCHITECTURE_PLAN.md](docs/ARCHITECTURE_PLAN.md).
   impossible at any cost. Rotation continuity was built, measured, found to add
   nothing beyond availability, and dropped rather than shipped as filler.
 - **The snapshot ends 2025-12-07.** There is no live data fetch, so the app cannot
-  answer "who wins tonight". The date is shown on the Model tab, in the limitations
-  list the API returns, and in the closing sentence of the Why tab; it is **not** on
-  the headline probability, which is a prominence gap rather than a hidden fact.
-- Professional betting markets sit in the high 60s. This model is in a realistic
-  band. Treat anything claiming much more as broken rather than brilliant.
-- Nothing here is betting advice.
+  answer "who wins tonight". The date now sits on the verdict card, next to the
+  probability, with the age of the data in days and a warning once it is over two weeks
+  old, as well as in the limitations list the API returns.
+- **The model has never been scored against a betting line.** There is no odds data in
+  this repository and nothing in the build can check that claim either way. Betting
+  markets are often cited in the high 60s straight up; that is an expectation, not a
+  measurement taken here, and straight-up accuracy is not what decides whether a wager
+  wins. Treat anything claiming much more as broken rather than brilliant.
+- Nothing here is betting advice. If gambling is causing harm, the National Council on
+  Problem Gambling runs a free helpline in the United States, and the app says so on
+  every screen.

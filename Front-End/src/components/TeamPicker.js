@@ -1,5 +1,6 @@
 import React, { useId } from 'react';
 import { Box, FormControl, InputLabel, MenuItem, Select } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
 import { allTeams, getTeam, onFillLabel } from '../lib/teamColors';
 
 /**
@@ -13,9 +14,13 @@ import { allTeams, getTeam, onFillLabel } from '../lib/teamColors';
  */
 export default function TeamPicker({ label, value, exclude, onChange }) {
   const labelId = useId();
+  const surface = useTheme().palette.background.paper;
   const team = getTeam(value);
   // Guarantees the code clears 4.5:1 on whatever fill the team's colour gives.
-  const plate = onFillLabel((team && team.primary_color) || '#6B7280');
+  // The surface matters: when a brand colour cannot carry legible text either
+  // way, the plate is darkened on the light theme and lightened on the dark one,
+  // so it never disappears into the page it is drawn on.
+  const plate = onFillLabel((team && team.primary_color) || '#6B7280', surface);
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1 }}>
@@ -34,7 +39,7 @@ export default function TeamPicker({ label, value, exclude, onChange }) {
             sx={{
               width: 100, height: 100, borderRadius: '50%',
               display: 'flex', alignItems: 'center', justifyContent: 'center',
-              bgcolor: plate.fill, color: plate.text,
+              bgcolor: plate.bg, color: plate.fg,
               fontWeight: 700, fontSize: 28, letterSpacing: '0.04em',
               border: '2px solid', borderColor: 'divider',
             }}
@@ -45,7 +50,9 @@ export default function TeamPicker({ label, value, exclude, onChange }) {
           <Box sx={{ width: 100, height: 100, borderRadius: '50%', bgcolor: 'action.hover' }} />
         )}
       </Box>
-      <FormControl sx={{ width: 240 }} size="small">
+      {/* Full width on a phone, where two 240px pickers plus the swap control
+          do not fit on one row and a fixed width forced the page sideways. */}
+      <FormControl sx={{ width: { xs: '100%', sm: 240 } }} size="small">
         <InputLabel id={labelId}>{label}</InputLabel>
         <Select
           labelId={labelId}
@@ -54,9 +61,11 @@ export default function TeamPicker({ label, value, exclude, onChange }) {
           onChange={(e) => onChange(e.target.value)}
           MenuProps={{ PaperProps: { style: { maxHeight: 320 } } }}
         >
+          {/* A disabled option announced as "unavailable" with no reason left
+              the reader to work it out. Saying why costs four words. */}
           {allTeams().map((t) => (
             <MenuItem key={t.team} value={t.team} disabled={t.team === exclude}>
-              {t.full_name}
+              {t.team === exclude ? `${t.full_name} (picked on the other side)` : t.full_name}
             </MenuItem>
           ))}
         </Select>

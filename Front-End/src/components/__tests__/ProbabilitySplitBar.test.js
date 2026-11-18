@@ -88,8 +88,8 @@ describe('the chart has a text alternative', () => {
     const chart = screen.getByRole('img');
     const name = chart.getAttribute('aria-label');
     expect(name).toMatch(/Win probability bar/);
-    expect(name).toMatch(/Home, Boston Celtics, 58.3 percent/);
-    expect(name).toMatch(/Away, Denver Nuggets, 41.7 percent/);
+    expect(name).toMatch(/Home, Boston Celtics, 58 percent/);
+    expect(name).toMatch(/Away, Denver Nuggets, 42 percent/);
     expect(name).toMatch(/baseline 55.3 percent/);
   });
 
@@ -136,7 +136,7 @@ describe('an extrapolated prediction stops claiming calibration', () => {
 
   test('both percentages are marked as estimates rather than probabilities', () => {
     renderBar(extrapolate);
-    expect(screen.getByText('58.3%')).toBeInTheDocument();
+    expect(screen.getByText('58%')).toBeInTheDocument();
     expect(screen.getAllByText('estimate, not calibrated')).toHaveLength(2);
   });
 

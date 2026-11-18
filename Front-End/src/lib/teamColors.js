@@ -19,8 +19,19 @@ export function getTeam(code) {
   return byCode[String(code).trim().toLowerCase()] || null;
 }
 
+/**
+ * The 30 teams, sorted once.
+ *
+ * Sorted at module scope rather than per call: the data is a static import that
+ * cannot change, and this was being copied and re-sorted on every render of
+ * both pickers, which also meant 30 fresh menu items each time for no reason.
+ */
+export const ALL_TEAMS = teamAssets.teams
+  .slice()
+  .sort((a, b) => a.full_name.localeCompare(b.full_name));
+
 export function allTeams() {
-  return teamAssets.teams.slice().sort((a, b) => a.full_name.localeCompare(b.full_name));
+  return ALL_TEAMS;
 }
 
 function hexToRgb(hex) {
@@ -91,6 +102,22 @@ function scaleHex(hex, k) {
   return `#${byte(c.r)}${byte(c.g)}${byte(c.b)}`.toUpperCase();
 }
 
+/** Mix a colour towards white by `t`, so it lightens without changing hue much. */
+function lightenHex(hex, t) {
+  const c = hexToRgb(hex);
+  if (!c) return hex;
+  const byte = (v) => {
+    const n = Math.max(0, Math.min(255, Math.round(v + (255 - v) * t)));
+    return (n < 16 ? '0' : '') + n.toString(16);
+  };
+  return `#${byte(c.r)}${byte(c.g)}${byte(c.b)}`.toUpperCase();
+}
+
+/** True when a surface is light enough that dark things read on it. */
+export function isLightSurface(surface) {
+  return luminance(surface == null ? PAPER : surface) > 0.5;
+}
+
 /**
  * A label colour pair that provably clears 4.5:1, for text drawn on a team fill.
  *
@@ -108,22 +135,39 @@ function scaleHex(hex, k) {
  *
  * `derived` tells the caller whether it must paint the plate: false means the
  * raw fill already passes and the text can sit directly on it.
+ *
+ * `surface` is the page colour the plate itself will sit on, and it decides
+ * which way the walk goes. This is the one place the second theme genuinely
+ * changes the arithmetic: on the light page the plate is darkened, and on the
+ * dark page darkening it would hide the plate in the background it is drawn on,
+ * so it is lightened instead and the text flips to ink. Both directions end at
+ * a provably passing pair, because pure black under white text and pure white
+ * under ink text are the two extremes of the range.
  */
-export function onFillLabel(hex) {
+export function onFillLabel(hex, surface) {
   const onInk = contrastRatio(hex, INK);
   const onPaper = contrastRatio(hex, PAPER);
   if (onInk >= MIN_TEXT_CONTRAST || onPaper >= MIN_TEXT_CONTRAST) {
     return { bg: hex, fg: onInk >= onPaper ? INK : PAPER, derived: false };
   }
-  // Walk the fill towards black. k = 0 is black at 17.7:1 against white text,
-  // so this always terminates with a passing pair.
-  for (let k = 95; k >= 0; k -= 5) {
-    const shade = scaleHex(hex, k / 100);
-    if (contrastRatio(shade, PAPER) >= MIN_TEXT_CONTRAST) {
-      return { bg: shade, fg: PAPER, derived: true };
+  if (isLightSurface(surface)) {
+    // Walk the fill towards black. k = 0 is black at 17.7:1 against white text,
+    // so this always terminates with a passing pair.
+    for (let k = 95; k >= 0; k -= 5) {
+      const shade = scaleHex(hex, k / 100);
+      if (contrastRatio(shade, PAPER) >= MIN_TEXT_CONTRAST) {
+        return { bg: shade, fg: PAPER, derived: true };
+      }
+    }
+    return { bg: INK, fg: PAPER, derived: true };
+  }
+  for (let t = 5; t <= 100; t += 5) {
+    const tint = lightenHex(hex, t / 100);
+    if (contrastRatio(tint, INK) >= MIN_TEXT_CONTRAST) {
+      return { bg: tint, fg: INK, derived: true };
     }
   }
-  return { bg: INK, fg: PAPER, derived: true };
+  return { bg: PAPER, fg: INK, derived: true };
 }
 
 /**
@@ -154,6 +198,18 @@ export const HALO_OVER = INK;
  * on purpose: recolouring a team is its own kind of lie, and the split bar draws
  * a haloed separator at the boundary plus both team codes, so the split is
  * readable without relying on the two fills differing at all.
+ *
+ * A TEAM IS THE SAME COLOUR IN BOTH THEMES
+ *
+ * The near-ink test above rejects a fill that is nearly white OR nearly black,
+ * in either theme, even though on the dark page it is only the near-black end
+ * that disappears. Keeping the test symmetric means a team looks like itself
+ * whichever theme the reader is in, which matters because the colour is how the
+ * team is identified. The cost is that a brand fill can land close to the
+ * surface at one end or the other, and that is paid for where it belongs: every
+ * filled shape in the app is drawn with a 1px outline in `chart.outline`, which
+ * is proved to clear 3:1 against the page in both modes, so the shape keeps its
+ * silhouette even when the fill inside it does not.
  */
 const COLLISION_RATIO = 1.1;
 

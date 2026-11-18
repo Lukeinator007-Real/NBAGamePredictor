@@ -39,8 +39,10 @@ cd Back-End
 .\.venv\Scripts\python.exe api\app.py
 ```
 
-Serves on `http://127.0.0.1:5000`. Needs a bundle under `artifacts/`; the `.pkl` files are
-gitignored, so a fresh clone has to copy one in or retrain first.
+Serves on `http://127.0.0.1:5000`. Needs a bundle under `artifacts/`, and a fresh clone has
+one: `model.json` and `team_state.json` are the pickle-free text bundle and are tracked, as are
+the JSON sidecars and the `CURRENT` pointer. `python -m nba.bundle_format check` verifies a
+bundle without starting the API.
 
 ## Run the frontend
 

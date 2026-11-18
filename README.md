@@ -8,6 +8,12 @@ features. It is not a deep model and does not try to be: the features are Elo, p
 team talent, availability, rotation depth, minutes concentration, season-to-date efficiency,
 rest and back-to-backs, each entered as a home-minus-away difference.
 
+The app answers one matchup at a time, and also shows how the model has actually done: a
+calibration curve over the holdout, a backtest record by strength label, and, beside each
+prediction, what happened in the past games the model put in the same range. The matchup and
+any what-if line-up live in the URL, so a prediction can be linked or bookmarked, and there is
+a one-click plain-text summary that carries the caveats with it.
+
 Single entry point for setup and usage: **[START_HERE.md](START_HERE.md)**.
 
 ## Measured performance
@@ -42,9 +48,11 @@ Two caveats on the numbers above, both recorded rather than hidden:
 
 - Log loss 0.6173 misses the pre-registered gate of 0.615 by 0.0023. It was not retuned to
   fit, because tuning against the holdout is the defect the rebuild exists to remove.
-- Professional betting markets are generally cited in the high 60s straight up. This model is
-  in a realistic band for a box-score-only model with no injury feed. Treat any similar project
-  claiming much more as broken rather than brilliant.
+- This model has never been scored against a betting line, because there is no odds data in
+  this repository. Betting markets are often cited in the high 60s straight up, but that figure
+  is not measured here and nothing in the build can check it, so it is an expectation rather
+  than a result. Straight-up accuracy is in any case not what decides whether a wager wins.
+  Treat any similar project claiming much more as broken rather than brilliant.
 
 ## Data snapshot
 
@@ -74,6 +82,22 @@ NBAGamePredictor/
 ```
 
 `docs/PROJECT_STRUCTURE.md` has the file-by-file version.
+
+## What the API serves
+
+| Route | Method | What it answers |
+|---|---|---|
+| `/` | GET | the route list, with methods: the cheapest API documentation there is |
+| `/api/health` | GET | whether the bundle loaded, plus a probe prediction through the real serving path |
+| `/api/model` | GET | the model card, the holdout metrics and the 10-bin reliability table |
+| `/api/teams` | GET | all thirty teams with record, Elo and rank, as of the snapshot |
+| `/api/predict` | POST | one matchup, with the factor breakdown, the rotation and the limitations |
+| `/api/predict/batch` | POST | several matchups in one request, through the same path as the single one |
+| `/api/track-record` | GET | the backtest record: accuracy by strength label, and the biggest misses |
+| `/api/coverage` | GET | the bucket-coverage artifact, and its own verdict on whether an interval may be drawn |
+
+The last two return `available: false` rather than an error when a bundle predates the
+artifact, so the front end hides a panel instead of showing a failure.
 
 ## Legacy code still in the tree
 
@@ -106,10 +130,17 @@ There is no "train the model first" step for normal use, and no `scripts\train_m
 (that script ran the legacy pipeline and was deleted). Retraining is
 `python -m nba.train.run_training` from `Back-End`.
 
-The artifact bundle is **not** fully committed: `.gitignore` excludes `*.pkl`, so `model.pkl`,
-`calibrator.pkl` and `team_state.pkl` are absent from a fresh clone and only the JSON sidecars
-and the `CURRENT` pointer are tracked. A fresh clone must either copy a bundle directory in or
-retrain. Without one, `api/app.py` fails at startup before it binds a port.
+The serving bundle **is** committed, and a fresh clone runs. Each build directory carries a
+pickle-free text format, `model.json` (coefficients, intercept, scaler, Platt pair) and
+`team_state.json` (thirty rows of serving state), both checksummed over their payload, both
+tracked in git alongside `feature_spec.json`, `metrics.json`, `metadata.json` and the `CURRENT`
+pointer. `nba/api/bundle.py` prefers the text format and only falls back to the pickles, which
+are also tracked for older builds. Loading the text bundle executes nothing, which is the point:
+the files are in git, CI opens them, and a swapped pickle would have run its own code on the
+runner. `python -m nba.bundle_format check` verifies a bundle without starting the API.
+
+Retraining is a different matter: it needs the large files under `Back-End/data/`, which are
+not in git and arrive outside it.
 
 ## Documentation
 
@@ -118,8 +149,14 @@ retrain. Without one, `api/app.py` fails at startup before it binds a port.
 - [docs/ARCHITECTURE_PLAN.md](docs/ARCHITECTURE_PLAN.md): the plan the rebuild was built to.
 - [docs/PROJECT_STRUCTURE.md](docs/PROJECT_STRUCTURE.md): current directory layout.
 - [docs/README.MD](docs/README.MD): index of `docs/`, marking which files are historical.
+- [docs/DATA-PROVENANCE.md](docs/DATA-PROVENANCE.md): where the data came from, what is not
+  known about it, and the manifest that detects a changed input file.
+- [SECURITY.md](SECURITY.md): the posture of a local, loopback, single-user app, written as
+  choices rather than left as oversights.
+- [LICENSE](LICENSE): MIT, for the code.
 - [Back-End/README.md](Back-End/README.md): backend commands and API endpoints.
-- [Front-End/README.md](Front-End/README.md): frontend notes.
+- [Front-End/README.md](Front-End/README.md): the app's structure and the rules it is held to.
+- [docs/INSTALL_NODEJS.md](docs/INSTALL_NODEJS.md): Node and npm, for the front end only.
 
 ## Keeping these numbers honest
 
@@ -129,6 +166,16 @@ not updated, that test fails. It skips when `artifacts/CURRENT` is absent.
 
 ## Scope and disclaimer
 
-Personal project, educational use. No licence has been chosen yet. NBA team names and logos
-are the property of their owners and ship here with no rights record. Nothing here is betting
-advice.
+Personal project, educational use. The code is MIT licensed; see [LICENSE](LICENSE). That
+covers the code and nothing else: the input data's own terms are a separate question, recorded
+in [docs/DATA-PROVENANCE.md](docs/DATA-PROVENANCE.md), which states plainly what is known about
+where the files came from and what is not.
+
+NBA team names and three-letter codes appear in the interface because a prediction has to say
+who it is about. The team logos and the league wordmark were removed: they are trademarks and
+copyrighted artwork that this repository has no licence to redistribute, and the MIT licence on
+the code grants nothing over them. Teams are identified by their code on their own colour
+instead.
+
+Nothing here is betting advice. The interface says so where the number is, not only in a
+footer, and points at the National Council on Problem Gambling's helpline.

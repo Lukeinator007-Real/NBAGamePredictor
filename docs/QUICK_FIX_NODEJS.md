@@ -1,3 +1,13 @@
+> **HISTORICAL RECORD. Superseded by [INSTALL_NODEJS.md](INSTALL_NODEJS.md), which carries
+> the troubleshooting that is still true. Kept as a record of what was here before the
+> September 2026 rebuild.**
+>
+> Why it was retired rather than updated: all of it is about one problem, a terminal that
+> predates the install and so has a stale `PATH`, and that is two lines in the page above. The
+> version numbers quoted below, Node v24.12.0 and npm 11.6.2, are whatever was on one machine
+> on one day and were never a requirement. It also describes `start_frontend.bat` and
+> `install_frontend_dependencies.bat` as living at the repository root; they are in `scripts\`.
+
 # Quick Fix: Node.js Installed but Not Recognized
 
 ## If you installed Node.js via Chocolatey:

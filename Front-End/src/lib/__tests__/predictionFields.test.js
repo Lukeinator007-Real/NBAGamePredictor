@@ -1,4 +1,6 @@
-import { readExtrapolation, formatNumber, featureWords } from '../predictionFields';
+import {
+  readExtrapolation, formatNumber, featureWords, participationWindow, wholePercentPair,
+} from '../predictionFields';
 import sample from '../samplePrediction';
 
 const clone = (x) => JSON.parse(JSON.stringify(x));
@@ -105,5 +107,55 @@ describe('formatNumber never prints a crash', () => {
   test('a real number is formatted to the digits asked for', () => {
     expect(formatNumber(12.345, 2)).toBe('12.35');
     expect(formatNumber(0, 1)).toBe('0.0');
+  });
+});
+
+describe('the headline pair is whole percentages that add to 100', () => {
+  test('an ordinary split rounds both ways', () => {
+    expect(wholePercentPair(0.583, 0.417)).toEqual({ home: 58, away: 42 });
+    expect(wholePercentPair(0.5, 0.5)).toEqual({ home: 50, away: 50 });
+    expect(wholePercentPair(0.712, 0.288)).toEqual({ home: 71, away: 29 });
+  });
+
+  test('a pair that would each round up still sums to 100', () => {
+    // Rounded independently this is 59 and 42, and two numbers adding to 101
+    // undo exactly the credibility the rounding is for.
+    const pair = wholePercentPair(0.585, 0.415);
+    expect(pair.home + pair.away).toBe(100);
+    expect(pair).toEqual({ home: 59, away: 41 });
+  });
+
+  test('every probability from 1 to 99 percent sums to 100', () => {
+    for (let p = 0.01; p < 0.995; p += 0.001) {
+      const pair = wholePercentPair(p, 1 - p);
+      expect(pair.home + pair.away).toBe(100);
+    }
+  });
+
+  test('a missing side is derived, and two missing sides give nothing', () => {
+    expect(wholePercentPair(0.6, null)).toEqual({ home: 60, away: 40 });
+    expect(wholePercentPair(null, 0.4)).toEqual({ home: 60, away: 40 });
+    expect(wholePercentPair(null, null)).toEqual({ home: null, away: null });
+    expect(wholePercentPair(NaN, undefined)).toEqual({ home: null, away: null });
+  });
+
+  test('a pair that does not sum to one is reported as sent, not quietly fixed', () => {
+    // If the service ever sends two inconsistent numbers, hiding it by deriving
+    // the second from the first would make a server bug invisible.
+    expect(wholePercentPair(0.6, 0.6)).toEqual({ home: 60, away: 60 });
+  });
+});
+
+describe('the participation window is never invented', () => {
+  test('it is read from the payload when the service sends one', () => {
+    expect(participationWindow({ meta: { participation_window: 5 } })).toBe(5);
+    expect(participationWindow({ meta: { roll_window: 8 } })).toBe(8);
+  });
+
+  test('a payload without it yields null, so the copy says "recent games"', () => {
+    expect(participationWindow({ meta: {} })).toBeNull();
+    expect(participationWindow({})).toBeNull();
+    expect(participationWindow(null)).toBeNull();
+    expect(participationWindow({ meta: { participation_window: 0 } })).toBeNull();
   });
 });

@@ -23,7 +23,7 @@ describe('copy summary as text', () => {
 
     expect(writeText).toHaveBeenCalledTimes(1);
     const text = writeText.mock.calls[0][0];
-    expect(text).toMatch(/Boston Celtics 58\.3% at home against Denver Nuggets 41\.7%/);
+    expect(text).toMatch(/Boston Celtics 58% at home against Denver Nuggets 42%/);
     expect(text).toMatch(/Team and roster data/);
     expect(text).toMatch(/betting advice/);
     expect(await screen.findByText(/^Copied\./)).toBeInTheDocument();
@@ -37,7 +37,7 @@ describe('copy summary as text', () => {
     fireEvent.click(screen.getByRole('button', { name: /copy summary as text/i }));
 
     const area = await screen.findByLabelText(/prediction summary, ready to copy/i);
-    expect(area.value).toMatch(/Boston Celtics 58\.3% at home/);
+    expect(area.value).toMatch(/Boston Celtics 58% at home/);
     expect(screen.getByText(/would not let the page write to the clipboard/))
       .toBeInTheDocument();
   });

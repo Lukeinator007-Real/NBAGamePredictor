@@ -47,6 +47,7 @@ export default function usePrediction(homeCode, awayCode, overrides) {
   const [loading, setLoading] = useState(false);
   const [showProgress, setShowProgress] = useState(false);
   const [error, setError] = useState(null);
+  const [attempt, setAttempt] = useState(0);
   const seq = useRef(0);
   const abortRef = useRef(null);
   // The matchup the currently held `data` describes, or null when there is none.
@@ -131,9 +132,17 @@ export default function usePrediction(homeCode, awayCode, overrides) {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [homeCode, awayCode, overridesKey]);
+    // `attempt` is in the dependency list and deliberately not in the body: a
+    // retry is the same request, and bumping the counter is what re-identifies
+    // this callback so the effect below runs it again. The rule cannot see that
+    // use, so it is turned off for this one array rather than worked around
+    // with a fake read of the value.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [homeCode, awayCode, overridesKey, attempt]);
 
   useEffect(() => run(), [run]);
+
+  const refetch = useCallback(() => setAttempt((n) => n + 1), []);
 
   // Hold the progress bar back so only a genuinely slow request shows one.
   useEffect(() => {
@@ -145,5 +154,5 @@ export default function usePrediction(homeCode, awayCode, overrides) {
     return () => clearTimeout(t);
   }, [loading]);
 
-  return { data, loading, showProgress, error, refetch: run };
+  return { data, loading, showProgress, error, refetch };
 }

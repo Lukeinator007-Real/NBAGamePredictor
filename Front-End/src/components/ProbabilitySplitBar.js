@@ -2,25 +2,27 @@ import React from 'react';
 import {
   Alert, AlertTitle, Box, Chip, Typography,
 } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
 import {
-  INK, HALO_UNDER, HALO_OVER, onFillLabel,
+  HALO_UNDER, HALO_OVER, onFillLabel,
 } from '../lib/teamColors';
 import {
-  readVerdict, readExtrapolation, formatDay, daysSince, STALE_AFTER_DAYS,
+  readVerdict, readExtrapolation, formatDay, daysSince, wholePercentPair, STALE_AFTER_DAYS,
 } from '../lib/predictionFields';
-
-/**
- * Dark amber, 7.1:1 on white. MUI's `warning.main` is 3.11:1 and `warning.dark`
- * is 3.79:1, both under the 4.5:1 that body text needs, and the two sentences
- * that use this colour (stale data, and "this is close to an even split") are
- * the two the reader most needs to be able to read.
- */
-const CAUTION_TEXT = '#92400E';
-
-/** Grey for a number the model cannot stand behind. 4.83:1 on white. */
-const UNCALIBRATED_TEXT = '#6B7280';
+import { useChartInk } from '../theme';
 
 const NUMERALS = { fontVariantNumeric: 'tabular-nums' };
+
+/**
+ * The limitation that outranks everything else on the page.
+ *
+ * It was only on the third tab, under a label that read as internals, so a
+ * reader could take in the probability, the full factor breakdown and the
+ * rotation table without ever learning that the model has no idea who is
+ * playing tonight. It belongs next to the number it qualifies.
+ */
+const NO_NEWS = 'No injury or lineup news is in this. A late scratch can outweigh '
+  + 'everything below it.';
 
 /**
  * One team's identity chip: a three-letter code on its own colour.
@@ -31,9 +33,9 @@ const NUMERALS = { fontVariantNumeric: 'tabular-nums' };
  * colour until the pair provably clears 4.5:1, and the code no longer sits on
  * top of the opponent's fill when a team's own segment is only 3 percent wide.
  */
-function TeamCode({ code, fill }) {
+function TeamCode({ code, fill, surface }) {
   if (!code) return null;
-  const { bg, fg } = onFillLabel(fill);
+  const { bg, fg } = onFillLabel(fill, surface);
   return (
     <Box
       component="span"
@@ -67,6 +69,8 @@ function TeamCode({ code, fill }) {
  * is no longer supported), and the reason is spelled out in plain words.
  */
 export default function ProbabilitySplitBar({ prediction, colors }) {
+  const ink = useChartInk();
+  const surface = useTheme().palette.background.paper;
   if (!prediction) return null;
   const { matchup, meta } = prediction;
   const v = readVerdict(prediction);
@@ -74,7 +78,9 @@ export default function ProbabilitySplitBar({ prediction, colors }) {
   const off = x.extrapolated;
   const pHome = v.pHome == null ? 0.5 : v.pHome;
   const pAway = v.pAway == null ? 1 - pHome : v.pAway;
-  const pct = (n) => `${(n * 100).toFixed(1)}%`;
+  // Whole percentages, and computed as a pair so they always add to 100. See
+  // wholePercentPair for why the tenth of a point went.
+  const whole = wholePercentPair(pHome, pAway);
   const base = v.baseline;
   const homeCode = String((matchup.home && matchup.home.code) || '').toUpperCase();
   const awayCode = String((matchup.away && matchup.away.code) || '').toUpperCase();
@@ -86,14 +92,22 @@ export default function ProbabilitySplitBar({ prediction, colors }) {
 
   const label = [
     'Win probability bar.',
-    `Home, ${matchup.home.full_name}, ${(pHome * 100).toFixed(1)} percent.`,
-    `Away, ${matchup.away.full_name}, ${(pAway * 100).toFixed(1)} percent.`,
+    `Home, ${matchup.home.full_name}, ${whole.home} percent.`,
+    `Away, ${matchup.away.full_name}, ${whole.away} percent.`,
     base != null ? `Home-court baseline ${(base * 100).toFixed(1)} percent.` : '',
     off ? 'These figures are an extrapolation, not calibrated probabilities.' : '',
   ].filter(Boolean).join(' ');
 
   const numberSx = {
-    fontWeight: 700, ...NUMERALS, color: off ? UNCALIBRATED_TEXT : 'text.primary',
+    fontWeight: 700, ...NUMERALS, color: off ? ink.uncalibrated : 'text.primary',
+  };
+
+  // The record is in the payload and was never shown. It is the first thing a
+  // fan asks for after the percentage, and without it the number arrives with
+  // no context at all.
+  const recordOf = (side) => {
+    const r = matchup[side] && matchup[side].record;
+    return typeof r === 'string' && r.trim() !== '' ? r.trim() : null;
   };
 
   return (
@@ -105,26 +119,40 @@ export default function ProbabilitySplitBar({ prediction, colors }) {
           <Typography variant="h6" component="p" sx={{ lineHeight: 1.1 }}>
             {matchup.home.full_name}
           </Typography>
-          <Typography variant="h4" component="p" sx={numberSx}>{pct(pHome)}</Typography>
+          <Typography variant="h4" component="p" sx={numberSx}>{whole.home}%</Typography>
           {off && (
-            <Typography variant="body2" sx={{ color: UNCALIBRATED_TEXT }}>
+            <Typography variant="body2" sx={{ color: ink.uncalibrated }}>
               estimate, not calibrated
             </Typography>
           )}
-          <Box sx={{ mt: 0.5 }}><TeamCode code={homeCode} fill={colors.home} /></Box>
+          {recordOf('home') && (
+            <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+              {recordOf('home')} this season
+            </Typography>
+          )}
+          <Box sx={{ mt: 0.5 }}>
+            <TeamCode code={homeCode} fill={colors.home} surface={surface} />
+          </Box>
         </Box>
         <Box sx={{ textAlign: 'right' }}>
           <Typography variant="overline" sx={{ color: 'text.secondary' }}>Away</Typography>
           <Typography variant="h6" component="p" sx={{ lineHeight: 1.1 }}>
             {matchup.away.full_name}
           </Typography>
-          <Typography variant="h4" component="p" sx={numberSx}>{pct(pAway)}</Typography>
+          <Typography variant="h4" component="p" sx={numberSx}>{whole.away}%</Typography>
           {off && (
-            <Typography variant="body2" sx={{ color: UNCALIBRATED_TEXT }}>
+            <Typography variant="body2" sx={{ color: ink.uncalibrated }}>
               estimate, not calibrated
             </Typography>
           )}
-          <Box sx={{ mt: 0.5 }}><TeamCode code={awayCode} fill={colors.away} /></Box>
+          {recordOf('away') && (
+            <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+              {recordOf('away')} this season
+            </Typography>
+          )}
+          <Box sx={{ mt: 0.5 }}>
+            <TeamCode code={awayCode} fill={colors.away} surface={surface} />
+          </Box>
         </Box>
       </Box>
 
@@ -132,7 +160,7 @@ export default function ProbabilitySplitBar({ prediction, colors }) {
       {(gameDay || stateDay) && (
         <Typography
           variant="body2"
-          sx={{ mb: 1.5, color: stale ? CAUTION_TEXT : 'text.secondary',
+          sx={{ mb: 1.5, color: stale ? ink.caution : 'text.secondary',
                 fontWeight: stale ? 600 : 400 }}
         >
           {gameDay && `Prediction for ${gameDay}. `}
@@ -156,7 +184,7 @@ export default function ProbabilitySplitBar({ prediction, colors }) {
                     stroke={HALO_UNDER} strokeWidth="5" strokeLinecap="butt" />
               <line x1={`${base * 100}%`} y1="2" x2={`${base * 100}%`} y2="38"
                     stroke={HALO_OVER} strokeWidth="2" strokeDasharray="3 2" />
-              <text x={`${base * 100}%`} y="43" fontSize="0.7em" textAnchor="middle" fill="#4B5563">
+              <text x={`${base * 100}%`} y="43" fontSize="0.7em" textAnchor="middle" fill={ink.mutedInk}>
                 home-court baseline {(base * 100).toFixed(1)}%
               </text>
             </>
@@ -173,7 +201,7 @@ export default function ProbabilitySplitBar({ prediction, colors }) {
           {/* Outline, so the three near-white brand fills (Denver, Indiana, San
               Antonio) are a bar on the white card rather than a ghost. */}
           <rect x="0" y="8" width="100%" height="24" rx="4"
-                fill="none" stroke={INK} strokeWidth="1" />
+                fill="none" stroke={ink.outline} strokeWidth="1" />
         </svg>
       </Box>
 
@@ -188,6 +216,10 @@ export default function ProbabilitySplitBar({ prediction, colors }) {
                 label={`${(v.baselineGap * 100).toFixed(1)} points from the home-court baseline`} />
         )}
       </Box>
+
+      <Typography variant="body2" sx={{ mt: 1, fontWeight: 600 }}>
+        {NO_NEWS}
+      </Typography>
 
       {off ? (
         <Alert severity="warning" sx={{ mt: 2 }} icon={false}>
@@ -235,7 +267,7 @@ export default function ProbabilitySplitBar({ prediction, colors }) {
       )}
 
       {v.tossUp && (
-        <Typography variant="body2" sx={{ mt: 1, fontWeight: 600, color: CAUTION_TEXT }}>
+        <Typography variant="body2" sx={{ mt: 1, fontWeight: 600, color: ink.caution }}>
           This is close to an even split. The model is barely separating these two.
         </Typography>
       )}

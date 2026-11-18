@@ -29,6 +29,8 @@ Back-End/
 │   ├── ids.py                     gameId decoding (season + game class), date parsing
 │   ├── paths.py                   canonical paths + assert_writable, the read-only guard
 │   ├── config.py                  training-layer constants, with why each has its value
+│   ├── bundle_format.py           the pickle-free text bundle: writer, checksummed
+│   │                              reader, and the scoring arithmetic itself
 │   │
 │   ├── ingest/
 │   │   └── readers.py             the ONLY module that reads data/raw or data/processed
@@ -72,13 +74,16 @@ Back-End/
 │   └── test_docs_truth.py         README metrics vs the CURRENT bundle
 │
 ├── scripts/
-│   └── refresh_state.py           incremental-update seam
+│   ├── refresh_state.py           incremental-update seam
+│   └── data_manifest.py           hashes every input file, read only, for provenance
 │
 ├── artifacts/
 │   ├── CURRENT                    one line: the live build id
-│   └── <build_id>/                model.pkl, calibrator.pkl, team_state.pkl,
-│                                  feature_spec.json, metrics.json, metadata.json
-│                                  (the .pkl files are gitignored)
+│   └── <build_id>/                model.json, team_state.json (the tracked, checksummed,
+│                                  pickle-free bundle the loader prefers), the three
+│                                  matching .pkl files, feature_spec.json, metrics.json,
+│                                  metadata.json, and where the build produced them
+│                                  track_record.json and probability_intervals.json
 │
 ├── data/
 │   ├── raw/                       READ-ONLY originals (gitignored, arrive outside git)
@@ -114,26 +119,37 @@ protects `data/engineered_features.csv`, the legacy pipeline's output.
 Front-End/
 ├── src/
 │   ├── App.js, App.css, index.js, index.css
+│   ├── theme.js                   both themes, and every colour that is not a team's
 │   ├── components/
-│   │   ├── TeamPicker.js          home and away selection
-│   │   ├── ProbabilitySplitBar.js the headline probability
-│   │   ├── KeyFactorsPanel.js     the Why tab: per-group contributions
+│   │   ├── TeamPicker.js          home and away selection, team colour plates
+│   │   ├── ProbabilitySplitBar.js the verdict: both probabilities, the bar, the caveats
+│   │   ├── BucketCheck.js         what happened in past games in the same range
+│   │   ├── KeyFactorsPanel.js     the Why tab: per-group contributions, bars or table
 │   │   ├── PlayerImpactPanel.js   the Players tab: who drives the rating, mark-out
-│   │   └── ModelHonestyPanel.js   the Model tab: accuracy, calibration, limits
-│   ├── hooks/usePrediction.js     fetch and race handling
-│   ├── lib/teamColors.js
-│   └── data/team_info.json        team codes, names, colours, logo paths
+│   │   ├── ModelHonestyPanel.js   the How reliable tab: accuracy, calibration, limits
+│   │   ├── ReliabilityCurve.js    predicted against observed, over the holdout
+│   │   ├── TrackRecordPanel.js    the backtest record, by strength label
+│   │   ├── CopySummaryButton.js   the prediction as text, caveats attached
+│   │   ├── WhatThisIs.js          what this is, what it is not, where to get help
+│   │   ├── Explain.js             a word with its meaning one click away
+│   │   └── ErrorBoundary.js       one bad field must not blank the page
+│   ├── hooks/
+│   │   ├── usePrediction.js       fetch, abort, ordering, retry
+│   │   └── useModelInfo.js        the model card, the record and the coverage artifact
+│   ├── lib/                       defensive payload readers, colour and contrast maths
+│   └── data/team_info.json        team codes, names and colours
 ├── public/
 │   ├── index.html
-│   ├── assets/team_logos/         team logo SVGs
+│   ├── assets/app-mark.svg        the app icon. No league or club artwork ships here
 │   └── manifest.json
 ├── package.json
-└── README.md
+└── README.md                      the app's structure and the rules it is held to
 ```
 
-Started with `npm start` (create-react-app dev server, port 3000). `npm run build` exists in
-`package.json`, but no script or document uses it and nothing serves the build output, so the
-dev server is the only path that is actually exercised.
+Started with `npm start` (create-react-app dev server, port 3000). `npm run build` produces a
+static bundle; nothing in the repository serves it, so the dev server is still the exercised
+path. `CI=true npx react-scripts build` is the gate the front end is held to, because `CI`
+turns ESLint warnings into failures.
 
 ## scripts/
 
@@ -170,10 +186,13 @@ nba/train/run_training.py
    walk-forward evaluation -> metrics.json
    final fit + Platt calibration -> model.pkl, calibrator.pkl
    serving state -> team_state.pkl
+   pickle-free text bundle -> model.json, team_state.json
    atomic flip of artifacts/CURRENT
         |
         v
-api/app.py   loads the CURRENT bundle, serves /api/predict
+api/app.py   loads the CURRENT bundle, preferring the text format, and serves
+             /api/predict, /api/predict/batch, /api/model, /api/teams,
+             /api/track-record, /api/coverage and /api/health
         |
         v
 Front-End/src/

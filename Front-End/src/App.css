@@ -1,9 +1,30 @@
+/* The two themes, for the handful of rules that cannot be expressed as MUI
+   tokens: a focus ring written in CSS, and the page background before React
+   has mounted.
+
+   This is the same media query the palette uses (see src/theme.js), and the
+   theme has no manual override, so the stylesheet and the palette can never
+   disagree about which theme is on. color-scheme tells the browser to render
+   its own furniture, scrollbars and form controls included, to match. */
+:root {
+  color-scheme: light dark;
+  --focus-ring: #1565C0;
+  --app-bg: #F3F4F6;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --focus-ring: #90CAF9;
+    --app-bg: #0F1319;
+  }
+}
+
 /* height:100vh clipped any content taller than the viewport. The app now has
    tabs and tables below the fold, so it must be min-height. */
 .App {
   min-height: 100vh;
   margin: 0;
-  background-color: #F3F4F6;
+  background-color: var(--app-bg);
 }
 
 /* Available to a screen reader, invisible on screen, and still laid out, which
@@ -24,11 +45,12 @@
 
 /* MUI removes the native focus ring on ButtonBase and leaves only a faint
    pulsating ripple, which is easy to lose on a 12-row table of identical
-   checkboxes. Put a real ring back. */
+   checkboxes. Put a real ring back. The colour clears 3:1 against the page in
+   both themes. */
 .MuiCheckbox-root.Mui-focusVisible,
 .MuiChip-root.Mui-focusVisible,
 .MuiTab-root.Mui-focusVisible {
-  outline: 2px solid #1976D2;
+  outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }
 

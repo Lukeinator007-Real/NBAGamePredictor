@@ -1,7 +1,18 @@
 import React from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import ModelHonestyPanel from '../ModelHonestyPanel';
+import useModelInfo from '../../hooks/useModelInfo';
 import sample from '../../lib/samplePrediction';
+
+/**
+ * The app fetches the service's own payloads once, at the top, and hands them
+ * down. These tests go through the same hook so the discovery sequence is still
+ * exercised end to end rather than mocked away.
+ */
+function Panel({ prediction }) {
+  const { payloads } = useModelInfo();
+  return <ModelHonestyPanel prediction={prediction} payloads={payloads} />;
+}
 
 const RELIABILITY = [
   { bin_low: 0.3, bin_high: 0.4, predicted_mean: 0.3528, observed_rate: 0.3198, n: 541 },
@@ -39,19 +50,20 @@ afterEach(() => { delete global.fetch; });
 describe('the model panel against the service as it is today', () => {
   test('the holdout numbers render with no extra endpoint answering at all', async () => {
     global.fetch = jest.fn(() => Promise.reject(new TypeError('Failed to fetch')));
-    render(<ModelHonestyPanel prediction={sample} />);
+    render(<Panel prediction={sample} />);
     expect(screen.getByRole('heading', { name: /how good is this model/i })).toBeInTheDocument();
     expect(screen.getByText('66.1%')).toBeInTheDocument();
-    // One try at /api/model, one at / for the route list, then the two
-    // conventional paths. All four refused, and the panel is unaffected.
-    await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(4));
+    // One try at /api/model, one at /api/coverage, one at / for the route
+    // list, then the two conventional record paths. All five refused, and the
+    // panel is unaffected.
+    await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(5));
     expect(screen.queryByRole('img')).toBeNull();
     expect(screen.queryByText(/Backtest record/)).toBeNull();
   });
 
   test('the calibration table on /api/model is drawn', async () => {
     mockApi({ '/api/model': { reliability: RELIABILITY }, '/': { routes: [] } });
-    render(<ModelHonestyPanel prediction={sample} />);
+    render(<Panel prediction={sample} />);
     expect(await screen.findByRole('img')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /did it happen 60 percent of the time/i }))
       .toBeInTheDocument();
@@ -65,7 +77,7 @@ describe('the model panel against the service as it is today', () => {
       '/': { routes: [{ path: '/api/backtest', methods: ['GET'] }] },
       '/api/backtest': BACKTEST,
     });
-    render(<ModelHonestyPanel prediction={sample} />);
+    render(<Panel prediction={sample} />);
     expect(await screen.findByRole('heading', { name: 'Backtest record' })).toBeInTheDocument();
     expect(screen.getByText('This is a backtest, not a live record')).toBeInTheDocument();
     expect(screen.getByRole('rowheader', { name: 'Strong lean' })).toBeInTheDocument();
@@ -73,21 +85,23 @@ describe('the model panel against the service as it is today', () => {
 
   test('a record folded into /api/model itself is found without any probing', async () => {
     mockApi({ '/api/model': { reliability: RELIABILITY, ...BACKTEST } });
-    render(<ModelHonestyPanel prediction={sample} />);
+    render(<Panel prediction={sample} />);
     expect(await screen.findByRole('heading', { name: 'Backtest record' })).toBeInTheDocument();
-    expect(global.fetch).toHaveBeenCalledTimes(1);
+    // /api/model answered with the record, so the route search stops. The one
+    // other call is the coverage artifact, which this payload does not carry.
+    await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(2));
   });
 
   test('a record on an unadvertised but conventional path is still found', async () => {
     mockApi({ '/api/model': {}, '/': {}, '/api/backtest': BACKTEST });
-    render(<ModelHonestyPanel prediction={sample} />);
+    render(<Panel prediction={sample} />);
     expect(await screen.findByRole('heading', { name: 'Backtest record' })).toBeInTheDocument();
   });
 
   test('the jargon on this panel is explained in place', async () => {
     global.fetch = jest.fn(() => Promise.reject(new TypeError('Failed to fetch')));
-    render(<ModelHonestyPanel prediction={sample} />);
-    await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(4));
+    render(<Panel prediction={sample} />);
+    await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(5));
     ['accuracy', 'log loss', 'brier score', 'average calibration gap', 'auc']
       .forEach((term) => {
         expect(screen.getByRole('button', { name: new RegExp(`what ${term}`, 'i') }))

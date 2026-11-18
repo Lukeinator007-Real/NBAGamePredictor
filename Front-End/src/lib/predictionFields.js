@@ -55,6 +55,37 @@ export function formatDay(value) {
 export const STALE_AFTER_DAYS = 14;
 
 /**
+ * The two probabilities as whole percentages that add up to 100.
+ *
+ * WHY WHOLE PERCENTAGES
+ *
+ * The headline used to read "58.3%" in the largest, boldest type on the page.
+ * That tenth of a point is not a thing the model knows. Its average calibration
+ * gap on the holdout is over a point, and in its worst populated range it has
+ * been off by three, so the first decimal place is noise presented in the most
+ * confident typeface in the product. Rounding it away costs nothing a reader
+ * can use and removes a claim the model cannot support.
+ *
+ * Measured aggregates elsewhere in the app (holdout accuracy, the always-home
+ * base rate, calibration gaps, the backtest record) keep their decimals on
+ * purpose: those are averages over thousands of games, where the extra digit is
+ * genuinely resolved, and the docs-truth test quotes them at that precision.
+ *
+ * The pair is computed together rather than rounded twice, because rounding
+ * each side independently can print 59 and 42, and two numbers that sum to 101
+ * undo exactly the credibility this rounding is for.
+ */
+export function wholePercentPair(pHome, pAway) {
+  const h = typeof pHome === 'number' && Number.isFinite(pHome) ? pHome : null;
+  const a = typeof pAway === 'number' && Number.isFinite(pAway) ? pAway : null;
+  if (h == null && a == null) return { home: null, away: null };
+  if (h == null) return { home: 100 - Math.round(a * 100), away: Math.round(a * 100) };
+  const home = Math.round(h * 100);
+  if (a == null || Math.abs(h + a - 1) < 0.005) return { home, away: 100 - home };
+  return { home, away: Math.round(a * 100) };
+}
+
+/**
  * The adjective, derived from the FAVOURED side's probability.
  *
  * Used only when the backend sends no word of its own. The ordering is
@@ -172,6 +203,21 @@ export function isScheduleAssumed(prediction) {
   const restReported = 'rest_days' in home || 'rest_days' in away;
   if (restReported && home.rest_days == null && away.rest_days == null) return true;
   return false;
+}
+
+/**
+ * How many recent games the participation rate is measured over, if the service
+ * says. The window is a server constant (`config.ROLL_WINDOW`) that the front
+ * end cannot see, so copy that hardcoded a 5 would start lying silently the day
+ * it changed. Null means the UI says "recent games" instead of inventing a
+ * number.
+ */
+export function participationWindow(prediction) {
+  const meta = (prediction && prediction.meta) || {};
+  const n = firstNumber(
+    meta.participation_window, meta.roll_window, meta.rolling_window_games,
+  );
+  return n != null && n > 0 ? Math.round(n) : null;
 }
 
 /** The team rating the model actually used, not a sum of the listed rows. */
