@@ -21,6 +21,14 @@ class FeatureUnavailable(Exception):
     """A REQUIRED feature could not be computed. Fail loudly; never invent a value."""
 
 
+def _is_finite(v):
+    """True only for a real, finite number. NaN, +-Inf and non-numbers are False."""
+    try:
+        return math.isfinite(float(v))
+    except (TypeError, ValueError):
+        return False
+
+
 def build_matchup_vector(ctx: MatchupContext, spec: FeatureSpec) -> np.ndarray:
     """Pure. Returns a float64 array ordered exactly as spec.names."""
     # As-of discipline: both sides must be stated as of a time at or before tipoff.
@@ -36,14 +44,19 @@ def build_matchup_vector(ctx: MatchupContext, spec: FeatureSpec) -> np.ndarray:
             v = f.fn(ctx.home, ctx.away, ctx)
         except (TypeError, ValueError, AttributeError):
             v = float("nan")
-        if v is None or (isinstance(v, float) and math.isnan(v)):
+        # Infinity is as unusable as NaN and must take the same path: an inf
+        # survived the old isnan() check, skipped the clip and went straight
+        # into the model, and json would then write it as a bare Infinity token.
+        if v is None or not _is_finite(v):
             if f.null_policy == REQUIRED:
                 raise FeatureUnavailable(f"required feature {f.name!r} is unavailable")
             if f.null_policy == IMPUTE_PRIOR:
                 v = float(f.prior)
             # ALLOW_NAN falls through as NaN
-        if not (isinstance(v, float) and math.isnan(v)):
+        if _is_finite(v):
             v = min(max(float(v), f.lo), f.hi)
+        else:
+            v = float("nan")
         vals[i] = v
     return vals
 

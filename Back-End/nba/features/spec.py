@@ -68,6 +68,18 @@ IS_PLAYOFF_FEATURE = Feature(
     "is_playoff", "context", lambda h, a, c: float(c.is_playoff), REQUIRED, None, 0, 1,
     "Playoff/play-in flag. INERT under regular-season-only training.")
 
+#: The training protocol is regular-season-only, which is a real limitation for
+#: four months of every year and belongs next to the prediction rather than in a
+#: docstring. Declared here, with the spec that makes it true, and surfaced
+#: verbatim by the API's limitations array.
+REGULAR_SEASON_ONLY = True
+REGULAR_SEASON_ONLY_LIMITATION = (
+    "The model is trained on REGULAR SEASON games only. A playoff or play-in "
+    "matchup is out of distribution: nothing in the feature set expresses "
+    "postseason context, series state, matchup-specific adjustments or the "
+    "larger playoff home advantage, and the published calibration was measured "
+    "on regular season games.")
+
 #: Gated -- ships only if it improves validation log loss with availability present.
 CONTINUITY_FEATURE = Feature(
     "D_continuity", "rotation_shape", _d("continuity_norm"), IMPUTE_PRIOR, 0.0, -20, 20,
