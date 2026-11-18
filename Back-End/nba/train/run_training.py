@@ -13,6 +13,8 @@ import numpy as np
 import pandas as pd
 
 from .. import config, paths
+from ..evaluate import artifacts as backtest_artifacts
+from ..evaluate import backtest, intervals, track_record
 from ..features.assemble import build_training_frame, matrix_from_frame
 from ..features.spec import default_spec
 from ..features.state_store import build_serving_state
@@ -24,6 +26,53 @@ def _bundle_id(spec, n_games):
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     h = hashlib.sha256(("|".join(spec.names) + f"|{n_games}").encode()).hexdigest()[:7]
     return f"{stamp}_{h}"
+
+
+def _write_backtest_artifacts(out, build_id, d, serving, meta, scored):
+    """Emit track_record.json and probability_intervals.json into the build.
+
+    `scored` is a sequence of (name, test_seasons, y, p) for each walk-forward
+    pass already run, holdout first when it was opened. Nothing is refitted and
+    the holdout is not reopened: these are the predictions that pass already
+    produced, joined back to the games they were made for.
+    """
+    names = backtest.team_identity(serving)
+    snapshot = str(meta.get("state_as_of") or "")[:10] or None
+    segments, by_name = [], {}
+    for name, seasons, y, p in scored:
+        seg = backtest.align_segment(name, d, seasons, y, p, team_names=names)
+        segments.append(seg)
+        by_name[name] = seg
+        print(f"  backtest segment {name}: {len(seg['y']):,} games joined to "
+              f"their teams and dates")
+
+    record = track_record.build_track_record(
+        segments, build_id, protocol=backtest_artifacts.protocol_record(),
+        data_snapshot_end=snapshot)
+    backtest_artifacts.write_json(out, backtest_artifacts.TRACK_RECORD_FILENAME,
+                                  record)
+
+    # The interval report is built on the holdout when there is one, because a
+    # coverage claim has to be made on seasons no decision was taken on.
+    primary = by_name.get("holdout") or segments[0]
+    others = [(s["name"], s["y"], s["p"], s["season"])
+              for s in segments if s["name"] != primary["name"]]
+    report = intervals.build_interval_report(
+        primary["name"], primary["y"], primary["p"], primary["season"],
+        build_id, other_segments=others,
+        provenance={"from": "walk-forward per-game predictions",
+                    "segment": primary["name"]})
+    backtest_artifacts.write_json(out, backtest_artifacts.INTERVALS_FILENAME,
+                                  report)
+
+    v = report["verdict"]
+    print(f"  wrote {backtest_artifacts.TRACK_RECORD_FILENAME} and "
+          f"{backtest_artifacts.INTERVALS_FILENAME}")
+    print(f"  interval verdict: {v['decision']}  (measured coverage "
+          f"{v['measured_coverage']} against {v['nominal']} nominal over "
+          f"{v['pairs']} bucket-season pairs)")
+    if not v["render_interval_in_ui"]:
+        print("  no interval may be drawn: " + v["reason"])
 
 
 def main(open_holdout: bool = True):
@@ -46,6 +95,7 @@ def main(open_holdout: bool = True):
 
     # ---------- Holdout: opened exactly once ----------
     hold = hold_elo = None
+    yh = ph = None
     if open_holdout:
         print(f"\nHOLDOUT {config.HOLDOUT_SEASONS[0]}-{config.HOLDOUT_SEASONS[-1]}  (opened once)")
         h_rows, yh, ph, elo_h = walk_forward(df, spec, list(config.HOLDOUT_SEASONS))
@@ -136,6 +186,29 @@ def main(open_holdout: bool = True):
         ],
     }
     (out / "metadata.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
+
+    # ---------- Backtest artifacts (optional, never fatal) ----------
+    # The realized track record and the bucket-coverage report, from the
+    # walk-forward predictions already in hand. No refit: the identity of each
+    # scored game is recovered from the same frame the walk-forward used, and
+    # the join is asserted against the outcome vector before anything is
+    # written (nba/evaluate/backtest.py).
+    #
+    # Wrapped, and deliberately: these two files are reporting, the model is
+    # the product, and a defect in reporting must not cost a trained build or
+    # block the promotion below. A build without them is a legal build and
+    # every consumer treats them as optional. The failure prints loudly
+    # instead, and `python -m nba.evaluate <build_id>` can rebuild what it can
+    # from metrics.json afterwards.
+    try:
+        scored = ((("holdout", list(config.HOLDOUT_SEASONS), yh, ph),) if hold
+                  else ())
+        scored += (("validation", list(config.VALIDATION_SEASONS), yv, pv),)
+        _write_backtest_artifacts(out, build_id, d, serving, meta, scored)
+    except Exception as exc:                        # noqa: BLE001 - see above
+        print(f"\n  WARNING: backtest artifacts not written ({type(exc).__name__}: {exc})")
+        print("  The model bundle is unaffected. Rebuild what is recoverable with")
+        print(f"  `python -m nba.evaluate {build_id}`.")
 
     # Atomic promotion; rollback is a pointer flip and deletes nothing.
     ptr = paths.ARTIFACTS / "CURRENT"
