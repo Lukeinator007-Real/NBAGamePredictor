@@ -35,6 +35,29 @@ ROLL_WINDOW = 5               # games, for expected minutes + participation
 ROTATION_MIN_WEIGHT = 10.0    # w >= this counts toward n_rot (chosen on the measured distribution)
 MIN_EXP_MINUTES = 0.5         # below this a player is not in the projected rotation
 
+# --- Rest / schedule density ---
+# The rest clipping rule, in one place. nba/features/rest.py builds the TRAINING
+# column and nba/features/state_store.py derives the SERVING value; both must use
+# these exact numbers or the two paths drift apart silently.
+# FOLLOW-UP: rest.py still spells the same three numbers out inline. Point it at
+# these constants when that file is next touched. Until then,
+# tests/test_serving_state.py pins the two sides together.
+#: rest_days is clipped into this closed band before it becomes a feature. The
+#: upper bound is load-bearing, not cosmetic: the raw effect is non-monotonic
+#: (3 days of rest beats 5+ because of rust), so an unclipped linear term fits
+#: the wrong shape. A season opener has no prior game and takes REST_CLIP_HI.
+REST_CLIP_LO = 0.0
+REST_CLIP_HI = 6.0
+#: A gap of this many days or fewer is the second night of a back-to-back.
+B2B_MAX_GAP_DAYS = 1.0
+
+# Placeholders for a team whose NEXT game is not on the schedule yet. These are
+# ASSUMPTIONS, never measurements. Any state carrying them must also carry
+# schedule_known=False so the API and the narrative layer can suppress the rest
+# claim instead of printing a placeholder as a fact (defect F1).
+ASSUMED_REST_C = 2.0
+ASSUMED_B2B = 0
+
 # --- Team stat hygiene ---
 MIN_TEAM_MINUTES = 200        # reject malformed team-games before any per-possession rate
 
