@@ -57,3 +57,31 @@ describe('the pasteable summary', () => {
     expect(text).toMatch(/betting advice/);
   });
 });
+
+
+/**
+ * Review round 2, finding F1, second surface.
+ *
+ * The honesty panel was not the only place the claim appeared. The pasted
+ * summary read "The model called 66.1% of games it had never seen correctly",
+ * which is the same false statement about the weights that produced the
+ * number, and it travels out of the app into a group chat where no caveat
+ * follows it.
+ */
+describe('the share text does not claim the model never saw those games', () => {
+  test('the retired phrasing is gone', () => {
+    const text = shareSummary(sample);
+    expect(text).not.toContain('it had never seen');
+    expect(text).not.toContain('never saw');
+  });
+
+  test('it says the figure is a backtest scored before the refit', () => {
+    const text = shareSummary(sample);
+    expect(text).toMatch(/Backtest: the model called 66\.1% of games correctly/);
+    expect(text).toMatch(/scored one season at a time before the shipped version was refitted/);
+  });
+
+  test('the always-home baseline still travels with it', () => {
+    expect(shareSummary(sample)).toContain('Always picking the home team gets 55.3%.');
+  });
+});

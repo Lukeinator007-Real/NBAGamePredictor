@@ -102,6 +102,7 @@ from nba import config
 from nba.api.bundle import (COVERAGE_FILES, COVERAGE_KEYS,
                             TRACK_RECORD_FILES, TRACK_RECORD_KEYS,
                             BundleError, StateBundle, load_current)
+from nba.api import uncertainty
 from nba.api.teams import CODE_TO_NAME
 from nba.explain.contributions import (contributions, grouped, sigmoid,
                                        verify_reconciliation)
@@ -111,6 +112,7 @@ from nba.features.spec import (CONFIDENCE_TIER_EXTRAPOLATED,
                                CONFIDENCE_TIER_STALE_PLAYER_LAYER,
                                EXTRAPOLATION_LIMITATION_PREFIX,
                                EXTRAPOLATION_SIGMA_THRESHOLD,
+                               HOLDOUT_IN_SAMPLE_LIMITATION,
                                REGULAR_SEASON_ONLY_LIMITATION,
                                STALE_PLAYER_LAYER_LIMITATION)
 from nba.features.state import MatchupContext
@@ -1120,6 +1122,107 @@ def health():
     return _emit(body, 200)
 
 
+#: The holdout fields served on every prediction. `*_se` and the per-season
+#: block arrive beside them from the helpers below rather than from this list,
+#: because they are not always present: see nba/api/uncertainty.py.
+HOLDOUT_FIELDS = ("n", "log_loss", "brier", "ece", "auc", "accuracy",
+                  "always_home")
+
+
+def _holdout_uncertainty(b, segment="holdout"):
+    """Standard errors and the accuracy interval for one segment, from `b`.
+
+    Reads the backtest artifact for the Wilson bounds it already stores, so the
+    project states accuracy's uncertainty from one place. A bundle carrying no
+    track record simply gets the computed Wilson interval, and one carrying
+    neither per-game standard errors nor per-season rows gets
+    `method: "none"`, which is the honest answer and is what the four bundles
+    predating any of this would produce.
+    """
+    overall = None
+    try:
+        _, payload = b.find_extra(TRACK_RECORD_FILES, TRACK_RECORD_KEYS)
+        seg = _preferred_segment(payload)
+        if isinstance(seg, dict) and isinstance(seg.get("overall"), dict):
+            overall = seg["overall"]
+    except Exception:                 # a hand-edited artifact is not fatal here
+        overall = None
+    return uncertainty.holdout_uncertainty(b.metrics, segment_overall=overall,
+                                           segment_key=segment)
+
+
+def _calibration_block(b):
+    """What the SHIPPED Platt calibrator was fitted on, as the bundle records it.
+
+    Three served strings used to describe it as `platt_prior_season`. That is
+    what every EVALUATED fold does (`nba/train/train.py`: fit on seasons up to
+    s-2, calibrate on s-1, score s), and it is not what the shipped artifact
+    does: the final fit calibrates on the latest season present, which for the
+    current bundle is 2025 at a state_as_of of 2025-12-07, about seven weeks of
+    play rather than a complete season. So the method name is now derived from
+    the metadata instead of asserted, and `n_games` is reported, including as
+    null for the bundles written before `calibration_n` existed, because "we do
+    not know" is the true answer there and a number would be invented.
+    """
+    meta = b.meta or {}
+    season = meta.get("calibration_season")
+    n_games = meta.get("calibration_n")
+    complete = meta.get("calibration_is_complete_season")
+    window = meta.get("calibration_window") or {}
+    if b.platt is None:
+        method = "none"
+    elif complete is True:
+        method = "platt_prior_season"
+    elif complete is False:
+        method = "platt_latest_season"
+    else:
+        method = "platt"
+    block = {
+        "method": method,
+        "season": season,
+        "n_games": n_games if isinstance(n_games, (int, float)) else None,
+        "from_date": window.get("from_date"),
+        "to_date": window.get("to_date"),
+        "is_complete_season": complete if isinstance(complete, bool) else None,
+        "note": None,
+    }
+    if b.platt is None:
+        block["note"] = ("No calibrator is bundled, so the probability is the "
+                         "raw model output.")
+    elif block["n_games"] is None:
+        block["note"] = (
+            "This bundle records which season the calibrator was fitted on ("
+            + str(season) + ") but not how many games of it, so the size of "
+            "that fit is unknown. Every fold in the published figures "
+            "calibrated on a complete prior season.")
+    else:
+        block["note"] = (
+            "The calibrator shipped here was fitted on "
+            + "{:,}".format(int(block["n_games"])) + " games from season "
+            + str(season) + ". Every fold in the published figures calibrated "
+            "on a complete prior season of about 1,230 games, so those figures "
+            "describe that construction.")
+    return block
+
+
+def _calibration_limitation(cal):
+    """One plain sentence for `limitations` about the shipped calibrator."""
+    if cal["method"] == "none":
+        return ("No calibrator is bundled, so this probability is the raw "
+                "model output and nothing has adjusted it.")
+    if cal["is_complete_season"] is True:
+        return None
+    size = ("an unrecorded number of games"
+            if cal["n_games"] is None
+            else "{:,} games".format(int(cal["n_games"])))
+    return ("The final probability adjustment was fitted on " + size
+            + " from season " + str(cal["season"]) + ", which is the most "
+            "recent season in this dataset rather than a complete one. The "
+            "calibration gap reported above was measured with complete-season "
+            "adjustments, so it describes the method and not this exact "
+            "adjustment.")
+
+
 @app.route("/api/model", methods=["GET"])
 def model_info():
     try:
@@ -1138,6 +1241,9 @@ def model_info():
         "holdout": {k: hold.get(k) for k in
                     ("n", "log_loss", "brier", "brier_skill", "ece", "auc",
                      "accuracy", "always_home")},
+        "holdout_uncertainty": _holdout_uncertainty(b),
+        "holdout_per_season": uncertainty.per_season_spread(b.metrics),
+        "calibration": _calibration_block(b),
         "baseline_raw_elo_logloss": elo.get("log_loss"),
         "reliability": hold.get("reliability", []),
         "notes": b.meta["notes"],
@@ -1484,10 +1590,17 @@ def _predict_payload(b, data):
         confidence_tier = strength["tier"]
     is_calibrated = bool(b.platt is not None and not extrapolated
                          and not player_layer_stale)
+    # Derived from the bundle, never asserted: see _calibration_block. The
+    # season and the fitted game count come out of metadata.json, so a bundle
+    # calibrated on seven weeks of an in-progress season cannot describe itself
+    # as the prior-season construction the published figures were measured on.
+    cal_block = _calibration_block(b)
+    cal_where = ("season " + str(cal_block["season"])
+                 if cal_block["season"] is not None else "the latest season")
     if extrapolated:
         calibration_note = (
-            "A Platt calibrator fitted on the prior season was applied, but it "
-            "has no support at these inputs, so this probability is NOT "
+            "A Platt calibrator fitted on " + cal_where + " was applied, but "
+            "it has no support at these inputs, so this probability is NOT "
             "calibrated. See the extrapolation block.")
     elif player_layer_stale and b.platt is not None:
         calibration_note = (
@@ -1497,8 +1610,9 @@ def _predict_payload(b, data):
             "player layer carried from an earlier season, so the probability is "
             "NOT calibrated for this matchup. See the warnings array.")
     elif b.platt is not None:
-        calibration_note = ("Platt scaled on the prior season, with every input "
-                            "inside the range that calibration was measured on.")
+        calibration_note = ("Platt scaled on " + cal_where + ", with every "
+                            "input inside the range that calibration was "
+                            "measured on.")
     else:
         calibration_note = ("No calibrator is bundled, so this is the raw model "
                             "probability.")
@@ -1525,9 +1639,17 @@ def _predict_payload(b, data):
         "beyond availability, so it is not in the model.",
         "The model sees nothing from today: no trades, no rest decisions, no "
         "late scratches.",
+        # The limitations list never mentioned the refit, so nothing in the
+        # served payload repaired the honesty panel's claim that the figures
+        # came from games the model never saw. The weights answering this
+        # request were fitted on those games.
+        HOLDOUT_IN_SAMPLE_LIMITATION,
         REGULAR_SEASON_ONLY_LIMITATION,
         "Team state is as of " + str(b.meta["state_as_of"]) + ".",
     ]
+    cal_limitation = _calibration_limitation(cal_block)
+    if cal_limitation:
+        limitations.append(cal_limitation)
     if schedule_assumed:
         limitations.append(
             "Days of rest and back-to-backs were NOT measured for this game, so "
@@ -1549,9 +1671,20 @@ def _predict_payload(b, data):
             "build_id": b.build_id, "model": b.meta["model"],
             "state_as_of": b.meta["state_as_of"],
             "train_window": b.meta["train_window"],
-            "holdout": {k: hold.get(k) for k in
-                        ("n", "log_loss", "brier", "ece", "auc", "accuracy",
-                         "always_home")},
+            "holdout": {k: hold.get(k) for k in HOLDOUT_FIELDS},
+            # Displayed precision is part of the claim, so the interval that
+            # decides it travels with the figure. `method` says which of the
+            # two measures it is, and is null-safe: an older bundle carrying
+            # neither reports "none" rather than a fabricated width.
+            "holdout_uncertainty": _holdout_uncertainty(b),
+            # Pooled 0.0120 against a per-season range of 0.0201 to 0.0494 on
+            # the current bundle. The block was already in metrics.json and
+            # nothing read it. Compact here, because the panel renders the
+            # range and the pooled figure and the four rows themselves would
+            # add about a kilobyte to the largest response the API sends. The
+            # rows are on GET /api/model, which is fetched once.
+            "holdout_per_season": uncertainty.per_season_spread(b.metrics,
+                                                                compact=True),
             "baseline_always_home": _num(fold_base),
             "feature_count": len(b.spec.names),
             "regular_season_only": True,
@@ -1602,7 +1735,10 @@ def _predict_payload(b, data):
             # calibrator was applied: the claim "calibrated" is about whether
             # the calibration covers THIS input, not about which code ran.
             "calibrated": is_calibrated,
-            "calibration_method": "platt_prior_season",
+            # Derived from metadata.json rather than hardcoded: the shipped
+            # calibrator is not the prior-season one every measured fold used.
+            "calibration_method": cal_block["method"],
+            "calibration": cal_block,
             "calibration_note": calibration_note,
             "extrapolated": extrapolated,
             "favored_side": strength["side"],

@@ -40,6 +40,24 @@ Holdout: seasons 2021, 2022, 2023 and 2024, opened once, 4,913 regular-season ga
 Brier skill against the base rate: 0.1327. The always-home log loss is the base-rate entropy
 at a home win rate of 0.5530, which is the floor any probabilistic model has to beat.
 
+**How many of those digits are real.** The four decimals above are the precision `metrics.json`
+stores, not the precision the measurement resolves. Scored one season at a time, the four
+holdout seasons give a standard error of the mean of 0.0102 on log loss, 0.0044 on Brier,
+0.0169 on AUC and 0.0075 on accuracy, so the third decimal is the last one that means anything
+and often the second is. Accuracy's own interval is already in the bundle:
+`track_record.json` records Wilson bounds of 0.6475 to 0.6740 around 0.6609. The app prints
+each figure at the precision its interval supports and shows the interval beside it. Builds
+trained from now on also carry per-game standard errors in `metrics.json`
+(`log_loss_se`, `brier_se`, `auc_se`, `accuracy_se`), which are the smaller of the two
+measures; the four bundles already on disk predate them and the API says which measure it is
+serving rather than blending the two.
+
+**The calibration gap is pooled, and one season is worse than that.** The 0.0120 in the table
+is measured over all 4,913 games at once. Recomputed one season at a time it is 0.0241, 0.0494,
+0.0327 and 0.0201, a mean of 0.0316, which is 2.6 times the pooled figure. Someone reading one
+season's predictions faces the per-season number, so the app shows the range and labels which
+is which. The rows were already in `metrics.json` under `holdout_per_season`.
+
 Validation (seasons 2013 to 2020, 9,519 games, where all tuning happened): log loss 0.6074,
 accuracy 0.6668, Brier 0.2102, AUC 0.7167, ECE 0.0095.
 
@@ -50,10 +68,34 @@ particular fit. Every matchup a user can query is dated after the training windo
 
 <!-- docs-truth: metrics-end -->
 
-Two caveats on the numbers above, both recorded rather than hidden:
+Four caveats on the numbers above, all recorded rather than hidden:
 
 - Log loss 0.6173 misses the pre-registered gate of 0.615 by 0.0023. It was not retuned to
   fit, because tuning against the holdout is the defect the rebuild exists to remove.
+- **The refit that produced this build did not measurably improve it, and did not need to.**
+  The previous build (`20260908T202607Z_c08071d`) and this one were scored on the same four
+  holdout seasons, so the comparison is a paired one. Fed to the project's own paired test
+  (`Back-End/nba/experiments/paired.py`), the per-season log loss delta is -0.00033 with a
+  standard error of 0.00027 (t = -1.22) and the ECE delta is -0.00290 with a standard error of
+  0.00208 (t = -1.39). Both are "inside the noise" by the two-standard-error rule that module
+  itself defines. Accuracy moved by exactly 0.00000. Only Brier clears two standard errors,
+  at -0.000175 against 0.000075. An earlier commit message read "Calibration is the real
+  gain, ECE down 19 percent"; that is not supported, and the figure it quotes is one season's
+  noise. The refit's real justification is a correctness one: it corrected two features that
+  were measuring the wrong thing. The old back-to-back rule counted elapsed hours instead of
+  calendar days and miscoded 29.4 percent of real back-to-backs as rested, and the possession
+  formula was wrong enough to put league pace at 86.4 and offensive rating at 127.4 against
+  real values near 99 and 115. Those are reasons to prefer this build whatever the holdout
+  did. `Back-End/tests/test_docs_truth.py` recomputes the paired deltas from the two bundles
+  and fails if this paragraph drifts from them.
+- **Nothing in the table measures the calibrator that actually ships.** Every evaluated fold
+  fits its Platt calibrator on a complete prior season of about 1,230 games. The shipped
+  artifact fits it on season 2025, whose snapshot ends 2025-12-07, so on roughly seven weeks of
+  play. `metadata.json` in the four existing bundles records `calibration_season` and not how
+  many games of it, so the size of that fit is unrecorded and this document will not invent a
+  number for it; builds from now on write `calibration_n` and the calibration date range, and
+  the API reports the count as unknown rather than guessing. The 0.0120 therefore describes
+  the method, not that particular calibrator.
 - This model has never been scored against a betting line, because there is no odds data in
   this repository. Betting markets are often cited in the high 60s straight up, but that figure
   is not measured here and nothing in the build can check it, so it is an expectation rather
@@ -109,6 +151,17 @@ NBAGamePredictor/
 
 The last two return `available: false` rather than an error when a bundle predates the
 artifact, so the front end hides a panel instead of showing a failure.
+
+On `/api/coverage` and why no interval is drawn: the artifact measured the construction it
+would have shipped, leave-one-season-out, and refused it. The honest statement of that result
+is **not resolved at 28 (bucket, season) pairs**, rather than measured below nominal. The
+widening term is a standard normal quantile times a between-season standard deviation estimated
+from three seasons, which is two degrees of freedom; take that term at a t quantile instead and
+the measured coverage moves from 0.8571 to 0.9286 at t(3) and 1.0000 at t(2), either side of
+the 0.90 accept floor. Nothing ships either way, because a band labelled 95 percent has to have
+demonstrated 95 percent. What would settle it is more seasons, not a larger quantile chosen to
+pass. `Back-End/tests/test_intervals.py` recomputes all three figures from the artifact's own
+`season_rates`.
 
 ## Legacy code still in the tree
 

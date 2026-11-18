@@ -80,6 +80,29 @@ REGULAR_SEASON_ONLY_LIMITATION = (
     "larger playoff home advantage, and the published calibration was measured "
     "on regular season games.")
 
+#: What the published holdout figures are a measurement OF, in one sentence a
+#: reader of the app can follow.
+#:
+#: The published numbers are produced walk-forward: season s is predicted by a
+#: fit that saw only seasons up to s-2, so at the moment each of those games
+#: was scored the model had not seen it. The weights that are actually SHIPPED
+#: are then refitted on every season including the holdout ones, so for the
+#: model answering a request those games are training data. Both halves are
+#: true and the project had written them down twice, in README.md and
+#: START_HERE.md, while the panel the user reads said only the first half and
+#: then rendered a "trained 2000-2024" chip ninety lines below it.
+#:
+#: This is the server's statement of it, carried verbatim in the API's
+#: limitations array so that nothing downstream has to reconstruct the
+#: sentence. Review round 2, finding F1.
+HOLDOUT_IN_SAMPLE_LIMITATION = (
+    "The published accuracy and calibration figures were measured one season "
+    "at a time, each by a fit that had only seen earlier seasons. The weights "
+    "serving this prediction were then refitted on every season including "
+    "those ones, so those games are inside this model's training data. Read "
+    "the figures as a score for the method, measured as it went, and not for "
+    "this particular fit.")
+
 #: ---------------------------------------------------------------------------
 #: Out-of-distribution policy, declared next to the spec it is a statement about
 #: ---------------------------------------------------------------------------

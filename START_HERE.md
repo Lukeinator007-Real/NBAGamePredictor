@@ -4,17 +4,24 @@ Predicts NBA game outcomes from player-level data, and **shows its reasoning**.
 
 <!-- docs-truth: metrics-begin holdout log_loss ece -->
 Measured walk-forward on 4,913 games from the holdout seasons 2021 to 2024, which
-were opened once: **66.1% accuracy, 0.6173 log loss, 0.0120 calibration error**,
-against an always-pick-the-home-team baseline of 55.3% and the raw Elo formula at
-64.8%.
+were opened once: **66.1% accuracy** (95 percent interval 64.8% to 67.4%),
+**0.6173 log loss** (standard error 0.0102), and a pooled calibration error of
+**0.0120**, against an always-pick-the-home-team baseline of 55.3% and the raw Elo
+formula at 64.8%. Recomputed one season at a time, that calibration error runs from
+0.0201 to 0.0494 with a mean of 0.0316, and the per-season figure is the one a reader
+of a single season faces.
 <!-- docs-truth: metrics-end -->
 
 Those figures come from build `20261118T162425Z_c08071d`
 (`Back-End/artifacts/20261118T162425Z_c08071d/metrics.json`), as of 2026-11-18. The
 shipped weights are then refitted on seasons 2000 to 2024 before deployment, so the
-numbers describe the recipe measured out of sample, not that final fit. Full table in
-[README.md](README.md), checked against the bundle by
-`Back-End/tests/test_docs_truth.py`.
+numbers describe the recipe measured out of sample, not that final fit. That refit
+did not measurably improve the model and did not need to: by the project's own
+paired-by-season test the log loss delta is -0.00033 (SE 0.00027) and the ECE delta
+-0.00290 (SE 0.00208), both inside the noise, and its justification is that it
+corrected two features, the back-to-back rule and the possession formula, that were
+measuring the wrong thing. Full table and both arguments in [README.md](README.md),
+checked against the bundle by `Back-End/tests/test_docs_truth.py`.
 
 ---
 

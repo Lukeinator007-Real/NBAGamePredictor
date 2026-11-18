@@ -71,6 +71,22 @@ def bundle_id_parts(build_id, spec, n_games) -> dict:
     }
 
 
+#: Fewest games the shipped Platt calibrator will be fitted on before the final
+#: fit falls back to the prior, complete season instead.
+#:
+#: Named, because the number decides what the shipped calibrator IS and the
+#: product prints its calibration gap. Every EVALUATED fold calibrates on a
+#: complete prior season of about 1,230 games (`train.walk_forward`), so a
+#: shipped calibrator fitted on the first weeks of an in-progress season is a
+#: different object from the one every measurement describes. 200 is roughly
+#: seven weeks of a league-wide season, and clearing it is not evidence that a
+#: calibrator matches the measured ones. That is why `calibration_n` and the
+#: calibration date range are now recorded in metadata.json: not to defend the
+#: threshold, but so a reader can see which side of it the build fell on
+#: instead of having to infer it from a console line nobody kept.
+MIN_CALIBRATION_GAMES = 200
+
+
 # ---------------------------------------------------------------------------
 # The input data fingerprint.
 # ---------------------------------------------------------------------------
@@ -238,6 +254,41 @@ def _write_backtest_artifacts(out, build_id, d, serving, meta, scored):
         print("  no interval may be drawn: " + v["reason"])
 
 
+def _calibration_record(d, cal, ssn, complete_season: bool) -> dict:
+    """What the shipped Platt calibrator was actually fitted on.
+
+    `metadata.json` recorded `calibration_season` and nothing else, so a reader
+    could not tell whether that season contributed 210 games or 1,230. Every
+    consumer of this block treats it as optional, because the four bundles
+    already on disk were written before it existed.
+
+    `from_date` and `to_date` are the first and last tipoff in the calibration
+    rows, which is the span a reader needs to judge "seven weeks" against "a
+    season". They are formatted as plain dates, and are None when the frame
+    carries no usable date column rather than guessed at.
+    """
+    n = int(cal.sum())
+    season = int(ssn[cal].max()) if n else None
+    lo = hi = None
+    if n and "dt" in getattr(d, "columns", ()):
+        dts = pd.to_datetime(d.loc[cal, "dt"], errors="coerce").dropna()
+        if len(dts):
+            lo = str(dts.min().date())
+            hi = str(dts.max().date())
+    return {
+        "season": season,
+        "n_games": n,
+        "from_date": lo,
+        "to_date": hi,
+        "is_complete_season": bool(complete_season),
+        "min_games_threshold": MIN_CALIBRATION_GAMES,
+        "note": ("the Platt calibrator shipped in this bundle was fitted on "
+                 "these games only. Every fold in metrics.json calibrated on a "
+                 "complete prior season, so the calibration gap reported there "
+                 "describes that construction and not necessarily this one"),
+    }
+
+
 def main(open_holdout: bool = True):
     spec = default_spec()
     print("=" * 74)
@@ -309,13 +360,25 @@ def main(open_holdout: bool = True):
 
     tr = reg & (ssn >= config.TRAIN_FROM_SEASON) & (ssn <= last - 1)
     cal = reg & (ssn == last)
-    if cal.sum() < 200:                       # partial final season -> calibrate on the prior one
+    calibration_season_is_complete = False
+    if cal.sum() < MIN_CALIBRATION_GAMES:     # partial final season -> calibrate on the prior one
         cal = reg & (ssn == last - 1)
         tr = reg & (ssn >= config.TRAIN_FROM_SEASON) & (ssn <= last - 2)
+        calibration_season_is_complete = True
     w = 0.5 ** ((last - ssn[tr]) / config.RECENCY_HALFLIFE_SEASONS)
     model, platt = fit_fold(X[tr], d.h_win.to_numpy(int)[tr], w,
                             X[cal], d.h_win.to_numpy(int)[cal])
-    print(f"  train n={int(tr.sum()):,}  calibration n={int(cal.sum()):,}")
+    calibration = _calibration_record(d, cal, ssn,
+                                      complete_season=calibration_season_is_complete)
+    print(f"  train n={int(tr.sum()):,}  calibration n={calibration['n_games']:,}"
+          f"  season {calibration['season']}"
+          f"  {calibration['from_date']} to {calibration['to_date']}")
+    if not calibration["is_complete_season"]:
+        print("  NOTE: the shipped calibrator is fitted on a season still in "
+              "progress. Every evaluated fold calibrated on a complete prior "
+              "season, so no measurement in metrics.json describes this "
+              "calibrator. metadata.json records calibration_n so a reader "
+              "can see that.")
 
     # ---------- Artifacts ----------
     build_id = _bundle_id(spec, int(tr.sum()))
@@ -383,6 +446,14 @@ def main(open_holdout: bool = True):
         "train_window": {"from_season": config.TRAIN_FROM_SEASON,
                          "to_season": int(ssn[tr].max()), "n_games": int(tr.sum())},
         "calibration_season": int(ssn[cal].max()),
+        # The rest of the calibration provenance. `calibration_season` alone
+        # cannot distinguish 210 games from 1,230, and the shipped calibrator
+        # is the one object in the bundle that no measurement describes.
+        "calibration_n": calibration["n_games"],
+        "calibration_window": {"from_date": calibration["from_date"],
+                               "to_date": calibration["to_date"]},
+        "calibration_is_complete_season": calibration["is_complete_season"],
+        "calibration_note": calibration["note"],
         "state_as_of": max(t["as_of"] for t in serving["teams"].values()),
         "latest_season": serving["latest_season"],
         "notes": [
