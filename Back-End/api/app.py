@@ -521,14 +521,35 @@ PICK_STRENGTH_BANDS = ((0.55, "toss_up", "Toss-up"),
 TOSS_UP_HALF_WIDTH = 0.03
 
 
+def _is_toss_up(p_home):
+    """Is this a near-even split, measured the way the reader sees it?
+
+    Rounded to a whole percentage first, for the same reason _pick_strength
+    rounds: the page prints whole percentages, so two probabilities that reach
+    the reader as the same number must not get different words under it.
+    """
+    return bool(abs(round(float(p_home) * 100.0) / 100.0 - 0.5) < TOSS_UP_HALF_WIDTH)
+
+
 def _pick_strength(p_home, hn, an):
-    """Descriptor derived from the favoured side's probability, naming that side."""
+    """Descriptor derived from the favoured side's probability, naming that side.
+
+    The band is cut on the probability AS THE READER SEES IT, which is a whole
+    percentage: the UI rounds the pair together and prints "60%", because a
+    tenth of a point is not a thing this model knows. Cutting the band on the
+    unrounded figure instead made the word disagree with the number beside it:
+    0.5995 and 0.6004 both print "60%" and used to read "Slight lean" and
+    "Clear". Rounding first is monotone, so the ordering guarantee this
+    function is built on is unaffected, and the exact probability is still
+    reported in `favored_probability`.
+    """
     p_fav = max(float(p_home), 1.0 - float(p_home))
+    p_shown = round(p_fav * 100.0) / 100.0
     side = "home" if p_home >= 0.5 else "away"
     team = hn if side == "home" else an
     tier, label = PICK_STRENGTH_BANDS[-1][1], PICK_STRENGTH_BANDS[-1][2]
     for hi, t, lab in PICK_STRENGTH_BANDS:
-        if p_fav < hi:
+        if p_shown < hi:
             tier, label = t, lab
             break
     return {
@@ -1358,8 +1379,11 @@ def _predict_payload(b, data):
             "favored_probability": strength["favored_probability"],
             # The adjective, from the favoured side's probability only.
             "pick_strength": strength,
-            # Gated on distance from 0.5, never on distance from the base rate.
-            "is_toss_up": bool(abs(p - 0.5) < TOSS_UP_HALF_WIDTH),
+            # Gated on distance from 0.5, never on distance from the base rate,
+            # and measured on the probability as the reader sees it (a whole
+            # percentage) for the same reason _pick_strength rounds first: two
+            # figures that print the same number must not get different words.
+            "is_toss_up": _is_toss_up(p),
             "toss_up_half_width": TOSS_UP_HALF_WIDTH,
             # The genuinely useful quantity: a number, with no adjective.
             "baseline_distance": baseline,
