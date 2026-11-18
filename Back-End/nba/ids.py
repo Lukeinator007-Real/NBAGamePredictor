@@ -43,9 +43,18 @@ def parse_dt(values):
     return pd.to_datetime(s, format="ISO8601", errors="coerce")
 
 
-def attach_ids(df, game_id_col="gameId", date_col=None):
-    """Add season_start / game_class (and parsed `dt`) to a frame in place-ish."""
-    out = df.copy()
+def attach_ids(df, game_id_col="gameId", date_col=None, copy=True):
+    """Add season_start / game_class (and parsed `dt`) to a frame in place-ish.
+
+    `copy=False` adds the columns to the caller's own frame instead of to a
+    copy. It exists for one caller, `nba.ingest.readers`, where the frame was
+    just read from disk and nothing else holds a reference: copying a 713 MB
+    player frame to add three columns was 527 MB of the measured read peak
+    (1,108 MB with the copy, 581 MB without). Every other caller should leave
+    this alone, because the copy is what stops a feature module from quietly
+    mutating a frame it was handed.
+    """
+    out = df.copy() if copy else df
     season_start, game_class = decode_gameid(out[game_id_col])
     out["season_start"] = season_start.values
     out["game_class"] = game_class.values
@@ -59,15 +68,35 @@ def is_competitive(game_class):
     return pd.Series(game_class).isin(config.COMPETITIVE_CLASSES)
 
 
+def canonical_gameid(values):
+    """One canonical string form for a gameId: stripped, zero-padded to 8.
+
+    The delete half of the delta's delete-then-insert compares the base and the
+    delta gameId columns. Both sides reach that comparison through
+    ``astype(str)``, so the match depends on pandas inferring the same dtype for
+    the same id in two different files: an int64 column gives "22400061" and an
+    object column carrying a quoted or space-padded value gives something else,
+    and the row then fails to delete and duplicates instead. Normalising both
+    sides removes the dtype from the comparison.
+    """
+    s = pd.Series(values).astype(str).str.strip()
+    return s.str.zfill(8)
+
+
 def decode_minutes(values):
-    """Decode PlayerStatistics.numMinutes, which is MM.SS from season 2021.
+    """Decode PlayerStatistics.numMinutes, which is MM.SS from season 2024.
 
     floor(m) + (m-floor(m))*100/60 is the identity on integers, so it is safe to
     apply unconditionally to player minutes. NEVER apply it to
     TeamStatistics.numMinutes, which is a clean integer team total.
 
+    The boundary is season 2024, not 2021: the fractional share of non-null
+    numMinutes is 0.0000 in 2021, 2022 and 2023, 0.9726 in 2024 and 0.9786 in
+    2025, with zero non-integer values in the 1,346,319 non-null rows before
+    2021. See the measurement recorded at config.MMSS_FIRST_SEASON.
+
     Guards on measured pathologies: 3 negatives (min -5.0), 9 values >70 (max 96.0).
-    NaN is preserved -- it is the DNP marker and callers distinguish it from 0.
+    NaN is preserved. It is the DNP marker and callers distinguish it from 0.
     """
     m = pd.to_numeric(pd.Series(values), errors="coerce")
     whole = np.floor(m)

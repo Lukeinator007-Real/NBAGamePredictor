@@ -41,9 +41,25 @@ def game_score(d: pd.DataFrame) -> pd.Series:
 
 
 def build_player_index(min_season: int = config.MIN_SEASON_PLAYER,
-                       verbose: bool = True) -> pd.DataFrame:
+                       verbose: bool = True,
+                       check_plusminus: bool = True) -> pd.DataFrame:
+    """Build the per-player index. Returns the frame, with join_rate in `attrs`.
+
+    `attrs["join_rate"]` and `attrs["join_denominator"]` carry the measured
+    player-to-team join rate out to `validate_player_index`, which asserts on
+    it. They are the real signal; the frame's own teamId column cannot carry it,
+    because the merge below is an inner join and so makes teamId non-null by
+    construction whatever the rate was.
+    """
     ps = readers.load_player_stats()
     n0 = len(ps)
+
+    if check_plusminus:
+        # The 1996 boundary, enforced on the PRE-FILTER frame rather than left
+        # to the default value of min_season above. Before 1996
+        # plusMinusPoints is the team differential copied onto every row, so
+        # any per-player impact metric built there is fabricated.
+        assert_plusminus_boundary(ps, min_season=min_season, verbose=verbose)
 
     ps = ps[ps.game_class.isin(config.COMPETITIVE_CLASSES)]
     ps = ps[ps.season_start >= min_season]
@@ -65,6 +81,15 @@ def build_player_index(min_season: int = config.MIN_SEASON_PLAYER,
     if verbose:
         print(f"  player->team join: {len(m):,}/{before:,} = {100*rate:.4f}% "
               f"(rows kept; unmatched are games filtered out of the spine)")
+    unmatched_sample: list = []
+    if rate < config.MIN_PLAYER_TEAM_JOIN_RATE:
+        # Name the keys that failed. Which (gameId, k) pairs did not resolve is
+        # the whole diagnosis, and recomputing it is only worth doing on the
+        # failure path.
+        probe = ps.merge(tk[["gameId", "k", "teamId"]], on=["gameId", "k"], how="left")
+        miss = probe[probe.teamId.isna()][["gameId", "k"]].drop_duplicates()
+        unmatched_sample = [tuple(r) for r in miss.head(10).itertuples(index=False,
+                                                                      name=None)]
 
     # --- Minutes: MM.SS decode, then guards. NaN is the DNP marker. ---
     mins = decode_minutes(m.numMinutes)
@@ -104,12 +129,32 @@ def build_player_index(min_season: int = config.MIN_SEASON_PLAYER,
             "firstName", "lastName", "minutes", "played",
             "gs", "cum_min", "career_games", "gs36", "pm36",
             "gs36_post", "pm36_post"]
-    return m[keep].sort_values(["dt", "gameId", "teamId"]).reset_index(drop=True)
+    out = m[keep].sort_values(["dt", "gameId", "teamId"]).reset_index(drop=True)
+    out.attrs["join_rate"] = float(rate)
+    out.attrs["join_denominator"] = int(before)
+    out.attrs["join_unmatched_sample"] = unmatched_sample
+    return out
 
 
 def validate_player_index(df: pd.DataFrame, spine: pd.DataFrame) -> dict:
-    if df.teamId.isna().any():
-        raise ValueError("teamId null after join -- the 100% join guarantee broke")
+    # The join rate, not a null check on teamId. The merge in
+    # build_player_index is an inner join, so `df.teamId.isna().any()` is False
+    # by construction and the check that used to stand here could never fire.
+    # A delta that spells a team's city differently in PlayerStatistics than in
+    # TeamStatistics drops those player rows instead of nulling them, and the
+    # only place that shows is the rate.
+    rate = df.attrs.get("join_rate")
+    if rate is None:
+        raise ValueError(
+            "player index carries no join_rate; it was not produced by "
+            "build_player_index, or a copy dropped DataFrame.attrs")
+    if rate < config.MIN_PLAYER_TEAM_JOIN_RATE:
+        sample = df.attrs.get("join_unmatched_sample") or []
+        raise ValueError(
+            f"player->team join rate {rate:.6f} is below "
+            f"{config.MIN_PLAYER_TEAM_JOIN_RATE} over "
+            f"{df.attrs.get('join_denominator', 0):,} rows. Unmatched "
+            f"(gameId, UPPER(city)|UPPER(name)) keys, up to 10: {sample}")
 
     # gs36 must be bounded once shrunk. Unshrunk it reaches +/-130.
     lo, hi = float(df.gs36.min()), float(df.gs36.max())
@@ -118,6 +163,7 @@ def validate_player_index(df: pd.DataFrame, spine: pd.DataFrame) -> dict:
 
     return {
         "player_games": len(df),
+        "player_team_join_rate": round(float(rate), 6),
         "players": int(df.personId.nunique()),
         "seasons": f"{int(df.season_start.min())}-{int(df.season_start.max())}",
         "gs36_range": f"[{lo:.2f}, {hi:.2f}]",
@@ -138,6 +184,56 @@ def check_plusminus_validity(raw_ps: pd.DataFrame) -> pd.DataFrame:
     g = d.groupby(["season_start", "gameId", "playerteamName"])["plusMinusPoints"].nunique()
     out = (g > 1).groupby(level=0).mean().rename("varies_share").reset_index()
     return out
+
+
+def assert_plusminus_boundary(raw_ps: pd.DataFrame,
+                              min_season: int = config.MIN_SEASON_PLAYER,
+                              verbose: bool = True) -> pd.DataFrame:
+    """Run check_plusminus_validity and hold MIN_SEASON_PLAYER to the data.
+
+    Two assertions, one either side of the boundary, because a boundary that is
+    only checked from above can be moved down without anything noticing:
+
+    * every season at or after `min_season` clears MIN_PM_VARIES_SHARE
+    * every season before it stays under MAX_PM_VARIES_SHARE_PRE
+
+    Measured 2026-11-18 over all 1,639,236 raw player rows: 0.0000 in all 50
+    seasons before 1996, min 0.9984 and mean 0.9999 over the 30 from 1996. Both
+    thresholds therefore sit either side of a cliff.
+
+    Returns the per-season table so a caller can print or persist it.
+    """
+    tbl = check_plusminus_validity(raw_ps)
+    share = tbl.set_index("season_start")["varies_share"]
+    post = share[share.index >= min_season]
+    pre = share[share.index < min_season]
+
+    if verbose:
+        def band(s):
+            if s.empty:
+                return "none"
+            return f"n={len(s)} min={s.min():.4f} mean={s.mean():.4f} max={s.max():.4f}"
+        print(f"  plusMinus varies_share  <{min_season}: {band(pre)}")
+        print(f"  plusMinus varies_share >={min_season}: {band(post)}")
+
+    bad_post = post[post < config.MIN_PM_VARIES_SHARE]
+    if not bad_post.empty:
+        raise ValueError(
+            f"plusMinusPoints does not vary across players in "
+            f"{len(bad_post)} season(s) at or after {min_season}, so a "
+            f"per-player impact metric built there is fabricated. Worst: "
+            f"{ {int(k): round(float(v), 4) for k, v in bad_post.sort_values().head(5).items()} } "
+            f"against a floor of {config.MIN_PM_VARIES_SHARE}")
+
+    bad_pre = pre[pre > config.MAX_PM_VARIES_SHARE_PRE]
+    if not bad_pre.empty:
+        raise ValueError(
+            f"plusMinusPoints already varies across players in "
+            f"{len(bad_pre)} season(s) BEFORE {min_season}, so "
+            f"MIN_SEASON_PLAYER is set later than the data requires. Earliest: "
+            f"{ {int(k): round(float(v), 4) for k, v in bad_pre.sort_index().head(5).items()} } "
+            f"against a ceiling of {config.MAX_PM_VARIES_SHARE_PRE}")
+    return tbl
 
 
 def main():

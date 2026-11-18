@@ -25,7 +25,8 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
 from .. import config, paths
-from ..features.assemble import build_training_frame, matrix_from_frame
+from ..features.assemble import build_training_frame
+from ..features.design_matrix import matrix_for
 from ..features.spec import default_spec
 from .evaluate import evaluate, log_loss
 
@@ -62,9 +63,17 @@ def apply_model(model, platt, X):
 
 def walk_forward(df, spec, test_seasons, train_from=config.TRAIN_FROM_SEASON,
                  halflife=config.RECENCY_HALFLIFE_SEASONS, calibrate=True,
-                 verbose=True):
-    """One fit per test season. Returns (per-season rows, pooled y, pooled p)."""
-    X_all, keep = matrix_from_frame(df, spec)
+                 verbose=True, require_all_rows=True):
+    """One fit per test season. Returns (per-season rows, pooled y, pooled p).
+
+    `matrix_for` replaces a bare `matrix_from_frame` for two reasons, both in
+    nba/features/design_matrix.py: it accounts for the rows the matrix could not
+    build instead of dropping them silently, and it builds the matrix once per
+    (frame content, spec) instead of once per call.
+    """
+    X_all, keep = matrix_for(df, spec, label=f"walk_forward {test_seasons[0]}"
+                             f"-{test_seasons[-1]}" if test_seasons else "walk_forward",
+                             require_all_rows=require_all_rows, verbose=verbose)
     d = df.loc[keep].reset_index(drop=True)
     X_all = X_all[keep]
     y_all = d.h_win.to_numpy(int)

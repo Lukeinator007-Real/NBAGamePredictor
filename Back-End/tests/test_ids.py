@@ -117,3 +117,54 @@ def test_placeholder_games_are_identifiable():
                     usecols=["gameId", "homeScore", "awayScore"], low_memory=False)
     bad = g[(g.homeScore <= 0) & (g.awayScore <= 0)]
     assert set(bad.gameId.astype(str)) == {"22400627", "22400988"}, set(bad.gameId.astype(str))
+
+
+@pytestmark_files
+def test_mmss_first_season_matches_the_measured_boundary():
+    """PINS: config.MMSS_FIRST_SEASON = 2024.
+
+    The constant said 2021 against a measured boundary of 2024. The 30.04
+    percent figure quoted for season 2021 in docs/REBUILD_NOTES.md is an
+    aggregate over 2021-and-later read as a per-season property: 38,865
+    fractional rows over the 129,369 non-null rows from 2021 on.
+
+    Re-measured here, in 250,000-row chunks so a 318 MB file is never held
+    whole. The assertion is two-sided, so the boundary cannot be moved in
+    either direction without this failing.
+    """
+    boundary = config.MMSS_FIRST_SEASON
+    tot, frac = {}, {}
+    for chunk in pd.read_csv(paths.RAW / "PlayerStatistics.csv",
+                             usecols=["gameId", "numMinutes"],
+                             chunksize=250_000, low_memory=False):
+        season, _ = decode_gameid(chunk["gameId"])
+        m = pd.to_numeric(chunk["numMinutes"], errors="coerce")
+        ok = m.notna()
+        s = season[ok].astype("int64").to_numpy()
+        v = m[ok].to_numpy()
+        isfrac = v != np.floor(v)
+        for ss in np.unique(s):
+            sel = s == ss
+            tot[ss] = tot.get(ss, 0) + int(sel.sum())
+            frac[ss] = frac.get(ss, 0) + int(isfrac[sel].sum())
+
+    pre = {s: frac[s] for s in tot if s < boundary}
+    assert sum(pre.values()) == 0, (
+        f"non-integer numMinutes before season {boundary}: "
+        f"{ {s: n for s, n in pre.items() if n} }")
+
+    post = {s: frac[s] / tot[s] for s in tot if s >= boundary and tot[s]}
+    assert post, f"no non-null numMinutes rows at or after season {boundary}"
+    assert min(post.values()) > 0.5, (
+        f"MM.SS encoding is not dominant from season {boundary}: {post}")
+
+    # And the aggregate the old note misread, reproduced exactly.
+    n21 = sum(tot[s] for s in tot if s >= 2021)
+    f21 = sum(frac[s] for s in tot if s >= 2021)
+    assert round(f21 / n21, 5) == 0.30042, f21 / n21
+
+
+def test_mmss_first_season_is_the_measured_value_not_the_documented_one():
+    """Ungated companion to the measurement above, so a checkout with no data
+    still fails if someone puts 2021 back."""
+    assert config.MMSS_FIRST_SEASON == 2024
