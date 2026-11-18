@@ -1,0 +1,146 @@
+name: CI
+
+# Why this file exists.
+#
+# Until it was added, nothing but one laptop had ever run this project's tests.
+# The consequence was measurable: a clean clone could not start the API at all,
+# and that had been true since 2026-09-08 without anyone noticing, because the
+# only machine that ever built the project already had every missing file.
+#
+# What this workflow can and cannot cover.
+#
+# The large inputs are deliberately not in git: the raw CSVs under
+# Back-End/data/raw and the interim pickles built from them. So the runner
+# exercises the data independent part of the suite only, and the tests gated on
+# those inputs skip. That is expected, and it is reported rather than implied:
+# the suite prints a grouped end of run report naming every skip and its
+# reason, and Back-End/tests/conftest.py appends that report to this run's
+# summary page. NBA_MIN_EXECUTED below then fails the job if the number of
+# tests that actually executed collapses, so a change that quietly puts more
+# of the suite behind a data gate cannot pass here as green.
+#
+# The artifact bundle is a separate case. Its three pickles total about 39 KB
+# and are committed through a negation in .gitignore, so the runner does hold a
+# complete bundle and does exercise every bundle gated test.
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Back end suite on a clean checkout
+    # Windows, because that is the platform this project is developed and run
+    # on, and the serving pickles were produced there. A second job on Linux
+    # would be a useful portability check and is a reasonable thing to add.
+    runs-on: windows-latest
+    env:
+      # Measured when this workflow was written: a checkout with the bundle but
+      # without the raw or interim data executed 127 of 136 tests. The floor is
+      # set below that with headroom, and the run fails if fewer than this many
+      # tests actually run their body, whatever the pass count says.
+      NBA_MIN_EXECUTED: "100"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: |
+            Back-End/config/requirements.txt
+            Back-End/config/requirements-dev.txt
+
+      - name: Install the declared dependencies
+        # This step is also the only automated check that requirements.txt is
+        # installable at all.
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r Back-End/config/requirements.txt
+          python -m pip install -r Back-End/config/requirements-dev.txt
+
+      - name: Record what this checkout does and does not contain
+        shell: bash
+        run: |
+          set -u
+          note () { echo "$1"; echo "$1" >> "$GITHUB_STEP_SUMMARY"; }
+          note "## What the runner checked out"
+          note ""
+          for d in Back-End/data/raw Back-End/data/interim Back-End/data/processed; do
+            if [ -d "$d" ]; then
+              note "- present: \`$d\`, $(find "$d" -type f | wc -l | tr -d ' ') files"
+            else
+              note "- absent: \`$d\`, so the tests gated on it will skip"
+            fi
+          done
+          if [ -f Back-End/artifacts/CURRENT ]; then
+            build="$(tr -d '\r\n' < Back-End/artifacts/CURRENT)"
+            note "- bundle pointer: \`$build\`"
+            if [ -d "Back-End/artifacts/$build" ]; then
+              note "- bundle contents: $(ls "Back-End/artifacts/$build" | tr '\n' ' ')"
+            else
+              note "- bundle directory is MISSING, which the suite will fail on"
+            fi
+          else
+            note "- absent: \`Back-End/artifacts/CURRENT\`, so bundle tests will skip"
+          fi
+          note ""
+
+      - name: Run the pytest suite
+        # -rs lists every skip inline as well. conftest.py adds the grouped
+        # report and writes it to the run summary.
+        run: python -m pytest Back-End/tests -q -rs
+
+  frontend:
+    name: Front end build and tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: Front-End
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: Front-End/package-lock.json
+
+      - name: Install from the lockfile
+        run: npm ci
+
+      - name: Record which test files jest will run
+        # Discovery is reported, and zero discovery fails the job. jest exits
+        # non zero on "no tests found" by itself, but a run that silently found
+        # nothing is the exact failure this workflow exists to prevent, so the
+        # count is stated rather than inferred from an exit code.
+        run: |
+          npx react-scripts test --watchAll=false --listTests > "$RUNNER_TEMP/testfiles.txt"
+          n=$(grep -c . "$RUNNER_TEMP/testfiles.txt" || true)
+          {
+            echo "## Front end"
+            echo ""
+            echo "- test files discovered: $n"
+            sed 's|.*Front-End[/\\]|  - |' "$RUNNER_TEMP/testfiles.txt"
+            echo ""
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$n" -eq 0 ]; then
+            echo "jest discovered no test files, so the front end suite proves nothing"
+            exit 1
+          fi
+
+      - name: Run the front end tests
+        # CI is already true on a runner, so react-scripts runs once and does
+        # not watch.
+        run: npm test -- --watchAll=false
+
+      - name: Build the front end
+        # With CI true, react-scripts build treats warnings as errors.
+        run: npm run build
