@@ -174,7 +174,7 @@ Back-End/
   scripts/data_manifest.py   hashes every input file, read only
 ```
 
-Those three subpackages are 5,779 of the package's 14,902 lines, about two fifths, and
+Those three subpackages are 5,767 of the package's 16,935 lines, about a third, and
 they are where the backtest record, the interval refusal and the hyperparameter sweeps live.
 `docs/PROJECT_STRUCTURE.md` lists them file by file, and
 `Back-End/tests/test_docs_truth.py` checks that listing against the tree.

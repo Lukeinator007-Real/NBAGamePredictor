@@ -119,9 +119,9 @@ NBAGamePredictor/
                           evaluate (the backtest record and the interval
                           report), replay (the old pipeline against the new
                           one) and experiments (the pre-registered sweeps),
-                          about two fifths of its 14,902 lines
+                          about a third of its 16,935 lines
     api/app.py            Flask API (binds 127.0.0.1:5000)
-    tests/                pytest suite, 35 modules, including leakage,
+    tests/                pytest suite, 41 modules, including leakage,
                           train/serve parity and docs truth
     scripts/              refresh_state.py, the incremental-update seam
     artifacts/            one directory per build, plus the CURRENT pointer
