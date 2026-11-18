@@ -333,6 +333,12 @@ HISTORICAL_MARKERS = (
     "superseded", "previously", "no longer", "used to", "had been", "pre-refit",
     "pre-rebuild", "historical record", "what it was", "went stale",
     "earlier version", "removed on", "retired because", "correction,",
+    # A paragraph that compares this build against the one before it has to name
+    # that one, and naming it is the whole point: the paired refit comparison in
+    # README.md would be unreadable without the id it was measured against.
+    # These phrases say "the build I am naming is not the current one" as plainly
+    # as "superseded" does, which is the standard this exemption asks for.
+    "the previous build", "previous build (", "earlier build", "prior build",
 )
 
 #: Claims that were true once, are false now, and would send a reader to redo
