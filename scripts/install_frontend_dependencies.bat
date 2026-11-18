@@ -1,4 +1,6 @@
 @echo off
+REM Resolve paths from this script, not the caller cwd, so a double-click works.
+cd /d "%~dp0\.."
 echo Installing Frontend Dependencies for NBA Game Predictor...
 echo.
 

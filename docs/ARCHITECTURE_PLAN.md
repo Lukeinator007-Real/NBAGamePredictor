@@ -1,3 +1,21 @@
+> **This is the plan the September 2026 rebuild was built to, kept as written.** It is a
+> design document, not a report of the shipped build. Every number in it is the plan's own
+> measurement from development and validation work, and some differ from what the shipped
+> model scored.
+>
+> For what was actually built and measured, read [REBUILD_NOTES.md](REBUILD_NOTES.md). The
+> authoritative figures are in the artifact bundle named by `Back-End/artifacts/CURRENT`,
+> currently `20260908T202607Z_c08071d`: holdout log loss 0.6176, accuracy 0.6609, Brier
+> 0.2145, AUC 0.7081, ECE 0.0148 on 4,913 games from seasons 2021 to 2024, as of
+> 2026-11-18.
+>
+> Two places where the plan and the shipped build diverge, both recorded deliberately:
+> `is_playoff` and rotation continuity were pre-registered here and then measured inert
+> and dropped, and holdout log loss landed 0.0026 outside the pre-registered 0.605 to
+> 0.615 band without being retuned.
+
+---
+
 # NBA Game Predictor - Architecture Plan
 
 Produced by a 9-expert fleet + skeptical reviewers + lead architect (2026-09-08).

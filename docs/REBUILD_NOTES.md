@@ -2,6 +2,13 @@
 
 Running log of analysis, decisions, and progress. Newest phase at the bottom.
 
+**Metric provenance.** Figures in the development and validation sections are measurements made
+during the rebuild on the validation seasons 2013 to 2020, and they are not re-measured. The
+final holdout table is from build `20260908T202607Z_c08071d`, the bundle named by
+`Back-End/artifacts/CURRENT`, re-read on 2026-11-18. Anywhere this file and that bundle's
+`metrics.json` disagree, the bundle wins; `Back-End/tests/test_docs_truth.py` enforces that for
+the headline table in `README.md`.
+
 ---
 
 ## Phase 0 — Baseline audit (2026-09-08)
@@ -193,11 +200,19 @@ plusMinusPoints varies is 0.0000 for every season 1990-1995 and 0.9984+ from 199
 
 ### FINAL HOLDOUT (seasons 2021-2024, opened once, 4,913 games)
 
+Source: build `20260908T202607Z_c08071d`, the bundle named by `Back-End/artifacts/CURRENT`.
+Figures re-read from its `metrics.json` on 2026-11-18.
+
 | Model | Log loss | Accuracy | Brier | AUC | ECE |
 |---|---|---|---|---|---|
-| always-home | 0.6875 | 0.5530 | — | — | — |
-| raw Elo formula | 0.6273 | 0.6483 | — | — | — |
-| **shipped model** | **0.6176** | **0.6609** | 0.2153 | 0.7081 | 0.0148 |
+| always-home | 0.6875 | 0.5530 | n/a | n/a | n/a |
+| raw Elo formula | 0.6273 | 0.6483 | 0.2188 | 0.6971 | 0.0278 |
+| **shipped model** | **0.6176** | **0.6609** | 0.2145 | 0.7081 | 0.0148 |
+
+Correction, 2026-11-18: this row previously read Brier 0.2153. The bundle's `metrics.json`
+says 0.2145. The always-home log loss is the base-rate entropy at a 0.5530 home win rate, not
+a measured model output. The raw Elo Brier, AUC and ECE were blank here and are filled in from
+`holdout_elo`.
 
 Brier skill vs base rate **0.1321**. Beats the raw Elo formula, which is the "has it learned
 anything" gate.
@@ -258,6 +273,9 @@ we land just outside it. That is the honest number.
 - Training excludes playoffs, so playoff home advantage (0.6447 vs 0.6164) is uncaptured.
 - No 80% probability interval yet. The honest construction is the empirical spread of holdout
   outcomes per predicted-probability bin; it must be built and validated before the UI draws one.
-- The snapshot ends 2025-12-07. Every panel states its as-of date.
+- The snapshot ends 2025-12-07. Correction, 2026-11-18: this line previously claimed "every
+  panel states its as-of date", which is false. The date appears on the Model tab, in the
+  `limitations` list the API returns, and in the closing sentence of the Why tab. It is not on
+  the headline probability. Three disclosures, not every panel.
 - Live refresh: the seam exists (`scripts/refresh_state.py`), the network fetch does not — per the
   user's "once we have a real working product".

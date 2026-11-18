@@ -1,130 +1,134 @@
 # NBA Game Predictor
 
-A machine learning application that predicts NBA game outcomes using XGBoost classification. The system uses historical game data, team statistics, and player performance metrics to generate win probability predictions.
+A local web app that predicts the win probability for an NBA matchup and shows the exact
+contribution of every factor behind the number.
 
-## 🏀 Features
+The model is an L2 logistic regression (C = 0.05) with Platt calibration on 9 differential
+features. It is not a deep model and does not try to be: the features are Elo, player-derived
+team talent, availability, rotation depth, minutes concentration, season-to-date efficiency,
+rest and back-to-backs, each entered as a home-minus-away difference.
 
-- **Game Prediction**: Predict win probabilities for NBA matchups
-- **Real-time API**: Flask backend serving predictions via REST API
-- **Modern UI**: React frontend with team selection and probability visualization
-- **Data Pipeline**: Automated feature engineering from structured datasets
-- **Model Training**: XGBoost classifier with 62%+ accuracy
+Single entry point for setup and usage: **[START_HERE.md](START_HERE.md)**.
 
-## 📁 Project Structure
+## Measured performance
+
+All figures below are read from `Back-End/artifacts/20260908T202607Z_c08071d/metrics.json`
+and `metadata.json`, the bundle named by `Back-End/artifacts/CURRENT`.
+
+**Build id `20260908T202607Z_c08071d`, figures as of 2026-11-18.**
+
+Holdout: seasons 2021, 2022, 2023 and 2024, opened once, 4,913 regular-season games.
+
+| Metric | Shipped model | Raw Elo formula | Always pick home |
+|---|---|---|---|
+| Accuracy | 0.6609 | 0.6483 | 0.5530 |
+| Log loss | 0.6176 | 0.6273 | 0.6875 |
+| Brier | 0.2145 | 0.2188 | n/a |
+| AUC | 0.7081 | 0.6971 | n/a |
+| ECE | 0.0148 | 0.0278 | n/a |
+
+Brier skill against the base rate: 0.1321. The always-home log loss is the base-rate entropy
+at a home win rate of 0.5530, which is the floor any probabilistic model has to beat.
+
+Validation (seasons 2013 to 2020, 9,519 games, where all tuning happened): log loss 0.6078,
+accuracy 0.6680, Brier 0.2103, AUC 0.7165, ECE 0.0100.
+
+The shipped weights are fitted on seasons 2000 to 2024 (30,017 games) after the holdout was
+scored, with Platt calibration on season 2025. Holdout games are therefore in-sample for the
+final weights: the holdout numbers estimate the recipe, measured walk-forward, not that
+particular fit. Every matchup a user can query is dated after the training window.
+
+Two caveats on the numbers above, both recorded rather than hidden:
+
+- Log loss 0.6176 misses the pre-registered gate of 0.615 by 0.0026. It was not retuned to
+  fit, because tuning against the holdout is the defect the rebuild exists to remove.
+- Professional betting markets are generally cited in the high 60s straight up. This model is
+  in a realistic band for a box-score-only model with no injury feed. Treat any similar project
+  claiming much more as broken rather than brilliant.
+
+## Data snapshot
+
+The data snapshot ends **2025-12-07**. There is no live fetch, so the app cannot answer "who
+wins tonight"; it answers "who would win if these two rosters played, as of the snapshot".
+`Back-End/scripts/refresh_state.py` is the seam where an update would land. The network
+fetcher does not exist.
+
+## Layout
 
 ```
-NBAGamePredictor-1/
-├── Back-End/              # Python backend and ML models
-│   ├── api/               # Flask API server
-│   ├── models/            # Model training scripts
-│   ├── data_pipeline/     # Data processing and feature engineering
-│   ├── data/              # Data files (raw, processed, engineered)
-│   ├── config/            # Configuration files
-│   └── saved_models/      # Trained model artifacts
-├── Front-End/             # React frontend application
-│   ├── src/               # React source code
-│   ├── public/            # Static assets and team logos
-│   └── package.json       # Node.js dependencies
-├── scripts/               # Utility scripts (batch files, PowerShell)
-├── docs/                  # Documentation files
-└── START_HERE.md          # Quick start guide
+NBAGamePredictor/
+  Back-End/
+    nba/                  the maintained package: ids, paths, config, ingest,
+                          features, train, explain, api (bundle loading)
+    api/app.py            Flask API (binds 127.0.0.1:5000)
+    tests/                pytest suite, including leakage and train/serve parity
+    scripts/              refresh_state.py, the incremental-update seam
+    artifacts/            one directory per build, plus the CURRENT pointer
+    data/                 raw/ and processed/ are read-only originals
+    data_pipeline/        LEGACY, superseded, see the warning below
+    models/               LEGACY, superseded, see the warning below
+    config/               requirements.txt and schema JSON
+  Front-End/              React app (create-react-app dev server, port 3000)
+  scripts/                Windows .bat launchers
+  docs/                   design record and guides, see docs/README.MD
 ```
 
-See **[PROJECT_STRUCTURE.md](docs/PROJECT_STRUCTURE.md)** for detailed documentation.
+`docs/PROJECT_STRUCTURE.md` has the file-by-file version.
 
-## 🚀 Quick Start
+## Legacy code still in the tree
 
-### Prerequisites
+`Back-End/data_pipeline/` and `Back-End/models/` are the pre-rebuild pipeline. They are kept
+only because `Back-End/tests/test_no_leakage.py` uses their output,
+`Back-End/data/engineered_features.csv`, as a known-bad fixture that proves the leak detector
+actually detects a leak.
 
-- **Python 3.8+** (use `py` launcher on Windows)
-- **Node.js 14+** and npm
-- Virtual environment (recommended)
+Do not run them. They read `data/raw` directly instead of through `nba/ingest/readers.py`,
+they write `data/processed` and overwrite `data/engineered_features.csv` without calling
+`nba.paths.assert_writable`, and the model they train carried season-aggregate leakage plus
+test-set selection. The ~62 percent accuracy figure that earlier versions of this README
+advertised came from that pipeline and is not a valid out-of-sample result.
 
-### Installation
+## Running it
 
-1. **Install Python dependencies:**
-   ```bash
-   scripts\install_dependencies.bat
-   # OR manually:
-   cd Back-End\config
-   py -m pip install -r requirements.txt
-   ```
+See [START_HERE.md](START_HERE.md). In short, from `Back-End`:
 
-2. **Install Node.js dependencies:**
-   ```bash
-   scripts\install_frontend_dependencies.bat
-   # OR manually:
-   cd Front-End
-   npm install
-   ```
-
-### Running the Application
-
-1. **Train the model** (first time only):
-   ```bash
-   scripts\train_model.bat
-   ```
-
-2. **Start the backend API:**
-   ```bash
-   scripts\start_backend.bat
-   ```
-   Server runs on `http://localhost:5000`
-
-3. **Start the frontend** (in a new terminal):
-   ```bash
-   scripts\start_frontend.bat
-   ```
-   App opens at `http://localhost:3000`
-
-## 📚 Documentation
-
-- **[START_HERE.md](START_HERE.md)** - Complete setup and usage guide
-- **[docs/PROJECT_STRUCTURE.md](docs/PROJECT_STRUCTURE.md)** - Detailed project organization
-- **[Back-End/README.md](Back-End/README.md)** - Backend documentation
-- **[Front-End/README.md](Front-End/README.md)** - Frontend documentation
-
-## 🛠️ Development
-
-### Data Pipeline
-
-The project uses structured datasets in `Back-End/data/processed/`:
-- `game_level_features.csv` - Game-by-game statistics
-- `team_level_features.csv` - Team season statistics
-- `player_game_features.csv` - Player game performance
-- `player_season_features.csv` - Player season statistics
-
-### Feature Engineering
-
-Generate features from processed data:
-```bash
-cd Back-End\data_pipeline
-py comprehensive_feature_engineering.py
+```powershell
+.\.venv\Scripts\python.exe api\app.py
 ```
 
-### Model Training
+and from `Front-End`:
 
-Train the XGBoost model:
-```bash
-cd Back-End\models
-py ComprehensiveGameWinnerModel.py
+```powershell
+npm start
 ```
 
-## 📊 Model Performance
+There is no "train the model first" step for normal use, and no `scripts\train_model.bat`
+(that script ran the legacy pipeline and was deleted). Retraining is
+`python -m nba.train.run_training` from `Back-End`.
 
-- **Accuracy**: ~62% on test set
-- **Training Data**: 5,882 games (2020-07-30 to 2024-11-27)
-- **Test Data**: 1,477 games (2024-11-27 to 2025-12-07)
-- **Key Features**: Rolling statistics, shooting percentages, rest days
+The artifact bundle is **not** fully committed: `.gitignore` excludes `*.pkl`, so `model.pkl`,
+`calibrator.pkl` and `team_state.pkl` are absent from a fresh clone and only the JSON sidecars
+and the `CURRENT` pointer are tracked. A fresh clone must either copy a bundle directory in or
+retrain. Without one, `api/app.py` fails at startup before it binds a port.
 
-## 🔧 Troubleshooting
+## Documentation
 
-See **[START_HERE.md](START_HERE.md)** for common issues and solutions.
+- [START_HERE.md](START_HERE.md): setup, usage, honest limits. The single entry point.
+- [docs/REBUILD_NOTES.md](docs/REBUILD_NOTES.md): the measured record, defect by defect.
+- [docs/ARCHITECTURE_PLAN.md](docs/ARCHITECTURE_PLAN.md): the plan the rebuild was built to.
+- [docs/PROJECT_STRUCTURE.md](docs/PROJECT_STRUCTURE.md): current directory layout.
+- [docs/README.MD](docs/README.MD): index of `docs/`, marking which files are historical.
+- [Back-End/README.md](Back-End/README.md): backend commands and API endpoints.
+- [Front-End/README.md](Front-End/README.md): frontend notes.
 
-## 📝 License
+## Keeping these numbers honest
 
-This project is for educational purposes.
+`Back-End/tests/test_docs_truth.py` parses the table in this file and asserts every figure
+matches the `CURRENT` bundle's `metrics.json`. If a retrain moves a metric and this README is
+not updated, that test fails. It skips when `artifacts/CURRENT` is absent.
 
-## 🤝 Contributing
+## Scope and disclaimer
 
-This is a personal/educational project. Suggestions and improvements are welcome!
+Personal project, educational use. No licence has been chosen yet. NBA team names and logos
+are the property of their owners and ship here with no rights record. Nothing here is betting
+advice.

@@ -1,4 +1,6 @@
 @echo off
+REM Resolve paths from this script, not the caller cwd, so a double-click works.
+cd /d "%~dp0\.."
 echo Starting NBA Game Predictor Frontend...
 echo.
 

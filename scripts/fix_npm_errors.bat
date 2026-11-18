@@ -1,4 +1,6 @@
 @echo off
+REM Resolve paths from this script, not the caller cwd, so a double-click works.
+cd /d "%~dp0\.."
 echo Fixing npm installation errors...
 echo.
 
@@ -16,11 +18,10 @@ echo Step 1: Cleaning npm cache...
 call npm cache clean --force
 
 echo.
-echo Step 2: Removing old files...
-if exist "package-lock.json" (
-    del /f /q "package-lock.json"
-    echo Removed package-lock.json
-)
+echo Step 2: Removing node_modules...
+REM package-lock.json is deliberately left alone: deleting it unpins every
+REM transitive dependency, which is a bigger change than fixing an install.
+REM If npm still fails after this, delete it by hand and rerun.
 if exist "node_modules" (
     echo Removing node_modules folder (this may take a moment)...
     rmdir /s /q "node_modules"

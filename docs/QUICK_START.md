@@ -1,55 +1,90 @@
-# Quick Start Guide - Reorganized Back-End
+# Quick Start
 
-## New Structure Overview
+Short command reference, as of 2026-11-18. Full setup and usage notes:
+[../START_HERE.md](../START_HERE.md).
+
+PowerShell 5.1 has no `&&`. Chain with `;`.
+
+## Backend layout you need to know
 
 ```
 Back-End/
-├── api/              → Flask API server
-├── models/           → Model training scripts  
-├── saved_models/     → Trained model files
-├── data_pipeline/    → Data processing scripts
-├── data/             → All data files
-└── config/           → Configuration files
+├── nba/              the maintained package (features, training, explain, bundle loading)
+├── api/app.py        Flask API
+├── tests/            pytest suite
+├── scripts/          refresh_state.py
+├── artifacts/        one directory per build, plus the CURRENT pointer
+├── data/             raw/ and processed/ are read-only; interim/ is derived
+└── config/           requirements.txt and schema JSON
 ```
 
-## Quick Commands
+## Install Python dependencies
 
-### Install Dependencies
-```bash
-cd Back-End\config
-py -m pip install -r requirements.txt
+```powershell
+cd Back-End
+py -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r config\requirements.txt
 ```
 
-### Train Model
-```bash
-cd Back-End\models
-py XGBoostModel.py
+`config/requirements.txt` is the pre-rebuild list and installs more than the maintained code
+needs (xgboost, matplotlib, seaborn are unused). The code needs flask, flask-cors, pandas,
+numpy, scikit-learn and pytest.
+
+Or use `scripts\install_dependencies.bat` from the repo root.
+
+## Run the API server
+
+```powershell
+cd Back-End
+.\.venv\Scripts\python.exe api\app.py
 ```
 
-### Run API Server
-```bash
-cd Back-End\api
-py app.py
+Serves on `http://127.0.0.1:5000`. Needs a bundle under `artifacts/`; the `.pkl` files are
+gitignored, so a fresh clone has to copy one in or retrain first.
+
+## Run the frontend
+
+```powershell
+cd Front-End
+npm start
 ```
 
-### Feature Engineering
-```bash
-cd Back-End\data_pipeline
-py feature_engineering.py
+Opens `http://localhost:3000`.
+
+## Retrain
+
+```powershell
+cd Back-End
+.\.venv\Scripts\python.exe -m nba.train.run_training
 ```
 
-### Build Datasets (Advanced)
-```bash
-cd Back-End\data_pipeline
-py build_datasets.py --merge
+Writes `artifacts/<build_id>/` and atomically flips `artifacts/CURRENT`. To rebuild the
+feature stages first:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\refresh_state.py --rebuild --train
 ```
 
-## Or Use Batch Files
+Both need the large files under `Back-End/data/`, which are gitignored.
 
-From project root:
-- `train_model.bat` - Trains the model
-- `start_backend.bat` - Starts the API server
-- `install_dependencies.bat` - Installs Python packages
+## Run the tests
 
-All batch files handle directory navigation automatically!
+```powershell
+cd Back-End
+.\.venv\Scripts\python.exe -m pytest tests\ -q
+```
 
+Tests that need the large data files skip when those files are absent.
+
+## Batch files
+
+From the repo root:
+
+- `scripts\start_backend.bat`: starts the API from `Back-End\.venv`
+- `scripts\start_frontend.bat`: starts the React dev server
+- `scripts\install_dependencies.bat`: installs Python dependencies
+- `scripts\install_frontend_dependencies.bat`: runs `npm install`
+
+There is no `train_model.bat`. It ran the superseded pipeline over the read-only data tree and
+was deleted. `py XGBoostModel.py` and `py feature_engineering.py`, which earlier versions of
+this file listed, refer to files that do not exist.
