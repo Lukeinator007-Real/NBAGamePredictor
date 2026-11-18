@@ -1,9 +1,25 @@
-/* height:100vh clipped any content taller than the viewport -- the app now has
+/* height:100vh clipped any content taller than the viewport. The app now has
    tabs and tables below the fold, so it must be min-height. */
 .App {
   min-height: 100vh;
   margin: 0;
   background-color: #F3F4F6;
+}
+
+/* Available to a screen reader, invisible on screen, and still laid out, which
+   display:none and visibility:hidden are not: either of those would remove the
+   live regions from the accessibility tree and silence them. */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
 }
 
 /* MUI removes the native focus ring on ButtonBase and leaves only a faint

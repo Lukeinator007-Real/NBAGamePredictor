@@ -17,6 +17,11 @@ const DEBOUNCE_MS = 0;
  */
 export const PROGRESS_DELAY_MS = 400;
 
+/** Which matchup a payload belongs to. Overrides are deliberately not in it. */
+function matchupKey(homeCode, awayCode) {
+  return `${homeCode || ''}|${awayCode || ''}`;
+}
+
 /**
  * Fetches a prediction for a matchup.
  *
@@ -26,8 +31,16 @@ export const PROGRESS_DELAY_MS = 400;
  *    response can still arrive; the id is what actually guarantees ordering
  *  - `loading` is the true in-flight state, `showProgress` is the delayed
  *    display of it, so a 1 ms response never flashes a bar
+ *  - a failed request for a DIFFERENT matchup drops the old payload, see below
+ *
  * The previous result is kept visible (dimmed) while refetching rather than
- * blanking the page.
+ * blanking the page, which is right for an override refetch: the same two teams
+ * are still on screen and the old number is merely one tick out of date. It is
+ * wrong when the matchup itself changed, because then the stale payload sits
+ * under a different pair of teams and the page shows one game's probability
+ * labelled as another's. So `data` is tagged with the matchup that produced it,
+ * and a failure for a different matchup clears it instead of leaving it to be
+ * misread.
  */
 export default function usePrediction(homeCode, awayCode, overrides) {
   const [data, setData] = useState(null);
@@ -36,12 +49,24 @@ export default function usePrediction(homeCode, awayCode, overrides) {
   const [error, setError] = useState(null);
   const seq = useRef(0);
   const abortRef = useRef(null);
+  // The matchup the currently held `data` describes, or null when there is none.
+  const dataKey = useRef(null);
 
   const overridesKey = JSON.stringify(overrides || {});
 
   const run = useCallback(() => {
+    const key = matchupKey(homeCode, awayCode);
+
+    const dropStale = () => {
+      if (dataKey.current !== null && dataKey.current !== key) {
+        setData(null);
+        dataKey.current = null;
+      }
+    };
+
     if (!homeCode || !awayCode || homeCode === awayCode) {
       setData(null);
+      dataKey.current = null;
       setLoading(false); // the guard must release the indicator it skipped
       setError(homeCode && homeCode === awayCode ? 'Pick two different teams.' : null);
       return undefined;
@@ -67,17 +92,36 @@ export default function usePrediction(homeCode, awayCode, overrides) {
           }),
           signal: controller.signal,
         });
-        const body = await res.json();
+        // A reply that is not JSON is a different failure from no reply at all,
+        // and the copy has to say which, or the first thing the reader does is
+        // restart a server that is already running.
+        let body = null;
+        let unreadable = false;
+        try {
+          body = await res.json();
+        } catch (parseErr) {
+          if (parseErr && parseErr.name === 'AbortError') throw parseErr;
+          unreadable = true;
+        }
         if (id !== seq.current) return; // a newer request has superseded this one
         if (!res.ok) {
-          setError((body && body.error && body.error.message) || `Request failed (${res.status})`);
+          setError((body && body.error && body.error.message)
+            || `The prediction service refused the request (status ${res.status}).`);
+          dropStale();
+        } else if (unreadable) {
+          setError('The prediction service answered, but the answer was not readable JSON. '
+            + 'That usually means something other than the API is serving this address.');
+          dropStale();
         } else {
           setData(body);
+          dataKey.current = key;
         }
       } catch (err) {
         if (err.name === 'AbortError') return;
         if (id !== seq.current) return;
-        setError('Could not reach the prediction service. Is the backend running on port 5000?');
+        setError(`Could not reach the prediction service at ${API_URL}. `
+          + 'Check that the backend is running and that it allows requests from this page.');
+        dropStale();
       } finally {
         if (id === seq.current) setLoading(false);
       }

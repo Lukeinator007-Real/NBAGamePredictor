@@ -118,3 +118,79 @@ describe('the wording cannot fight the number', () => {
     expect(isTossUp(0.5)).toBe(true);
   });
 });
+
+describe('an extrapolated prediction stops claiming calibration', () => {
+  // The user has marked out most of a roster, the inputs have left everything
+  // the model was fitted on, and the backend says so. The card must not go on
+  // presenting the number in the same breath as a measured probability.
+  const extrapolate = (p) => {
+    p.probability.calibrated = false;
+    p.probability.confidence_tier = 'extrapolated';
+    p.probability.extrapolation = {
+      features: [
+        { feature: 'D_avail', sd: 17.3 },
+        { feature: 'D_hhi', sd: 66.5 },
+      ],
+    };
+  };
+
+  test('both percentages are marked as estimates rather than probabilities', () => {
+    renderBar(extrapolate);
+    expect(screen.getByText('58.3%')).toBeInTheDocument();
+    expect(screen.getAllByText('estimate, not calibrated')).toHaveLength(2);
+  });
+
+  test('the explanation is in plain words and names what is unusual', () => {
+    renderBar(extrapolate);
+    expect(screen.getByText(/This is an estimate, not a calibrated probability/))
+      .toBeInTheDocument();
+    expect(screen.getByText(/has not seen rosters like these/)).toBeInTheDocument();
+    expect(screen.getByText(/Read it as a direction, not as a percentage/)).toBeInTheDocument();
+    expect(screen.getByText(/minutes are concentrated.*66.5 standard deviations/))
+      .toBeInTheDocument();
+    expect(screen.getByText(/rotation is available.*17.3 standard deviations/))
+      .toBeInTheDocument();
+  });
+
+  test('the two claims about frequency are withheld', () => {
+    renderBar(extrapolate);
+    // "wins about 6 times in 10 games like this" is exactly the claim that no
+    // longer holds, and so is the distance from a calibrated baseline.
+    expect(screen.queryByText(/6 times in 10 games/)).toBeNull();
+    expect(screen.queryByText(/points from the home-court baseline/)).toBeNull();
+  });
+
+  test('the strength adjective drops to a bare direction', () => {
+    renderBar(extrapolate);
+    expect(screen.queryByText('Clear lean: Boston Celtics')).toBeNull();
+    expect(screen.getByText('Leans Boston Celtics')).toBeInTheDocument();
+  });
+
+  test('the chart text alternative says the figures are an extrapolation', () => {
+    renderBar(extrapolate);
+    expect(screen.getByRole('img').getAttribute('aria-label'))
+      .toMatch(/extrapolation, not calibrated probabilities/);
+  });
+
+  test('a bare calibrated:false with no detail is still enough to mark it', () => {
+    renderBar((p) => { p.probability.calibrated = false; });
+    expect(screen.getAllByText('estimate, not calibrated')).toHaveLength(2);
+    expect(screen.queryByText(/What is unusual about this matchup/)).toBeNull();
+  });
+
+  test('a calibrated prediction keeps all of it', () => {
+    renderBar();
+    expect(screen.queryByText('estimate, not calibrated')).toBeNull();
+    expect(screen.queryByText(/not a calibrated probability/)).toBeNull();
+    expect(screen.getByText(/6 times in 10 games/)).toBeInTheDocument();
+    expect(screen.getByText('Clear lean: Boston Celtics')).toBeInTheDocument();
+  });
+});
+
+describe('both teams are identified by a code, not only by a fill', () => {
+  test('the home and away codes are real text outside the chart', () => {
+    renderBar();
+    expect(screen.getByText('BOS')).toBeInTheDocument();
+    expect(screen.getByText('DEN')).toBeInTheDocument();
+  });
+});

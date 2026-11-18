@@ -180,3 +180,141 @@ export function rotationTalent(prediction, side) {
   const s = rotation[side] || {};
   return firstNumber(s.talent);
 }
+
+/** A number formatted to `digits`, or `fallback` when the field is missing or junk. */
+export function formatNumber(value, digits = 2, fallback = 'not reported') {
+  const n = firstNumber(value);
+  return n == null ? fallback : n.toFixed(digits);
+}
+
+/**
+ * Plain words for the model's internal feature names.
+ *
+ * The backend names features like `D_avail`. Nobody outside the project knows
+ * what that is, so the UI translates the ones it recognises and prints anything
+ * else exactly as sent rather than guessing at a meaning.
+ */
+const FEATURE_WORDS = {
+  d_avail: 'how much of the rotation is available to play',
+  d_hhi: 'how much the minutes are concentrated in a few players',
+  d_talent: 'the quality of the players available',
+  d_pm: 'the career plus-minus of the players available',
+  d_elo: 'team strength',
+  d_std_net: 'recent scoring margin',
+  d_rest: 'days of rest',
+  d_b2b: 'back-to-back games',
+  d_n_rot: 'how many players are in the rotation',
+};
+
+/** Plain words for a feature name, falling back to the name as sent. */
+export function featureWords(name) {
+  const key = String(name == null ? '' : name).trim().toLowerCase();
+  if (!key) return null;
+  return FEATURE_WORDS[key] || String(name).trim();
+}
+
+/** First real boolean, else null, so false stays distinguishable from absent. */
+function firstBool(...values) {
+  for (const v of values) {
+    if (typeof v === 'boolean') return v;
+  }
+  return null;
+}
+
+/** Tier words that mean the model is past the edge of its own evidence. */
+const EXTRAPOLATED_TIERS = [
+  'extrapolated', 'extrapolating', 'extrapolation',
+  'out_of_distribution', 'out-of-distribution', 'ood', 'unsupported',
+];
+
+/** Every place a list of features that left the training range might arrive. */
+function extrapolationLists(prediction) {
+  const probability = (prediction && prediction.probability) || {};
+  const meta = (prediction && prediction.meta) || {};
+  const lists = [
+    probability.out_of_range_features, probability.features_out_of_range,
+    probability.extrapolated_features, probability.out_of_range,
+    meta.out_of_range_features, meta.features_out_of_range,
+    meta.extrapolated_features, meta.out_of_range,
+  ];
+  [prediction && prediction.extrapolation, probability.extrapolation, meta.extrapolation]
+    .forEach((block) => {
+      if (!block) return;
+      if (Array.isArray(block)) { lists.push(block); return; }
+      if (typeof block !== 'object') return;
+      lists.push(block.features, block.out_of_range, block.out_of_range_features);
+      // A single-feature block, the shape the feature review proposed.
+      if (block.feature || block.name) lists.push([block]);
+    });
+  return lists.filter((l) => Array.isArray(l));
+}
+
+/** One out-of-range feature, reduced to a label and a distance in standard deviations. */
+function readReason(item) {
+  if (typeof item === 'string') {
+    const label = featureWords(item);
+    return label ? { label, sd: null } : null;
+  }
+  if (!item || typeof item !== 'object') return null;
+  const label = firstString(item.label, item.description)
+    || featureWords(firstString(item.feature, item.name, item.feature_name, item.id));
+  if (!label) return null;
+  const sd = firstNumber(
+    item.sd, item.sds, item.z, item.z_score, item.sigma,
+    item.std_devs, item.standard_deviations, item.n_sd, item.sd_from_mean,
+  );
+  return { label, sd: sd == null ? null : Math.abs(sd) };
+}
+
+/**
+ * Is this prediction an extrapolation rather than a calibrated probability?
+ *
+ * The backend is adding these fields while this front end is being fixed and
+ * the spellings are not settled, so every plausible one is accepted and none is
+ * required. Any one of three independent signals is enough: `calibrated` sent
+ * as false, a confidence tier that says extrapolated, or a named list of
+ * features that left the training range. The list is extra detail rather than
+ * the trigger, so a bare flag still greys the headline, and a list with no flag
+ * still raises the notice.
+ */
+export function readExtrapolation(prediction) {
+  const probability = (prediction && prediction.probability) || {};
+  const meta = (prediction && prediction.meta) || {};
+
+  const tier = firstString(
+    probability.confidence_tier, probability.tier, probability.confidence,
+    meta.confidence_tier,
+  );
+  const tierSaysSo = tier != null && EXTRAPOLATED_TIERS.indexOf(tier.toLowerCase()) !== -1;
+
+  const calibrated = firstBool(
+    probability.calibrated, probability.is_calibrated,
+    meta.calibrated, meta.is_calibrated,
+  );
+
+  const flagged = firstBool(
+    probability.extrapolated, probability.extrapolating, probability.out_of_distribution,
+    meta.extrapolated, meta.extrapolating, meta.out_of_distribution,
+  );
+
+  const reasons = [];
+  const seen = {};
+  extrapolationLists(prediction).forEach((list) => {
+    list.forEach((item) => {
+      const r = readReason(item);
+      if (r && !seen[r.label]) { seen[r.label] = true; reasons.push(r); }
+    });
+  });
+  // Worst offender first so the list leads with the number that explains most.
+  // An unmeasured distance sorts last rather than first.
+  reasons.sort((a, b) => (b.sd == null ? -1 : b.sd) - (a.sd == null ? -1 : a.sd));
+
+  return {
+    extrapolated: Boolean(
+      flagged === true || tierSaysSo || calibrated === false || reasons.length > 0,
+    ),
+    calibrated,
+    tier,
+    reasons,
+  };
+}
