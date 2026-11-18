@@ -78,9 +78,14 @@ is read, they were tracked in git, and CI runs on pull requests, so a pull reque
 one would have had its code run on the runner. The JSON format carries a SHA-256 over its own
 payload, is verified on every read, and fails closed. Loading it unpickles nothing.
 
-A bundle built before that change still loads through a fallback, which prints warnings saying
-the format is unverified. Convert one with
-`python -m nba.bundle_format convert <build_id>`.
+There is no pickle fallback any more, and no converter. Fourteen pickled model artifacts are
+still reachable in this repository's git history, because `git rm` clears the tree and the index
+and not the object store, and the owner decided against rewriting history. So the loading
+capability was removed instead: a historical checkout plus a pickle on disk is inert, because
+nothing here can read one. A bundle built before the text format therefore cannot be served by a
+pointer flip. Nothing tracked is in that format, and the route forward from one is
+`python -m nba.train.run_training`. `Back-End/tests/test_no_pickle_on_the_serving_path.py` asserts
+the absence against the source.
 
 ## Training
 

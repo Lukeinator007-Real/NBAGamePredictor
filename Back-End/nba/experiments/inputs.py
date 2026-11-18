@@ -175,33 +175,21 @@ def rotation_at(pg, spine, window=config.ROLL_WINDOW,
                 league_gs36=config.LEAGUE_GS36):
     """The rotation rollup for a given player frame and window.
 
-    `rotation.build_rotation` reads the player frame from a fixed path, so the
-    group loop is repeated here with the frame as an argument. The per
-    team-season arithmetic itself is `rotation._team_season_rollup`, called
-    unchanged, which is where all the leakage discipline lives.
+    THE LOOP IS NOT REPEATED HERE ANY MORE (round 2, regression 31). It was,
+    because `rotation.build_rotation` read the player frame from a fixed path
+    and this module needs to pass one in. The comment that used to sit here
+    explained that duplication without noticing that the line it had copied,
+    `dict(list(pg.groupby(...)))`, was the memory anti-pattern round 1 filed:
+    it holds a second full copy of a 282 MB frame. Passing the frame in is now
+    an argument to `rotation.rollup_from_frames`, so there is one loop, one
+    copy of the fix, and nothing left here but the league-prior override that
+    is actually this module's business.
     """
     from ..features import rotation as rot_mod
 
-    cal = (spine[["gameId", "teamId", "season_start", "dt"]]
-           .sort_values(["teamId", "season_start", "dt", "gameId"]))
-    groups = dict(list(pg.groupby(["teamId", "season_start"], sort=False)))
-
-    out_rows = []
     with league_prior(league_gs36):
-        for (tid, ssn), cg in cal.groupby(["teamId", "season_start"], sort=False):
-            sub = groups.get((tid, ssn))
-            if sub is None or sub.empty:
-                continue
-            cal_games = list(cg.gameId)
-            sub = sub[sub.gameId.isin(set(cal_games))]
-            if sub.empty:
-                continue
-            for r in rot_mod._team_season_rollup(cal_games, sub, window, min_exp, rot_w):
-                out_rows.append((r[0], tid, ssn) + r[1:])
-
-    return pd.DataFrame(out_rows, columns=[
-        "gameId", "teamId", "season_start", "talent", "pm_weighted", "avail_share",
-        "n_rot", "hhi", "top5_share", "continuity_norm", "talent_oracle"])
+        df, _ = rot_mod.rollup_from_frames(pg, spine, window, min_exp, rot_w)
+    return df
 
 
 def frame_with_rotation(df, rot, spine):

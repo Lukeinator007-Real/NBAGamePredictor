@@ -48,7 +48,7 @@ recorded in ``Back-End/tests/test_bundle_format.py``.
 
 THE FILES
 
-Two text files are written beside the pickles and nothing is deleted:
+Two text files are the whole serving bundle:
 
     model.json        the model card: coefficients, intercept, scaler, Platt pair
     team_state.json   the serving state: teams, rosters, vintage blocks
@@ -88,18 +88,19 @@ so it stores what it is given, exactly, and the tests pin it.
 
 CLI
 
-    python -m nba.bundle_format convert [BUILD_ID_OR_DIR] [DEST_DIR]
-    python -m nba.bundle_format check   [BUILD_ID_OR_DIR]
+    python -m nba.bundle_format check [BUILD_ID_OR_DIR]
 
-``convert`` reads an existing pickled bundle and writes the two text files
-beside it (or into DEST_DIR). It is one command, it is idempotent, and it
-deletes nothing. ``check`` loads the text files, verifies their checksums and
-their agreement with each other, and scores one fixed vector, so the bundle can
-be trusted without starting the API.
+``check`` loads the text files, verifies their checksums and their agreement
+with each other and with ``metadata.json``, and scores one fixed vector, so the
+bundle can be trusted without starting the API.
 
-``pickle`` is imported INSIDE the conversion function, never at module scope.
-The read path in this module cannot unpickle anything, and
-``grep -n "^import pickle" nba/bundle_format.py`` says so.
+NOTHING IN THIS MODULE CAN UNPICKLE ANYTHING. ``pickle`` is not imported at
+module scope and not imported inside a function either, and
+``grep -n "pickle" nba/bundle_format.py`` returns only prose. There used to be
+a ``convert`` command that read a pickled bundle; it is gone, and the comment
+where it was says why. ``Back-End/tests/test_bundle_format.py`` and
+``Back-End/tests/test_no_pickle_on_the_serving_path.py`` assert the absence
+against the source, because a security claim nothing checks is a comment.
 """
 from __future__ import annotations
 
@@ -129,7 +130,9 @@ KIND_STATE = "serving_state"
 MODEL_FILE = "model.json"
 STATE_FILE = "team_state.json"
 
-#: Pickled names, read by the converter only.
+#: The retired pickled names. Declared, never read: nothing in this repository
+#: opens one any more. They are kept as names so the suite can assert they have
+#: not returned to any required or loadable set.
 PICKLED_MODEL_FILE = "model.pkl"
 PICKLED_CALIBRATOR_FILE = "calibrator.pkl"
 PICKLED_STATE_FILE = "team_state.pkl"
@@ -953,9 +956,10 @@ def serving_state_to_payload(state: dict) -> dict:
 def serving_state_from_payload(payload, source="<memory>") -> dict:
     """Inverse of `serving_state_to_payload`. Returns the snapshot shape.
 
-    The result is the dict ``pickle.load(team_state.pkl)`` produced: ``teams``
-    and ``unavailable`` keyed by int, every other key as stored. That is what
-    makes this a drop-in for the unpickle in ``nba/api/bundle.py``.
+    The result is the dict the retired ``team_state.pkl`` used to hold:
+    ``teams`` and ``unavailable`` keyed by int, every other key as stored. That
+    shape is why this was a drop-in replacement for the read in
+    ``nba/api/bundle.py``, which is now the only read there is.
     """
     if not isinstance(payload, dict):
         raise BundleFormatError(
@@ -1009,7 +1013,7 @@ def write_serving_state(dest, state: dict, build_id=None) -> Path:
 
 
 def read_serving_state(src, verify_checksum=True) -> dict:
-    """Read ``team_state.json`` from `src`. A drop-in for the unpickle."""
+    """Read ``team_state.json`` from `src`. The serving state, verified."""
     path = _target_path(src, STATE_FILE)
     doc = _read_json(path)
     payload, _ = open_envelope(doc, KIND_STATE, source=path,
@@ -1055,86 +1059,24 @@ def resolve_bundle_dir(which=None) -> Path:
     raise BundleFormatError("no such bundle directory: " + str(which))
 
 
-def convert_pickled_bundle(src, dest=None, model_name=None,
-                           created_utc=None) -> dict:
-    """Read a pickled bundle and write the text format beside it.
-
-    One command, nothing deleted: the pickles are read and left exactly where
-    they are, and ``model.json`` and ``team_state.json`` appear next to them (or
-    in `dest`). Re-running it is a no-op in effect, since the output is a pure
-    function of the input.
-
-    ``pickle`` is imported HERE rather than at module scope. This function is
-    the migration tool and is the only thing in this module that can unpickle
-    anything; importing it locally keeps the read path provably pickle free.
-
-    Returns ``{"build_id", "model_json", "team_state_json", "n_teams",
-    "has_calibrator"}``.
-    """
-    import pickle                     # migration only; never on the read path
-
-    src_dir = resolve_bundle_dir(src)
-    out_dir = Path(dest) if dest is not None else src_dir
-    build_id = src_dir.name
-
-    def unpickle(name):
-        path = src_dir / name
-        try:
-            with open(path, "rb") as fh:
-                return pickle.load(fh)
-        except FileNotFoundError as exc:
-            raise BundleFormatError(
-                "cannot convert " + str(src_dir) + ": " + name + " is not there, "
-                "so this bundle is incomplete") from exc
-        except Exception as exc:      # a pickle can fail in any way at all
-            raise BundleFormatError(
-                "cannot read " + str(path) + " (" + type(exc).__name__ + ": "
-                + str(exc) + "); if this is a scikit-learn version mismatch, "
-                "that is the coupling the text format exists to remove, and the "
-                "bundle must be retrained") from exc
-
-    model = unpickle(PICKLED_MODEL_FILE)
-    state = unpickle(PICKLED_STATE_FILE)
-    platt = None
-    if (src_dir / PICKLED_CALIBRATOR_FILE).exists():
-        platt = unpickle(PICKLED_CALIBRATOR_FILE)
-
-    feature_names = None
-    meta = {}
-    meta_path = src_dir / "metadata.json"
-    if meta_path.exists():
-        meta = _read_json(meta_path)
-        if isinstance(meta, dict) and isinstance(meta.get("feature_names"), list):
-            feature_names = tuple(str(n) for n in meta["feature_names"])
-
-    provenance = {"written_by": "nba.bundle_format.convert_pickled_bundle",
-                  "converted_from": [PICKLED_MODEL_FILE, PICKLED_CALIBRATOR_FILE,
-                                     PICKLED_STATE_FILE],
-                  "source_bundle": build_id}
-    try:                              # provenance only, never a load gate
-        import sklearn
-        provenance["sklearn_version"] = sklearn.__version__
-    except Exception:
-        pass
-    provenance["numpy_version"] = np.__version__
-
-    meta_dict = meta if isinstance(meta, dict) else {}
-    card = model_card_from_estimators(
-        model, platt, build_id=build_id, feature_names=feature_names,
-        model_name=model_name or meta_dict.get("model"),
-        created_utc=created_utc or meta_dict.get("created_utc"),
-        provenance=provenance)
-
-    if isinstance(meta, dict) and meta.get("coefficients"):
-        _warn_if_metadata_disagrees(card, meta)
-
-    model_path = write_model_card(out_dir, card)
-    state_path = write_serving_state(out_dir, state, build_id=build_id)
-    return {"build_id": build_id,
-            "model_json": model_path,
-            "team_state_json": state_path,
-            "n_teams": len(state.get(_STATE_TEAM_KEY, {})),
-            "has_calibrator": card.has_calibrator}
+# There is no `convert_pickled_bundle` any more, and this note is where it was.
+#
+# It read `model.pkl`, `calibrator.pkl` and `team_state.pkl` and wrote the two
+# text files beside them. It was the last unpickling capability in this
+# repository on an artifact path, and round 2's regression 33 is why it is
+# gone: fourteen pickles entered git history between the review rounds and
+# `git rm` does not clear the object store, so they remain fetchable from any
+# clone. The owner decided against rewriting history, because that would
+# change every commit SHA after the first pickle commit and the review record
+# cites about twenty of them. The half that was taken instead is this one: no
+# code in this repository can turn a pickle on disk into a live object, so a
+# historical checkout plus a pickle is inert.
+#
+# What this costs, stated rather than hidden: a bundle built before the text
+# format existed can no longer be migrated by this project, and
+# `nba.api.bundle` no longer loads one either. Nothing tracked is in that
+# format, nothing writes one, and the route forward from one is
+# `python -m nba.train.run_training`, which writes the text bundle directly.
 
 
 def _warn_if_metadata_disagrees(card: LinearModelCard, meta: dict,
@@ -1142,11 +1084,11 @@ def _warn_if_metadata_disagrees(card: LinearModelCard, meta: dict,
     """Compare the card against metadata.json's own copy of the same numbers.
 
     ``metadata.json`` has always carried the coefficients, the intercept and the
-    two scaler vectors. If they disagree with the pickle the two files are from
-    different fits, which is the sort of silent divergence the reviewers wanted
-    detectable. The disagreement is REPORTED, not raised: the pickle is the
-    authority for what was served, and conversion should still produce a file
-    that says so.
+    two scaler vectors, and so does ``model.json``. If the two disagree they are
+    from different fits, which is the sort of silent divergence the reviewers
+    wanted detectable. The disagreement is REPORTED, not raised: ``model.json``
+    is the authority for what is served, and a reader is better served by a
+    bundle report that names the difference than by a refusal.
     """
     problems = []
     for key, mapping in (("coefficients", card.coefficients),
@@ -1161,11 +1103,11 @@ def _warn_if_metadata_disagrees(card: LinearModelCard, meta: dict,
                 problems.append(
                     key + "[" + name + "] is " + repr(float(theirs[name]))
                     + " in metadata.json but " + repr(float(mapping[name]))
-                    + " in the pickle")
+                    + " in metadata.json against model.json")
     if "intercept" in meta and abs(float(meta["intercept"]) - card.intercept) > tol:
         problems.append("intercept is " + repr(float(meta["intercept"]))
                         + " in metadata.json but " + repr(card.intercept)
-                        + " in the pickle")
+                        + " in metadata.json against model.json")
     for line in problems:
         print("WARNING: " + line)
     return problems
@@ -1183,6 +1125,18 @@ def check_text_bundle(src=None, verbose=True) -> dict:
     card = read_model_card(src_dir)
     state = read_serving_state(src_dir)
 
+    # The card and metadata.json carry the same coefficients, intercept and
+    # scaler vectors from two different writes, so a disagreement means the two
+    # files came from different fits. The comparator was written for the
+    # retired pickle converter and this is now its only caller: `check` is
+    # exactly where somebody wants to hear about it.
+    meta_path = src_dir / "metadata.json"
+    metadata_problems = []
+    if meta_path.exists():
+        meta = _read_json(meta_path)
+        if isinstance(meta, dict) and meta.get("coefficients"):
+            metadata_problems = _warn_if_metadata_disagrees(card, meta)
+
     at_mean = np.array([card.scaler_mean[n] for n in card.feature_names])
     p_at_mean = card.predict_one(at_mean)
     report = {
@@ -1196,6 +1150,7 @@ def check_text_bundle(src=None, verbose=True) -> dict:
         "n_teams": len(state.get(_STATE_TEAM_KEY, {})),
         "latest_season": state.get("latest_season"),
         "unavailable": len(state.get(_STATE_UNAVAILABLE_KEY, {})),
+        "metadata_problems": metadata_problems,
     }
     if verbose:
         print("bundle           " + report["bundle"])
@@ -1212,28 +1167,27 @@ def check_text_bundle(src=None, verbose=True) -> dict:
               + "  (latest season " + str(report["latest_season"])
               + ", " + str(report["unavailable"]) + " unavailable)")
         print("checksums        both files verified")
+        print("metadata.json    " + ("agrees with the model card"
+                                     if not metadata_problems
+                                     else str(len(metadata_problems))
+                                     + " disagreements, listed above"))
     return report
 
 
 def main(argv=None) -> int:
     argv = list(argv if argv is not None else sys.argv[1:])
-    usage = ("usage: python -m nba.bundle_format convert [BUILD_ID_OR_DIR] "
-             "[DEST_DIR]\n"
-             "       python -m nba.bundle_format check   [BUILD_ID_OR_DIR]")
+    usage = "usage: python -m nba.bundle_format check [BUILD_ID_OR_DIR]"
     if not argv or argv[0] in ("help", "h"):
         print(usage)
         return 0 if argv else 2
     command, rest = argv[0], argv[1:]
     try:
         if command == "convert":
-            src = rest[0] if rest else None
-            dest = rest[1] if len(rest) > 1 else None
-            out = convert_pickled_bundle(src, dest)
-            print("wrote " + str(out["model_json"]))
-            print("wrote " + str(out["team_state_json"])
-                  + "  (" + str(out["n_teams"]) + " teams)")
-            print("the pickles were read and left in place; nothing was deleted")
-            return 0
+            print("FAILED: `convert` is gone. It read a pickled bundle, which "
+                  "nothing in this project does any more; see the note where "
+                  "it was in nba/bundle_format.py. Retrain with "
+                  "`python -m nba.train.run_training`.")
+            return 1
         if command == "check":
             check_text_bundle(rest[0] if rest else None)
             return 0

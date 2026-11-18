@@ -23,16 +23,16 @@ The run prints a walk-forward evaluation, then writes one directory,
 | `feature_spec.json` | the feature specification the bundle was built from |
 | `model.json` | the model card: coefficients, intercept, scaler and Platt pair, checksummed over the payload |
 | `team_state.json` | precomputed serving state, one entry per team, same envelope |
-| `model.pkl` | the fitted scaler plus logistic regression pipeline |
-| `calibrator.pkl` | the Platt calibrator |
-| `team_state.pkl` | precomputed serving state, one entry per team |
 
-All of these are tracked, so a fresh clone can serve. `nba/api/bundle.py` prefers the two JSON
-files and reads them without executing a pickle; the pickles stay so that a pointer flip back
-to a build that predates the text format keeps working. `python -m nba.bundle_format check`
-verifies a bundle's checksums and scores one fixed vector without starting the API, and
-`python -m nba.bundle_format convert <build_id>` writes the text files beside an older build's
-pickles without deleting anything.
+All of these are tracked, so a fresh clone can serve. The build writes no `.pkl` file and
+`nba/api/bundle.py` cannot read one: the fallback that used to unpickle `model.pkl`,
+`calibrator.pkl` and `team_state.pkl`, and the `convert` command that rewrote them as text, are
+both gone. Fourteen pickled artifacts are still reachable in git history and the owner decided
+against rewriting history, so the loading capability went instead, which makes a historical
+checkout plus a pickle inert. A build that predates the text format therefore cannot be served
+by a pointer flip; retrain it. `python -m nba.bundle_format check` verifies a bundle's
+checksums, compares `model.json` against `metadata.json` and scores one fixed vector, all
+without starting the API.
 
 Finally the run atomically replaces `Back-End/artifacts/CURRENT` with the new build id.
 Rollback is a pointer flip and deletes nothing: write the previous build id back into

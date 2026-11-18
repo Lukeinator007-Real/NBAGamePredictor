@@ -119,23 +119,46 @@ def _team_season_rollup(cal_games, sub, window, min_exp, rot_w):
     return rows
 
 
-def build_rotation(window: int = config.ROLL_WINDOW,
-                   min_exp: float = config.MIN_EXP_MINUTES,
-                   rot_w: float = config.ROTATION_MIN_WEIGHT,
-                   verbose: bool = True) -> pd.DataFrame:
-    pg = pd.read_pickle(PLAYER_IDX)
-    spine = load_spine()
+#: Columns of the rollup frame, in order. Named once because two callers build
+#: the same frame and one of them used to carry its own copy of this list.
+ROLLUP_COLUMNS = ["gameId", "teamId", "season_start", "talent", "pm_weighted",
+                  "avail_share", "n_rot", "hhi", "top5_share",
+                  "continuity_norm", "talent_oracle"]
 
+
+def rollup_from_frames(pg, spine, window: int = config.ROLL_WINDOW,
+                       min_exp: float = config.MIN_EXP_MINUTES,
+                       rot_w: float = config.ROTATION_MIN_WEIGHT):
+    """The rotation rollup for a player frame and a spine. Returns (frame, n).
+
+    ONE COPY OF THIS LOOP (round 2, regression 31). It existed twice:
+    `build_rotation` below read the player frame from a fixed path, so
+    `nba/experiments/inputs.py` repeated the whole loop to pass a frame in, and
+    the comment it wrote explaining the duplication did not notice that the
+    line it copied was the memory anti-pattern round 1 had already filed.
+    Passing the frame in is the only difference between the two callers, so it
+    is an argument now.
+
+    THE LINE THAT WAS COPIED. It was
+    `dict(list(pg.groupby(["teamId", "season_start"], sort=False)))`, which
+    materialises every group as its own DataFrame and so holds a second full
+    copy of a 282 MB frame for the life of the loop. `.indices` gives the same
+    lookup from one int64 array per group, about 7 MB over the whole frame
+    instead of 282, and `take` then materialises one team-season at a time,
+    which is what the body wanted in the first place. The arithmetic is
+    untouched: `_team_season_rollup` gets the same rows in the same order.
+    """
     cal = (spine[["gameId", "teamId", "season_start", "dt"]]
            .sort_values(["teamId", "season_start", "dt", "gameId"]))
+    positions = pg.groupby(["teamId", "season_start"], sort=False).indices
 
     out_rows = []
-    groups = dict(list(pg.groupby(["teamId", "season_start"], sort=False)))
     n_grp = 0
     for (tid, ssn), cg in cal.groupby(["teamId", "season_start"], sort=False):
-        sub = groups.get((tid, ssn))
-        if sub is None or sub.empty:
+        pos = positions.get((tid, ssn))
+        if pos is None or len(pos) == 0:
             continue
+        sub = pg.take(pos)
         cal_games = list(cg.gameId)
         sub = sub[sub.gameId.isin(set(cal_games))]
         if sub.empty:
@@ -144,9 +167,15 @@ def build_rotation(window: int = config.ROLL_WINDOW,
             out_rows.append((r[0], tid, ssn) + r[1:])
         n_grp += 1
 
-    df = pd.DataFrame(out_rows, columns=[
-        "gameId", "teamId", "season_start", "talent", "pm_weighted", "avail_share",
-        "n_rot", "hhi", "top5_share", "continuity_norm", "talent_oracle"])
+    return pd.DataFrame(out_rows, columns=ROLLUP_COLUMNS), n_grp
+
+
+def build_rotation(window: int = config.ROLL_WINDOW,
+                   min_exp: float = config.MIN_EXP_MINUTES,
+                   rot_w: float = config.ROTATION_MIN_WEIGHT,
+                   verbose: bool = True) -> pd.DataFrame:
+    pg = pd.read_pickle(PLAYER_IDX)
+    df, n_grp = rollup_from_frames(pg, load_spine(), window, min_exp, rot_w)
     if verbose:
         print(f"  team-seasons processed  {n_grp:,}")
     return df

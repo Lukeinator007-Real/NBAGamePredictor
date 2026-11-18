@@ -25,6 +25,7 @@ import contextlib
 import json
 import os
 import re
+import sys
 import threading
 import time
 
@@ -326,6 +327,74 @@ def test_startup_validation_is_strict_when_asked_and_warns_when_not():
         problem = app_module.validate_bundle_at_startup(strict=False)
         assert isinstance(problem, BundleError)
         assert app_module.STARTUP_BUNDLE_ERROR is problem
+
+
+@needs_app
+def test_startup_strictness_is_configuration_not_a_pytest_sniff(monkeypatch):
+    """Round 2, regression 29, and the reason it was a correctness defect.
+
+    `_eager_startup_is_strict` used to end in `"pytest" not in sys.modules`. So
+    the strictness production runs under was the one branch the suite could
+    never take: every test runs with pytest imported, so every test took the
+    lenient path and the strict path, the one that decides whether a broken
+    bundle takes the process down, was exercised by nothing at all.
+
+    It is now an explicit value with a production default, and this test sets
+    it both ways, which is the thing that was impossible before.
+    """
+    env = app_module.EAGER_BUNDLE_ENV
+
+    # Unset: the production default, which is strict. `pytest` is very much in
+    # sys.modules right now, and that is exactly the point.
+    assert "pytest" in sys.modules
+    monkeypatch.delenv(env, raising=False)
+    assert app_module._eager_startup_is_strict() is True
+    assert app_module.STRICT_STARTUP_DEFAULT is True
+
+    for lenient in ("0", "false", "no", "off", "", "  OFF  "):
+        monkeypatch.setenv(env, lenient)
+        assert app_module._eager_startup_is_strict() is False, lenient
+
+    for strict in ("1", "true", "yes", "on", "anything else"):
+        monkeypatch.setenv(env, strict)
+        assert app_module._eager_startup_is_strict() is True, strict
+
+
+@needs_app
+def test_the_app_source_does_not_branch_on_the_test_runner():
+    """Asserted on source, because the defect was a branch, not a value.
+
+    Any `sys.modules` test for a test runner makes production behaviour
+    untestable by construction, so the shape is banned rather than the one
+    instance being fixed.
+    """
+    from nba import paths
+
+    source = (paths.BACKEND / "api" / "app.py").read_text(encoding="utf-8")
+    code = "\n".join(line.split("#")[0] for line in source.splitlines())
+    for token in ("sys.modules", "PYTEST_CURRENT_TEST", "pytest"):
+        assert token not in code, (
+            "api/app.py decides something by looking for the test runner "
+            "again (" + token + "). Production strictness is configuration: "
+            "see STRICT_STARTUP_DEFAULT and EAGER_BUNDLE_ENV.")
+
+
+@needs_app
+def test_the_strict_branch_really_raises_through_the_default(monkeypatch):
+    """End to end on the default, with no `strict=` argument supplied."""
+    monkeypatch.delenv(app_module.EAGER_BUNDLE_ENV, raising=False)
+
+    def failing_load():
+        raise BundleError("stub: production default")
+
+    with stub_loader(failing_load):
+        with pytest.raises(BundleError):
+            app_module.validate_bundle_at_startup()
+
+    monkeypatch.setenv(app_module.EAGER_BUNDLE_ENV, "0")
+    with stub_loader(failing_load):
+        problem = app_module.validate_bundle_at_startup()
+    assert isinstance(problem, BundleError)
 
 
 @needs_app

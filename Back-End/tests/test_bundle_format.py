@@ -45,9 +45,12 @@ from nba import bundle_format as bf
 from nba import paths
 from nba.bundle_format import BundleFormatError, LinearModelCard
 
-#: Files the committed pickled bundle must all have for the parity test to run
-#: against the real model rather than a synthetic one.
-PICKLED_FILES = ("model.pkl", "calibrator.pkl", "team_state.pkl", "metadata.json")
+#: Files the committed TEXT bundle must all have for the tests that read the
+#: real shipped model rather than a synthetic one. It used to be the three
+#: pickles; nothing in this project reads a pickle any more, and the tests that
+#: scored the text bundle against the pickled one went with the code that could
+#: load one. See Back-End/tests/test_no_pickle_on_the_serving_path.py.
+TEXT_BUNDLE_FILES = ("model.json", "team_state.json", "metadata.json")
 
 #: Scoring parity bound. The measured worst case over 435 real matchups was
 #: 1.67e-16; this leaves four orders of magnitude of headroom and would still
@@ -67,12 +70,12 @@ def _current_bundle_dir():
     if not build_id:
         return None
     d = paths.ARTIFACTS / build_id
-    if d.is_dir() and all((d / f).exists() for f in PICKLED_FILES):
+    if d.is_dir() and all((d / f).exists() for f in TEXT_BUNDLE_FILES):
         return d
     return None
 
 
-PICKLED_BUNDLE = _current_bundle_dir()
+TEXT_BUNDLE = _current_bundle_dir()
 
 
 def sklearn_available():
@@ -434,94 +437,6 @@ def _score_through_pickles(model, platt, X):
     return np.asarray(platt.predict_proba(z.reshape(-1, 1))[:, 1], dtype=float)
 
 
-@pytest.mark.skipif(PICKLED_BUNDLE is None,
-                    reason="no complete pickled bundle under artifacts/CURRENT")
-def test_scoring_parity_against_the_pickled_model_on_real_vectors(tmp_path):
-    """THE ACCEPTANCE BAR: the text bundle must reproduce the served number.
-
-    Every one of the 435 real team pairs in the committed bundle, with feature
-    vectors built by the production builder, scored both ways. Measured worst
-    case on this checkout: 1.67e-16, one ulp at 0.5.
-    """
-    import pickle
-
-    import pandas as pd
-
-    from nba.features.assemble import build_matchup_vector
-    from nba.features.spec import default_spec
-    from nba.features.state import MatchupContext
-    from nba.features.state_store import state_from_dict
-
-    bf.convert_pickled_bundle(PICKLED_BUNDLE, tmp_path)
-    card = bf.read_model_card(tmp_path)
-    state = bf.read_serving_state(tmp_path)
-
-    with open(PICKLED_BUNDLE / "model.pkl", "rb") as fh:
-        model = pickle.load(fh)
-    with open(PICKLED_BUNDLE / "calibrator.pkl", "rb") as fh:
-        platt = pickle.load(fh)
-
-    spec = default_spec()
-    assert list(card.feature_names) == list(spec.names)
-
-    tids = sorted(state["teams"])
-    gd = max(pd.Timestamp(t["as_of"]) for t in state["teams"].values())
-    rows = []
-    for i, h in enumerate(tids):
-        for a in tids[i + 1:]:
-            home = state_from_dict(state["teams"][h], as_of=gd)
-            away = state_from_dict(state["teams"][a], as_of=gd)
-            rows.append(build_matchup_vector(MatchupContext(gd, home, away, "2"),
-                                             spec))
-    X = np.vstack(rows)
-    assert len(X) >= 400, "the sweep must cover every pair, not a sample"
-
-    p_pickle = _score_through_pickles(model, platt, X)
-    p_text = card.predict_proba(X)
-    worst = float(np.max(np.abs(p_pickle - p_text)))
-    assert worst < PARITY_TOL, (
-        "text bundle and pickled model disagree by " + repr(worst))
-
-    # The drop-in views must give the same answer through the same calls
-    # api/app.py makes, one row at a time, which is how it serves.
-    pipe = card.as_pipeline()
-    view_platt = card.as_calibrator()
-    worst_view = 0.0
-    for k in range(0, len(X), 37):
-        x = X[k]
-        p_raw = float(pipe.predict_proba(x.reshape(1, -1))[0, 1])
-        c = float(np.clip(p_raw, bf.LOGIT_CLIP, 1 - bf.LOGIT_CLIP))
-        z = float(np.log(c / (1 - c)))
-        p_view = float(view_platt.predict_proba(np.array([[z]]))[0, 1])
-        worst_view = max(worst_view, abs(p_view - p_pickle[k]))
-    assert worst_view < PARITY_TOL, worst_view
-
-
-@pytest.mark.skipif(PICKLED_BUNDLE is None,
-                    reason="no complete pickled bundle under artifacts/CURRENT")
-def test_pickled_pipeline_contract_is_what_the_card_assumes(tmp_path):
-    """The conversion's assumptions, checked against the real estimators."""
-    import pickle
-
-    with open(PICKLED_BUNDLE / "model.pkl", "rb") as fh:
-        model = pickle.load(fh)
-    lr = model.named_steps["logisticregression"]
-    sc = model.named_steps["standardscaler"]
-    card = bf.read_model_card(bf.convert_pickled_bundle(
-        PICKLED_BUNDLE, tmp_path)["model_json"].parent)
-
-    assert list(np.asarray(lr.classes_)) == [0, 1]
-    assert card.n_features == lr.n_features_in_ == sc.n_features_in_
-    for i, n in enumerate(card.feature_names):
-        assert bit_equal(card.coefficients[n], float(lr.coef_[0][i])), n
-        assert bit_equal(card.scaler_mean[n], float(sc.mean_[i])), n
-        assert bit_equal(card.scaler_scale[n], float(sc.scale_[i])), n
-    assert bit_equal(card.intercept, float(lr.intercept_[0]))
-    # The view the serving path's fail-fast check reads must still answer.
-    assert card.as_pipeline().named_steps["logisticregression"].n_features_in_ \
-        == lr.n_features_in_
-
-
 @pytest.mark.skipif(not sklearn_available(), reason="scikit-learn not installed")
 def test_scoring_parity_on_a_synthetic_fit(tmp_path):
     """Parity without the committed bundle, so a bare checkout proves it too."""
@@ -818,74 +733,8 @@ def test_numpy_scalars_are_accepted_and_normalised():
 
 
 # ---------------------------------------------------------------------------
-# 5. Conversion and the command line.
+# 5. `check` and the command line.
 # ---------------------------------------------------------------------------
-
-@pytest.mark.skipif(PICKLED_BUNDLE is None,
-                    reason="no complete pickled bundle under artifacts/CURRENT")
-def test_conversion_reproduces_the_state_exactly_and_deletes_nothing(tmp_path):
-    import pickle
-
-    before = sorted(p.name for p in PICKLED_BUNDLE.iterdir())
-    out = bf.convert_pickled_bundle(PICKLED_BUNDLE, tmp_path)
-    after = sorted(p.name for p in PICKLED_BUNDLE.iterdir())
-    assert before == after, "conversion must not add to or remove from the source"
-
-    assert out["model_json"].name == bf.MODEL_FILE
-    assert out["team_state_json"].name == bf.STATE_FILE
-    assert out["build_id"] == PICKLED_BUNDLE.name
-    assert out["has_calibrator"] is True
-
-    with open(PICKLED_BUNDLE / "team_state.pkl", "rb") as fh:
-        original = pickle.load(fh)
-    assert deep_differences(original, bf.read_serving_state(tmp_path)) == []
-
-    meta = json.loads((PICKLED_BUNDLE / "metadata.json").read_text(encoding="utf-8"))
-    card = bf.read_model_card(tmp_path)
-    assert list(card.feature_names) == list(meta["feature_names"])
-    for n in card.feature_names:
-        assert card.coefficients[n] == pytest.approx(meta["coefficients"][n],
-                                                     abs=1e-15), n
-    assert card.build_id == PICKLED_BUNDLE.name
-    assert card.model_name == meta["model"]
-
-
-@pytest.mark.skipif(PICKLED_BUNDLE is None,
-                    reason="no complete pickled bundle under artifacts/CURRENT")
-def test_conversion_is_idempotent(tmp_path):
-    first = bf.convert_pickled_bundle(PICKLED_BUNDLE, tmp_path)
-    text_one = first["model_json"].read_text(encoding="utf-8")
-    state_one = first["team_state_json"].read_text(encoding="utf-8")
-    bf.convert_pickled_bundle(PICKLED_BUNDLE, tmp_path)
-    assert first["model_json"].read_text(encoding="utf-8") == text_one
-    assert first["team_state_json"].read_text(encoding="utf-8") == state_one
-
-
-@pytest.mark.skipif(PICKLED_BUNDLE is None,
-                    reason="no complete pickled bundle under artifacts/CURRENT")
-def test_check_and_cli_on_a_converted_bundle(tmp_path, capsys):
-    bf.convert_pickled_bundle(PICKLED_BUNDLE, tmp_path)
-    report = bf.check_text_bundle(tmp_path)
-    assert report["n_teams"] >= 20
-    assert 0.0 < report["p_at_scaler_mean"] < 1.0
-    assert report["has_calibrator"] is True
-    assert bf.main(["check", str(tmp_path)]) == 0
-    assert "checksums" in capsys.readouterr().out
-    assert bf.main(["convert", str(PICKLED_BUNDLE), str(tmp_path)]) == 0
-    assert "nothing was deleted" in capsys.readouterr().out
-
-
-def test_converting_an_incomplete_bundle_fails_clearly(tmp_path):
-    (tmp_path / "model.pkl").write_bytes(b"not a pickle")
-    with pytest.raises(BundleFormatError, match="cannot read"):
-        bf.convert_pickled_bundle(tmp_path, tmp_path / "out")
-    empty = tmp_path / "empty"
-    empty.mkdir()
-    with pytest.raises(BundleFormatError, match="is not there"):
-        bf.convert_pickled_bundle(empty, tmp_path / "out")
-    with pytest.raises(BundleFormatError, match="no such bundle directory"):
-        bf.convert_pickled_bundle(tmp_path / "nope")
-
 
 def test_cli_reports_failure_without_raising(tmp_path, capsys):
     assert bf.main(["check", str(tmp_path)]) == 1
@@ -893,6 +742,35 @@ def test_cli_reports_failure_without_raising(tmp_path, capsys):
     assert bf.main([]) == 2
     assert bf.main(["wat"]) == 2
     assert bf.main(["help"]) == 0
+
+
+def test_the_retired_convert_command_explains_itself(capsys):
+    """Somebody will type the command the old docs named. Tell them why not."""
+    assert bf.main(["convert"]) == 1
+    out = capsys.readouterr().out
+    assert "FAILED" in out and "pickled" in out and "run_training" in out
+
+
+@pytest.mark.skipif(TEXT_BUNDLE is None,
+                    reason="no complete text bundle under artifacts/CURRENT")
+def test_check_on_the_shipped_bundle(tmp_path, capsys):
+    """`check` on the real thing: checksums, one scored vector, and metadata.
+
+    This replaces the five tests that scored the text bundle against the
+    pickled one. Those needed a pickled bundle to exist, nothing ships one and
+    nothing can read one any more, so they could only ever skip.
+    """
+    report = bf.check_text_bundle(TEXT_BUNDLE)
+    assert report["n_teams"] >= 20
+    assert 0.0 < report["p_at_scaler_mean"] < 1.0
+    assert report["build_id"] == TEXT_BUNDLE.name
+    assert report["metadata_problems"] == [], (
+        "model.json and metadata.json disagree, which means they are from two "
+        "different fits: " + repr(report["metadata_problems"]))
+    assert bf.main(["check", str(TEXT_BUNDLE)]) == 0
+    out = capsys.readouterr().out
+    assert "checksums" in out
+    assert "agrees with the model card" in out
 
 
 def test_estimator_contracts_are_checked_not_assumed():
@@ -981,16 +859,19 @@ def test_writes_respect_the_read_only_data_guard():
         bf.write_model_card(paths.RAW, mk_card())
 
 
-def test_the_read_path_cannot_unpickle():
+def test_this_module_cannot_unpickle_anything_at_all():
     """The security claim, asserted against the source rather than trusted.
 
-    `pickle` must not be imported at module scope: the only import is inside
-    `convert_pickled_bundle`, the migration tool.
+    It used to allow exactly one import, inside `convert_pickled_bundle`, the
+    migration tool. That function is gone, because fourteen pickled model
+    artifacts are still reachable in this repository's git history and the
+    owner decided not to rewrite history, so the capability to load one had to
+    go instead. There is now no `import pickle` anywhere in this module, at any
+    indentation, and no other unpickling entry point either.
     """
     source = (paths.BACKEND / "nba" / "bundle_format.py").read_text(encoding="utf-8")
-    top_level = [line for line in source.splitlines()
-                 if line.startswith("import pickle") or line.startswith("from pickle")]
-    assert top_level == [], top_level
-    indented = [line for line in source.splitlines()
-                if line.strip().startswith("import pickle")]
-    assert len(indented) == 1, indented
+    code = "\n".join(line.split("#")[0] for line in source.splitlines())
+    for token in ("import pickle", "from pickle", "pickle.load", "read_pickle",
+                  "joblib", "Unpickler"):
+        assert token not in code, (token, [
+            line for line in code.splitlines() if token in line])

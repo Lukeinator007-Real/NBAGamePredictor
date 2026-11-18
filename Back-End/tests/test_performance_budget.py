@@ -231,9 +231,13 @@ def test_coerce_json_builds_no_field_path_on_a_healthy_payload(monkeypatch):
     route, to name a field list that is empty on every healthy response. The
     path is now built only for a value that is actually nulled.
     """
+    # Patched on the module that OWNS the function, not on api.app, which only
+    # re-exports it: `_coerce_node` resolves `_trail_path` in its own globals.
+    from nba.api.routes import shaping
+
     calls = []
-    real = app_module._trail_path
-    monkeypatch.setattr(app_module, "_trail_path",
+    real = shaping._trail_path
+    monkeypatch.setattr(shaping, "_trail_path",
                         lambda trail: calls.append(list(trail)) or real(trail))
 
     clean, nulled = app_module._coerce_json(
@@ -272,21 +276,25 @@ def test_coerce_json_still_names_every_shape_of_nulled_field():
 def test_the_extrapolation_block_builds_no_rows_when_nothing_is_out_of_support():
     """_sigma_rows built nine twelve-field rows on every request to publish an
     empty `features` list and two scalars."""
+    # Patched on the module that owns it, for the same reason as above.
+    from nba.api.routes import support
+
     b = app_module.get_bundle()
     calls = []
-    real = app_module._sigma_row
+    real = support._sigma_row
 
     def counting(entry, spec, thr):
         calls.append(entry[0])
         return real(entry, spec, thr)
 
-    app_module._sigma_row = counting
+    support._sigma_row = counting
     try:
         with app_module.app.test_client() as client:
             body = client.post("/api/predict",
                                json={"homeTeam": "DEN", "awayTeam": "BOS"}).get_json()
     finally:
-        app_module._sigma_row = real
+        support._sigma_row = real
+    assert support._sigma_row is real, "the patch was not restored"
 
     ext = body["extrapolation"]
     assert ext["is_extrapolated"] is False

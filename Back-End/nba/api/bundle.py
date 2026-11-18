@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import json
-import pickle
 import re
 from datetime import datetime, timezone
 from pathlib import Path
@@ -11,6 +10,17 @@ import pandas as pd
 
 from .. import bundle_format, config, paths
 from ..features.spec import default_spec
+# The fingerprint VOCABULARY lives in `nba/provenance.py`, one level below both
+# this loader and the trainer that writes a fingerprint. It used to live here,
+# which made `nba/train/run_training.py` import the serving loader for five
+# constants and a four-line file read: an upward dependency from the build side
+# onto the process that answers users (round 2, regression 29). Every name is
+# re-exported, so a caller that reads them off this module still works.
+from ..provenance import (BUILD_ONLY_FINGERPRINT_FIELDS,  # noqa: F401
+                          CHEAP_FINGERPRINT_FIELDS, DELTA_POINTER_KEY,
+                          FINGERPRINT_KEY, FINGERPRINT_ROOTS,
+                          FINGERPRINT_SCHEMA, KNOWN_FINGERPRINT_SCHEMAS,
+                          read_delta_build, stat_fields, utc_stamp)
 
 
 class BundleError(RuntimeError):
@@ -26,11 +36,29 @@ class BundleError(RuntimeError):
 REQUIRED_FILES = ("model.json", "team_state.json", "metadata.json",
                   "metrics.json")
 
-#: The superseded pickle bundle. Still READ, so that a build made before the
-#: text format existed, or a locally trained one that was never converted, keeps
-#: loading after a pointer flip. Never written, never tracked, and never silent:
-#: taking this path prints the warning in `_warn_pickle_format` below, because
-#: unpickling executes whatever the file contains and nothing verifies it.
+#: The superseded pickle bundle. NEVER READ. This tuple exists so the names are
+#: declared in one place and can be refused by name, and so the suite can assert
+#: that they have not crept back into REQUIRED_FILES.
+#:
+#: WHY THE READ PATH IS GONE (round 2, regression 33). Fourteen pickles entered
+#: git history between the review rounds. `git rm` cleared the tree and the
+#: index and not the object store, so `git show <sha>:...model.pkl` still
+#: returns a live sklearn.pipeline opcode stream from any clone, and the owner
+#: has decided not to rewrite history: a filter-repo would change every commit
+#: SHA after the first pickle commit, and the review record in docs/reviews
+#: cites about twenty of them, so purging 123 KB of the project's own weights
+#: (which ship as JSON regardless) would invalidate the project's own evidence
+#: trail for very little, since a host keeps unreachable objects fetchable for
+#: a while anyway.
+#:
+#: So the other half is done instead, here: this loader has no unpickling
+#: capability at all. A historical checkout plus a pickle on disk can no longer
+#: produce an unpickle, because there is no code left to do it. That is a
+#: stronger guarantee than a flag, which is why the path was deleted rather
+#: than gated. The cost is real and is stated rather than hidden: a build made
+#: before the text format existed can no longer be served by a pointer flip. No
+#: such build is tracked, nothing writes one, and the one bundle `CURRENT`
+#: names is text.
 LEGACY_PICKLE_FILES = ("model.pkl", "calibrator.pkl", "team_state.pkl")
 
 
@@ -45,8 +73,8 @@ BUILD_ID_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 #: ModelNotLoaded path catches BundleError only: anything else became an HTML
 #: 500 on every route, including /api/health, which is exactly backwards for
 #: the most likely failure in a fresh clone (the pickles are gitignored).
-_LOAD_FAILURES = (OSError, pickle.UnpicklingError, EOFError, ValueError,
-                  KeyError, AttributeError, ImportError, IndexError, TypeError)
+_LOAD_FAILURES = (OSError, EOFError, ValueError, KeyError, AttributeError,
+                  ImportError, IndexError, TypeError)
 
 
 # ---------------------------------------------------------------------------
@@ -139,61 +167,6 @@ def _read_optional_json(path):
 # from a size difference, and why none of this refuses to load: a stale
 # fingerprint must never stop the model answering the question it exists to
 # answer. It warns, names the files, and gets out of the way.
-
-#: Fingerprint payload schemas this loader knows how to compare against.
-FINGERPRINT_SCHEMA = "nba-data-fingerprint/1"
-KNOWN_FINGERPRINT_SCHEMAS = (FINGERPRINT_SCHEMA,)
-
-#: The metadata.json key the payload lives under.
-FINGERPRINT_KEY = "data_fingerprint"
-
-#: Fields cheap enough to verify at every process start. Both are one `stat()`.
-CHEAP_FINGERPRINT_FIELDS = ("bytes", "mtime_utc")
-
-#: Fields recorded at build time and never recomputed here. See the note above.
-BUILD_ONLY_FINGERPRINT_FIELDS = ("sha256", "rows")
-
-#: How a fingerprint key's first segment maps onto a real directory. The keys
-#: are the same ones `scripts/data_manifest.py` uses, so a fingerprint and a
-#: manifest name the same file the same way.
-FINGERPRINT_ROOTS = {
-    "raw": paths.RAW,
-    "processed": paths.PROCESSED,
-    "interim": paths.INTERIM,
-    "updates": paths.UPDATES,
-}
-
-#: Pointer whose content selects the staged delta overlay. A delta changes the
-#: effective inputs without touching a single file under data/raw, so the
-#: pointer is part of the fingerprint.
-DELTA_POINTER_KEY = "delta_build"
-
-
-def utc_stamp(ts: float) -> str:
-    """A filesystem timestamp in the exact form the data manifest writes."""
-    return datetime.fromtimestamp(ts, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-def stat_fields(path) -> dict:
-    """The cheap fingerprint fields for one file. One `stat()`, no read."""
-    st = Path(path).stat()
-    return {"bytes": int(st.st_size), "mtime_utc": utc_stamp(st.st_mtime)}
-
-
-def read_delta_build(updates_dir=None):
-    """The staged delta build id, or None. Reads a pointer file of a few bytes."""
-    root = Path(updates_dir) if updates_dir is not None else paths.UPDATES
-    ptr = root / "delta" / "CURRENT"
-    try:
-        if not ptr.is_file():
-            return None
-    except OSError:
-        return None
-    try:
-        return ptr.read_text(encoding="utf-8").strip() or None
-    except OSError:
-        return None
-
 
 def resolve_fingerprint_key(key, roots=None):
     """The real path a fingerprint key names, and the root it hangs off.
@@ -302,20 +275,21 @@ def check_data_fingerprint(meta, roots=None, updates_dir=None):
     return problems
 
 
-def _pickle_fallback_warning(build_id):
-    """What to say out loud when a bundle has no text format and is unpickled."""
-    return [
-        "bundle " + str(build_id) + " has no " + bundle_format.MODEL_FILE
-        + " or " + bundle_format.STATE_FILE + ", so it is being loaded from "
-        + ", ".join(LEGACY_PICKLE_FILES) + " instead",
-        "that is an UNVERIFIED format: a pickle carries no checksum, nothing "
-        "here can tell an intended bundle from an edited one, and unpickling "
-        "executes whatever the file contains",
-        "this path exists only so a build made before the text format keeps "
-        "working. Convert it with `python -m nba.bundle_format convert "
-        + str(build_id) + "`, or retrain with "
-        "`python -m nba.train.run_training`",
-    ]
+def _no_text_bundle_error(build_id, d):
+    """The refusal when a bundle has no text format. There is no fallback."""
+    legacy = [n for n in LEGACY_PICKLE_FILES if (d / n).exists()]
+    msg = ("bundle " + str(build_id) + " has no " + bundle_format.MODEL_FILE
+           + " or " + bundle_format.STATE_FILE + ", which are the only serving "
+           "format this project reads")
+    if legacy:
+        msg += (". It does hold " + ", ".join(legacy) + ", and those are NOT "
+                "loaded: a pickle carries no checksum, nothing here can tell an "
+                "intended bundle from an edited one, and unpickling executes "
+                "whatever the file contains. The capability was removed from "
+                "this loader rather than gated, so there is nothing to turn on")
+    msg += (". Retrain with `python -m nba.train.run_training`, which writes "
+            "the text bundle.")
+    return BundleError(msg)
 
 
 class StateBundle:
@@ -338,40 +312,24 @@ class StateBundle:
                 f"`python -m nba.train.run_training`") from e
 
     def _load(self, d):
-        # The text bundle is the format. It is checksummed, it fails closed on a
-        # mismatch, and loading it executes no pickle. Nothing writes the three
-        # `.pkl` files any more and none of them is tracked in git, which is the
-        # point: CI runs the bundle-gated tests on every pull request, so a
-        # swapped pickle used to be code execution on the runner.
-        #
-        # The pickle READ below is kept, deliberately and loudly, for exactly
-        # one case: a bundle built before the text format existed, or trained
-        # locally and never converted, that someone points CURRENT at. It is an
-        # unverified format with no checksum, so taking that path is reported
-        # rather than tolerated in silence. Parity between the two paths is
-        # measured at 1.665e-16 on the served probability.
+        # The text bundle is THE format, and the only one. It is checksummed, it
+        # fails closed on a mismatch, and loading it executes no pickle. Nothing
+        # writes the three `.pkl` files any more, none of them is tracked, and
+        # as of this change nothing reads them either: see LEGACY_PICKLE_FILES
+        # above for why the fallback was deleted rather than gated. CI runs the
+        # bundle-gated tests on every pull request, so a swapped pickle used to
+        # be code execution on the runner.
         text_bundle = ((d / bundle_format.MODEL_FILE).exists()
                        and (d / bundle_format.STATE_FILE).exists())
         self.format_warnings = []
-        if text_bundle:
-            card = bundle_format.read_model_card(d)
-            self.model = card.as_pipeline()
-            self.platt = card.as_calibrator()
-            serving = bundle_format.read_serving_state(d)
-            self.card = card
-            self.bundle_format_used = "json"
-        else:
-            self.format_warnings = _pickle_fallback_warning(self.build_id)
-            for line in self.format_warnings:
-                print("WARNING: " + line)
-            with open(d / bundle_format.PICKLED_MODEL_FILE, "rb") as f:
-                self.model = pickle.load(f)
-            with open(d / bundle_format.PICKLED_CALIBRATOR_FILE, "rb") as f:
-                self.platt = pickle.load(f)
-            with open(d / bundle_format.PICKLED_STATE_FILE, "rb") as f:
-                serving = pickle.load(f)
-            self.card = None
-            self.bundle_format_used = "pickle"
+        if not text_bundle:
+            raise _no_text_bundle_error(self.build_id, d)
+        card = bundle_format.read_model_card(d)
+        self.model = card.as_pipeline()
+        self.platt = card.as_calibrator()
+        serving = bundle_format.read_serving_state(d)
+        self.card = card
+        self.bundle_format_used = "json"
         self.meta = json.loads((d / "metadata.json").read_text(encoding="utf-8"))
         self.metrics = json.loads((d / "metrics.json").read_text(encoding="utf-8"))
 

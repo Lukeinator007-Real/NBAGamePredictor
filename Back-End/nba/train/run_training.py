@@ -5,6 +5,7 @@ Run:  python -m nba.train.run_training
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 import sys
 import time
@@ -15,7 +16,10 @@ import numpy as np
 import pandas as pd
 
 from .. import bundle_format, config, paths
-from ..api import bundle as api_bundle
+# The fingerprint vocabulary, from the shared module rather than from the
+# serving loader. The trainer has no business importing the process that
+# answers users (round 2, regression 29).
+from .. import provenance
 from ..evaluate import artifacts as backtest_artifacts
 from ..evaluate import backtest, intervals, track_record
 from ..features.assemble import build_training_frame, matrix_from_frame
@@ -64,15 +68,30 @@ FINGERPRINTED_INPUTS = ("Games.csv", "TeamStatistics.csv", "PlayerStatistics.csv
 def _data_manifest_module():
     """`scripts/data_manifest.py`, which is a script rather than a package.
 
-    Imported here and not at module scope: a training run can want it, the
+    Loaded here and not at module scope: a training run can want it, the
     serving path never does, and the load-time check is deliberately built so
     that nothing on the serving side needs this file at all.
+
+    Loaded BY PATH rather than by putting `Back-End/scripts` on `sys.path`
+    (round 2, regression 29, which counted seven `sys.path` patches). The old
+    version inserted that directory at position zero for the life of the
+    process, so every later `import <anything>` in a training run resolved
+    against a directory of loose scripts first. A path load has the same
+    result for this one module and that side effect for none of the others.
     """
-    scripts = str(paths.BACKEND / "scripts")
-    if scripts not in sys.path:
-        sys.path.insert(0, scripts)
-    import data_manifest                      # noqa: PLC0415 - see docstring
-    return data_manifest
+    path = paths.BACKEND / "scripts" / "data_manifest.py"
+    spec = importlib.util.spec_from_file_location("nba_scripts_data_manifest",
+                                                  path)
+    if spec is None or spec.loader is None:    # pragma: no cover - broken tree
+        raise ImportError("cannot load the data manifest from " + str(path))
+    module = importlib.util.module_from_spec(spec)
+    # Registered under its own private name so a second call is cheap and so
+    # anything inside it that looks itself up by __name__ still works. The
+    # name is deliberately not "data_manifest": nothing should be able to
+    # `import data_manifest` as a side effect of a training run.
+    sys.modules.setdefault(spec.name, module)
+    spec.loader.exec_module(module)
+    return module
 
 
 #: Fields carried per file. The first two are what the loader checks; the last
@@ -107,7 +126,7 @@ def build_data_fingerprint(raw_dir=None, updates_dir=None, names=None,
         files[key] = {f: rec[f] for f in _FINGERPRINT_FIELDS if f in rec}
         scanned += int(rec.get("bytes") or 0)
 
-    delta_build = api_bundle.read_delta_build(updates_dir)
+    delta_build = provenance.read_delta_build(updates_dir)
     if delta_build:
         # A staged delta is small and it replaces base rows, so it is part of
         # the identity of the inputs and gets the same treatment.
@@ -124,17 +143,17 @@ def build_data_fingerprint(raw_dir=None, updates_dir=None, names=None,
 
     seconds = round(time.perf_counter() - t0, 3)
     payload = {
-        "schema": api_bundle.FINGERPRINT_SCHEMA,
+        "schema": provenance.FINGERPRINT_SCHEMA,
         "recorded_at_utc": datetime.now(timezone.utc).isoformat(),
         "recorded_by": "nba.train.run_training.build_data_fingerprint",
         "tool": "Back-End/scripts/data_manifest.py::file_record",
-        "checked_at_load": list(api_bundle.CHEAP_FINGERPRINT_FIELDS),
-        "recorded_only": list(api_bundle.BUILD_ONLY_FINGERPRINT_FIELDS),
+        "checked_at_load": list(provenance.CHEAP_FINGERPRINT_FIELDS),
+        "recorded_only": list(provenance.BUILD_ONLY_FINGERPRINT_FIELDS),
         "why_not_hashed_at_load": (
             "the fingerprinted inputs are about 346 MB, so re-hashing them on "
             "every process start would add seconds to each one to re-derive a "
             "value that changes only when size or modification time does"),
-        api_bundle.DELTA_POINTER_KEY: delta_build,
+        provenance.DELTA_POINTER_KEY: delta_build,
         "scan_seconds": seconds,
         "scanned_bytes": scanned,
         "files": files,
@@ -336,7 +355,7 @@ def main(open_holdout: bool = True):
         ],
     }
     if data_fingerprint is not None:
-        meta[api_bundle.FINGERPRINT_KEY] = data_fingerprint
+        meta[provenance.FINGERPRINT_KEY] = data_fingerprint
     (out / "metadata.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
 
     # ---------- Backtest artifacts (optional, never fatal) ----------

@@ -12,12 +12,22 @@ Two jobs.
    everything. The report below is the fix: every run states how many tests
    executed, how many skipped, and why, grouped by reason.
 
-Three environment variables steer it, all optional:
+3. Hold the suite's size to a ratchet, in both directions. See the long note
+   above ``RATCHET_FILE``: the numbers live in ``suite_ratchet.json`` beside
+   this file, they are the same on every machine, and the run fails both when
+   the suite shrinks and when it grows past the ratchet without the ratchet
+   being raised. That second direction is the one that was missing.
+
+Four environment variables steer it, all optional:
 
 ``NBA_MIN_EXECUTED``
     A floor on the number of tests that must actually execute. If fewer run, the
-    session fails even when nothing failed. CI sets this, so CI cannot go green
-    on a checkout where the gated half silently skipped.
+    session fails even when nothing failed. An extra floor on top of the
+    ratchet, for pinning a specific number for one run.
+
+``NBA_RATCHET_WRITE``
+    Set to 1 to rewrite ``suite_ratchet.json`` from this run instead of
+    failing on it. Never raises the skip ceiling.
 
 ``NBA_TEST_SUMMARY``
     A file to append the report to, as Markdown.
@@ -28,6 +38,7 @@ Three environment variables steer it, all optional:
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import sys
@@ -38,6 +49,21 @@ import pytest
 
 # Make the Back-End package importable without installation.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+# Startup strictness is CONFIGURATION, and this is the suite configuring it.
+#
+# `api/app.py` validates the bundle at import and, by default, raises, so that
+# the documented production entry point refuses to serve on a broken bundle.
+# The suite must stay collectable in a clone that has no artifacts, so the API
+# tests can skip with a reason instead of erroring at import. So the suite asks
+# for the lenient branch, here, in one visible line.
+#
+# What this replaced: `api/app.py` used to decide strictness by testing whether
+# `pytest` was in `sys.modules`, which meant the branch production takes was the
+# one branch the suite could never take. setdefault, not a plain assignment, so
+# `NBA_API_EAGER_BUNDLE=1 python -m pytest ...` still exercises the strict path
+# end to end, and tests/test_api_hardening.py sets the value both ways directly.
+os.environ.setdefault("NBA_API_EAGER_BUNDLE", "0")
 
 
 # --------------------------------------------------------------------------
@@ -176,8 +202,202 @@ def _floor():
     return int(raw) if raw.isdigit() else None
 
 
+# --------------------------------------------------------------------------
+# The ratchet.
+# --------------------------------------------------------------------------
+#
+# WHY THIS REPLACED A NUMBER IN THE WORKFLOW FILE (round 2, regression 28).
+# ``.github/workflows/ci.yml`` carried ``NBA_MIN_EXECUTED: "415"``, chosen when
+# 444 tests were collected, with its own comment calling it a ratchet whose gap
+# was "eleven below measured" and "smaller than every module in the suite that
+# is gated on the bundle". By round 2 the suite collected 537, a runner-shaped
+# checkout executed 512, and the real slack was about 97: ``test_api_batch.py``
+# (50) and ``test_bundle_format.py`` (47) could both have vanished entirely and
+# the job would still have passed. The one mechanism that existed to stop the
+# evidence quietly shrinking had stopped being one, and nothing noticed because
+# nothing was watching the gap.
+#
+# Three changes, and the first is the one that matters.
+#
+# 1. The numbers moved to RATCHET_FILE, tracked beside the tests, so there is
+#    one place to read them and the diff that changes them is reviewable.
+# 2. The quantities are environment-INDEPENDENT. ``collected`` counts what
+#    pytest attempted, which does not depend on whether this machine holds the
+#    raw CSVs, and ``max_skipped`` caps the skips, which can only be lower on a
+#    machine with more data. So the same two numbers bind on a CI runner and on
+#    the one laptop with the data, and the executed floor the old variable
+#    expressed falls out of them as collected minus max_skipped.
+# 3. Drift FAILS LOUDLY IN BOTH DIRECTIONS. Below ``collected`` means tests
+#    disappeared. More than ``collected_slack`` above it means the suite grew
+#    and nobody moved the ratchet, which is exactly how 415 came to sit 97
+#    below the truth. The failure message carries the number to write, and
+#    NBA_RATCHET_WRITE=1 writes it, so raising the ratchet is a command and a
+#    commit rather than an edit somebody has to think to make.
+#
+# NBA_MIN_EXECUTED is still honoured, as an extra floor for anyone who wants to
+# pin a specific number for one run.
+
+RATCHET_FILE = Path(__file__).resolve().parent / "suite_ratchet.json"
+
+#: What a malformed or missing ratchet file means: no ratchet, and a loud line
+#: in the report rather than a silent pass.
+_RATCHET_PROBLEM = None
+
+
+def _read_ratchet():
+    global _RATCHET_PROBLEM
+    try:
+        with open(RATCHET_FILE, encoding="utf-8") as fh:
+            data = json.load(fh)
+        return {"collected": int(data["collected"]),
+                "max_skipped": int(data["max_skipped"]),
+                "collected_slack": int(data["collected_slack"])}
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        _RATCHET_PROBLEM = f"{type(exc).__name__}: {exc}"
+        return None
+
+
+def _write_ratchet(collected, max_skipped, slack):
+    payload = {
+        "collected": int(collected),
+        "max_skipped": int(max_skipped),
+        "collected_slack": int(slack),
+        "note": (
+            "The suite's own ratchet. See Back-End/tests/conftest.py. "
+            "`collected` is how many tests pytest attempts on a full run and "
+            "is the same on every machine. `max_skipped` is the ceiling on "
+            "skips, which a machine with the data only ever beats, so "
+            "collected minus max_skipped is the executed floor. Raise "
+            "`collected` with the suite: NBA_RATCHET_WRITE=1 python -m pytest "
+            "Back-End/tests writes it. `max_skipped` going UP is a decision, "
+            "because it means a new check went behind a data gate."),
+    }
+    with open(RATCHET_FILE, "w", encoding="utf-8", newline="\n") as fh:
+        json.dump(payload, fh, indent=2)
+        fh.write("\n")
+
+
+#: Set false by pytest_collection_modifyitems when the run was narrowed by a
+#: path, -k, -m or --deselect. A partial run proves nothing about the totals,
+#: so the ratchet stays out of its way.
+_FULL_RUN = False
+
+#: The modules on disk, and the ones this run collected. Reported on a mismatch
+#: so "the run was narrowed" never has to be guessed at.
+_COLLECTED_MODULES = set()
+
+
+def pytest_configure(config):
+    """Register the markers this suite uses.
+
+    There is no pytest.ini, setup.cfg or pyproject.toml in this repository and
+    the suite is invoked as `python -m pytest Back-End/tests` from the
+    repository root, so this is the one place a marker can be declared without
+    adding a config file whose only content would be one line.
+    """
+    config.addinivalue_line(
+        "markers",
+        "slow: a test that takes tens of seconds. Deselect with -m 'not slow' "
+        "while iterating, never in a run that is about to be committed.")
+
+
+def pytest_collection_modifyitems(session, config, items):
+    global _FULL_RUN
+    for item in items:
+        _COLLECTED_MODULES.add(Path(str(item.fspath)).name)
+    narrowed = bool(getattr(config.option, "keyword", "")
+                    or getattr(config.option, "markexpr", "")
+                    or getattr(config.option, "deselect", None)
+                    or getattr(config.option, "lf", False)
+                    or getattr(config.option, "failedfirst", False))
+    on_disk = {p.name for p in Path(__file__).resolve().parent.glob("test_*.py")}
+    _FULL_RUN = (not narrowed) and _COLLECTED_MODULES == on_disk
+
+
+def _ratchet_lines():
+    """The ratchet verdict as report lines, plus whether the run must fail."""
+    if not _FULL_RUN:
+        return [], False
+    ratchet = _read_ratchet()
+    if ratchet is None:
+        return ["", f"RATCHET UNREADABLE: {RATCHET_FILE.name} ({_RATCHET_PROBLEM}).",
+                "The suite size is therefore unguarded. Fix the file."], True
+
+    collected = ACCOUNTING["attempted"]
+    skipped = ACCOUNTING["skipped"]
+    lines, bad = [], False
+    ceiling = ratchet["collected"] + ratchet["collected_slack"]
+
+    if collected < ratchet["collected"]:
+        bad = True
+        lines += [
+            "",
+            f"FAILING THE RUN: {collected} tests were collected against a "
+            f"ratchet of {ratchet['collected']}.",
+            f"{ratchet['collected'] - collected} checks left the suite. If "
+            "that was deliberate, lower the ratchet in the same commit and "
+            "say which tests went and why."]
+    elif collected > ceiling:
+        bad = True
+        lines += [
+            "",
+            f"FAILING THE RUN: {collected} tests were collected against a "
+            f"ratchet of {ratchet['collected']} plus {ratchet['collected_slack']} "
+            "of slack.",
+            "The suite grew and the ratchet did not follow, which is how the "
+            "old floor came to sit 97 tests below the truth.",
+            f"Raise it: set \"collected\" to {collected} in "
+            f"{RATCHET_FILE.name}, or run",
+            "  NBA_RATCHET_WRITE=1 python -m pytest Back-End/tests",
+            "and commit the result."]
+
+    if skipped > ratchet["max_skipped"]:
+        bad = True
+        lines += [
+            "",
+            f"FAILING THE RUN: {skipped} tests skipped against a ceiling of "
+            f"{ratchet['max_skipped']}.",
+            "A skip is not a pass, so a new check that lands behind a data "
+            "gate shrinks the evidence this run provides.",
+            "Raising the ceiling is a decision, not a maintenance step: say "
+            "in the commit which check went behind which gate."]
+
+    if not bad:
+        lines += [
+            "",
+            f"Suite ratchet: {collected} collected against {ratchet['collected']} "
+            f"(+{ratchet['collected_slack']} slack), {skipped} skipped against "
+            f"{ratchet['max_skipped']}."]
+    return lines, bad
+
+
+def _ratchet_wants_writing():
+    return os.environ.get("NBA_RATCHET_WRITE", "").strip().lower() in (
+        "1", "true", "yes", "on")
+
+
 def pytest_terminal_summary(terminalreporter, exitstatus, config):
     lines = render_report()
+
+    ratchet_lines, _ = _ratchet_lines()
+    lines += ratchet_lines
+
+    if _FULL_RUN and _ratchet_wants_writing():
+        existing = _read_ratchet() or {"max_skipped": ACCOUNTING["skipped"],
+                                       "collected_slack": 12}
+        try:
+            _write_ratchet(ACCOUNTING["attempted"],
+                           min(existing["max_skipped"], ACCOUNTING["skipped"])
+                           if ACCOUNTING["skipped"] <= existing["max_skipped"]
+                           else existing["max_skipped"],
+                           existing["collected_slack"])
+            lines += ["", f"NBA_RATCHET_WRITE: {RATCHET_FILE.name} now records "
+                          f"{ACCOUNTING['attempted']} collected. Commit it.",
+                      "max_skipped is never raised automatically; a new skip "
+                      "is a decision."]
+        except OSError as exc:
+            lines += ["", f"(could not write {RATCHET_FILE}: {exc})"]
+
     for line in lines:
         terminalreporter.write_line(line)
 
@@ -200,9 +420,14 @@ def pytest_terminal_summary(terminalreporter, exitstatus, config):
 
 
 def pytest_sessionfinish(session, exitstatus):
-    """Fail the session when too little of it actually ran."""
+    """Fail the session when too little of it actually ran, or the suite drifted."""
     floor = _floor()
     if floor is not None and ACCOUNTING["executed"] < floor:
+        session.exitstatus = 1
+    if _ratchet_wants_writing():
+        return
+    _, bad = _ratchet_lines()
+    if bad:
         session.exitstatus = 1
 
 

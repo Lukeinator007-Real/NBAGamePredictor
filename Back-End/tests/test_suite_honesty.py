@@ -88,9 +88,9 @@ def loader_required_files():
     ``test_assemble.py`` inspects source: the list cannot drift away from the
     code without this test noticing.
 
-    The names of the retired pickles are subtracted. They do appear in the
-    loader, in the fallback that keeps an unconverted older build loadable, but
-    requiring them of every bundle is precisely the mistake being undone here.
+    The names of the retired pickles are subtracted. They still appear in the
+    loader, in the LEGACY_PICKLE_FILES tuple it refuses by name, but requiring
+    them of every bundle is precisely the mistake being undone here.
     """
     source = BUNDLE_SOURCE.read_text(encoding="utf-8")
     found = set(_BUNDLE_FILE_REF.findall(source)) | loader_declared_files()
@@ -137,22 +137,42 @@ def test_the_completeness_check_describes_the_pickle_free_bundle():
     assert not declared & RETIRED_BUNDLE_FILES, sorted(declared)
 
 
-def test_the_loader_still_reads_the_old_format_and_says_so():
-    """The pickle fallback is kept on purpose, and must not be silent.
+def test_the_loader_refuses_the_old_format_and_says_so(tmp_path):
+    """The pickle fallback is GONE, and the refusal must name what it saw.
 
-    An older build that was never converted still has to load, otherwise a
-    rollback by pointer flip stops working. What must never happen again is that
-    loading an unverified format looks exactly like loading a verified one.
+    This test used to assert the opposite: that the fallback was kept so a
+    rollback by pointer flip to an unconverted build still worked. It was
+    reversed deliberately. Fourteen pickled model artifacts are still reachable
+    in this repository's git history, `git rm` does not clear the object store,
+    and the owner decided against rewriting history because that would change
+    every commit SHA the review record cites. So the capability to load one was
+    removed instead, and the thing that must now never regress is the absence.
+    The price is that rollback to a pre-text-format build is retraining, not a
+    pointer flip, and no such build is tracked.
     """
-    from nba.api.bundle import LEGACY_PICKLE_FILES, _pickle_fallback_warning
+    from nba.api import bundle as bundle_mod
 
-    assert set(LEGACY_PICKLE_FILES) == RETIRED_BUNDLE_FILES
-    lines = _pickle_fallback_warning("20260908T201405Z_53ec040")
-    text = " ".join(lines).lower()
-    assert "unverified" in text, lines
-    assert "20260908t201405z_53ec040" in text, lines
-    for name in LEGACY_PICKLE_FILES:
-        assert name in " ".join(lines), (name, lines)
+    assert set(bundle_mod.LEGACY_PICKLE_FILES) == RETIRED_BUNDLE_FILES
+    assert not hasattr(bundle_mod, "_pickle_fallback_warning")
+
+    for name in bundle_mod.LEGACY_PICKLE_FILES:
+        (tmp_path / name).write_bytes(b"pretend pickle")
+    text = str(bundle_mod._no_text_bundle_error("20260908T201405Z_53ec040",
+                                                tmp_path))
+    assert "20260908T201405Z_53ec040" in text, text
+    for name in bundle_mod.LEGACY_PICKLE_FILES:
+        assert name in text, (name, text)
+    assert "NOT" in text or "not loaded" in text, text
+
+
+def test_no_serving_module_imports_pickle():
+    """Source inspection, on the loader itself. The detail is in
+    Back-End/tests/test_no_pickle_on_the_serving_path.py; this is the one line
+    of it that belongs in the module about the suite's own floor."""
+    source = BUNDLE_SOURCE.read_text(encoding="utf-8")
+    code = "\n".join(line.split("#")[0] for line in source.splitlines())
+    for token in ("import pickle", "pickle.load", "read_pickle", "joblib"):
+        assert token not in code, (token, BUNDLE_SOURCE.name)
 
 
 def test_the_trainer_cannot_write_a_pickled_bundle():
