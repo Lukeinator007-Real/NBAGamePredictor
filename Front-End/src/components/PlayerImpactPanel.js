@@ -4,7 +4,9 @@ import {
   TableHead, TableRow, Typography,
 } from '@mui/material';
 import Explain from './Explain';
-import { rotationTalent, formatDay, formatNumber } from '../lib/predictionFields';
+import {
+  rotationTalent, formatDay, formatNumber, participationWindow,
+} from '../lib/predictionFields';
 import { atCap, CAP_MESSAGE, MAX_OUT_PER_SIDE } from '../lib/overrides';
 
 /**
@@ -37,10 +39,21 @@ import { atCap, CAP_MESSAGE, MAX_OUT_PER_SIDE } from '../lib/overrides';
  * this dataset, so the only way to model "he sits tonight" is for a human to say so.
  */
 function Side({
-  players, side, color, teamName, onToggleOut, onResetSide, forcedOut, outNames, talent,
+  players, side, color, teamName, onToggleOut, onResetSide, forcedOut, outNames,
+  talent, otherTalent, otherTeamName, windowText,
 }) {
   const rows = players.filter((p) => p.side === side);
-  if (rows.length === 0 && forcedOut.length === 0) return null;
+  if (rows.length === 0 && forcedOut.length === 0) {
+    return (
+      <Box sx={{ flex: '1 1 340px', minWidth: 0 }}>
+        <Typography variant="subtitle1" component="h3" gutterBottom>{teamName}</Typography>
+        <Alert severity="info">
+          No projected rotation came back for this team, so there is nothing to list. That
+          happens when the state snapshot has no recent minutes for the roster.
+        </Alert>
+      </Box>
+    );
+  }
   const rowSum = rows.reduce((s, p) => s + (Number.isFinite(p.contribution) ? p.contribution : 0), 0);
   const rating = talent != null ? talent : rowSum;
   const missing = rating - rowSum;
@@ -53,7 +66,20 @@ function Side({
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1, flexWrap: 'wrap' }}>
         <Box sx={{ width: 12, height: 12, borderRadius: '2px', bgcolor: color }} />
         <Typography variant="subtitle1" component="h3">{teamName}</Typography>
-        <Chip size="small" variant="outlined" label={`rating ${rating.toFixed(2)}`} />
+        {/* A bare "rating 12.34" has no units and no scale, so the opponent's
+            figure is shown beside it: the comparison is the only thing that
+            makes the number mean anything to a reader. */}
+        <Chip
+          size="small"
+          variant="outlined"
+          label={otherTalent != null
+            ? `rating ${rating.toFixed(2)} against ${otherTalent.toFixed(2)}`
+            : `rating ${rating.toFixed(2)}`}
+          aria-label={otherTalent != null
+            ? `${teamName} rotation rating ${rating.toFixed(2)}, `
+              + `${otherTeamName} ${otherTalent.toFixed(2)}`
+            : `${teamName} rotation rating ${rating.toFixed(2)}`}
+        />
       </Box>
 
       {forcedOut.length > 0 && (
@@ -107,9 +133,20 @@ function Side({
                   <TableCell component="th" scope="row"
                              sx={{ textDecoration: out ? 'line-through' : 'none' }}>
                     {p.name}
+                    {/* A share, not a games count. The chip used to read
+                        "played 3/5", where the 5 was the server's rolling
+                        window hardcoded here and the 3 was a rounded
+                        reconstruction from a rate: a rate of 0.5 printed as 3
+                        of 5 when the truth was 2 or 3 and the UI could not
+                        tell which. The share is what the payload actually
+                        carries. */}
                     {p.participation_rate < 0.8 && (
-                      <Chip size="small" variant="outlined" sx={{ ml: 0.75, height: 18 }}
-                            label={`played ${Math.round(p.participation_rate * 5)}/5`} />
+                      <Chip
+                        size="small"
+                        variant="outlined"
+                        sx={{ ml: 0.75, height: 18 }}
+                        label={`played ${Math.round(p.participation_rate * 100)}% of ${windowText}`}
+                      />
                     )}
                   </TableCell>
                   <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
@@ -153,16 +190,21 @@ export default function PlayerImpactPanel({
   if (!prediction) return null;
   const { players, matchup, meta } = prediction;
   const stateDay = formatDay(meta && meta.state_as_of);
+  const n = participationWindow(prediction);
+  const windowText = n != null ? `last ${n} games` : 'recent games';
+  const homeTalent = rotationTalent(prediction, 'home');
+  const awayTalent = rotationTalent(prediction, 'away');
 
   return (
     <Box>
       <Typography variant="h6" component="h2" gutterBottom>Players</Typography>
       <Typography variant="body2" sx={{ color: 'text.secondary', mb: 2 }}>
-        Projected minutes come from each player&apos;s share of his team&apos;s last 5 games
+        Projected minutes come from each player&apos;s share of his team&apos;s {windowText}
         {stateDay ? ` as of ${stateDay}` : ''}. &ldquo;Rating points&rdquo; is
         projected-minute share multiplied by career offensive production per 36 minutes. Only the
         top 12 players are listed, so the rows add up to most of the team rating rather than all
-        of it. The rating beside each team name is the one the model used.
+        of it. The rating beside each team name is the one the model used, and it is shown
+        against the other team&apos;s so the figure has something to be read against.
         Tick <em>Out</em> to see the prediction without a player, then untick the box or
         remove the chip to put him back. Up to {MAX_OUT_PER_SIDE} players per team: beyond that
         the line-up is too far from anything the model was trained on for the answer to mean
@@ -172,11 +214,13 @@ export default function PlayerImpactPanel({
         <Side players={players} side="home" color={colors.home}
               teamName={matchup.home.full_name} onToggleOut={onToggleOut}
               onResetSide={onResetSide} forcedOut={forcedOut.home} outNames={outNames}
-              talent={rotationTalent(prediction, 'home')} />
+              talent={homeTalent} otherTalent={awayTalent}
+              otherTeamName={matchup.away.full_name} windowText={windowText} />
         <Side players={players} side="away" color={colors.away}
               teamName={matchup.away.full_name} onToggleOut={onToggleOut}
               onResetSide={onResetSide} forcedOut={forcedOut.away} outNames={outNames}
-              talent={rotationTalent(prediction, 'away')} />
+              talent={awayTalent} otherTalent={homeTalent}
+              otherTeamName={matchup.home.full_name} windowText={windowText} />
       </Box>
     </Box>
   );

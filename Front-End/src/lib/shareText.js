@@ -14,10 +14,12 @@
  * its own interface.
  */
 import {
-  daysSince, formatDay, isScheduleAssumed, readExtrapolation, readVerdict, STALE_AFTER_DAYS,
+  daysSince, formatDay, isScheduleAssumed, readExtrapolation, readVerdict,
+  wholePercentPair, STALE_AFTER_DAYS,
 } from './predictionFields';
 import { overrideCount } from './overrides';
 
+/** For measured aggregates over thousands of games, where a tenth is resolved. */
 const pct = (v) => `${(v * 100).toFixed(1)}%`;
 
 /** The two or three factors that moved this prediction most, as sentences. */
@@ -50,8 +52,12 @@ export function shareSummary(prediction, options = {}) {
   const pHome = v.pHome == null ? 0.5 : v.pHome;
   const pAway = v.pAway == null ? 1 - pHome : v.pAway;
 
+  // The two game probabilities are whole percentages, exactly as the page shows
+  // them: a summary that quoted a tenth of a point would be more confident than
+  // the screen it was copied from. See wholePercentPair.
+  const whole = wholePercentPair(pHome, pAway);
   const lines = [];
-  lines.push(`${home} ${pct(pHome)} at home against ${away} ${pct(pAway)}`);
+  lines.push(`${home} ${whole.home}% at home against ${away} ${whole.away}%`);
 
   if (x.extrapolated) {
     lines.push(`${v.favouredName ? `Leans ${v.favouredName}. ` : ''}These are not calibrated `

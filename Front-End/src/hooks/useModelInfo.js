@@ -1,10 +1,18 @@
 import { useEffect, useState } from 'react';
 import { readTrackRecord } from '../lib/trackRecord';
+import { readCoverage } from '../lib/coverage';
 
 const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000';
 
 /** Routes already known to serve something else. Never probed for a record. */
 const KNOWN = ['/', '/api/health', '/api/model', '/api/teams', '/api/predict'];
+
+/**
+ * Where the bucket-coverage artifact lives. One name, not a search: unlike the
+ * track record, this route shipped with a settled name, and a miss costs a 404
+ * that the caller treats as "this bundle predates the artifact".
+ */
+const COVERAGE_PATH = '/api/coverage';
 
 /** A route name that plausibly serves a realized or replayed record. */
 const RECORD_HINT = /back.?test|track.?record|realis|realiz|history|results?$/i;
@@ -63,20 +71,32 @@ function advertisedPaths(root) {
  * caller decides what is in them; this hook only decides when to stop asking.
  */
 export default function useModelInfo() {
-  const [state, setState] = useState({ payloads: [], loading: true, reachable: null });
+  const [state, setState] = useState({
+    payloads: [], coverage: null, loading: true, reachable: null,
+  });
 
   useEffect(() => {
     const controller = new AbortController();
     let cancelled = false;
+    let coverage = null;
 
     const finish = (payloads, reachable) => {
-      if (!cancelled) setState({ payloads, loading: false, reachable });
+      if (!cancelled) setState({ payloads, coverage, loading: false, reachable });
     };
 
     (async () => {
       try {
         const model = await getJson('/api/model', controller.signal);
         const found = model ? [model] : [];
+        // The coverage artifact is kept apart from `payloads` rather than
+        // appended to it: those are searched by the record and curve readers,
+        // and a payload full of bucket rows is exactly the sort of thing a
+        // permissive reader mistakes for the table it is looking for.
+        if (model && readCoverage(model)) coverage = model;
+        if (!coverage) {
+          const c = await getJson(COVERAGE_PATH, controller.signal);
+          if (c && readCoverage(c)) coverage = c;
+        }
         if (model && readTrackRecord(model)) {
           finish(found, true);
           return;

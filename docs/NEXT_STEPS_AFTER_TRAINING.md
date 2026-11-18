@@ -21,12 +21,18 @@ The run prints a walk-forward evaluation, then writes one directory,
 | `metrics.json` | validation and holdout blocks: `n`, `log_loss`, `brier`, `brier_skill`, `ece`, `auc`, `accuracy`, `always_home`, plus reliability bins and per-season rows, and the matching raw Elo baseline blocks |
 | `metadata.json` | `build_id`, model name, `created_utc`, ordered `feature_names`, `spec_hash`, fitted `coefficients`, `intercept`, `scaler_mean`, `scaler_scale`, `train_window`, `calibration_season`, `state_as_of`, `latest_season`, honesty `notes` |
 | `feature_spec.json` | the feature specification the bundle was built from |
+| `model.json` | the model card: coefficients, intercept, scaler and Platt pair, checksummed over the payload |
+| `team_state.json` | precomputed serving state, one entry per team, same envelope |
 | `model.pkl` | the fitted scaler plus logistic regression pipeline |
 | `calibrator.pkl` | the Platt calibrator |
 | `team_state.pkl` | precomputed serving state, one entry per team |
 
-The three `.pkl` files are gitignored. The JSON sidecars are tracked, so git history records
-what each build measured even though it cannot reproduce the build.
+All of these are tracked, so a fresh clone can serve. `nba/api/bundle.py` prefers the two JSON
+files and reads them without executing a pickle; the pickles stay so that a pointer flip back
+to a build that predates the text format keeps working. `python -m nba.bundle_format check`
+verifies a bundle's checksums and scores one fixed vector without starting the API, and
+`python -m nba.bundle_format convert <build_id>` writes the text files beside an older build's
+pickles without deleting anything.
 
 Finally the run atomically replaces `Back-End/artifacts/CURRENT` with the new build id.
 Rollback is a pointer flip and deletes nothing: write the previous build id back into
@@ -96,9 +102,11 @@ The `build_id` in those responses should be the one the run just promoted.
 
 ## Troubleshooting
 
-**Server exits at startup.** It loads the bundle before binding a port. Either `artifacts/CURRENT`
-is missing, or the build directory it names has no `model.pkl`, `calibrator.pkl` or
-`team_state.pkl`. That is the normal state of a fresh clone, because `*.pkl` is gitignored.
+**Server exits at startup.** It loads the bundle before binding a port. Either
+`artifacts/CURRENT` is missing, or the build directory it names has neither the text bundle
+(`model.json` and `team_state.json`) nor the three pickles, or a checksum in the text bundle
+does not match its payload, which fails closed on purpose. `python -m nba.bundle_format check`
+says which.
 
 **Training cannot find its inputs.** It reads `data/interim/`. Build those with
 `scripts\refresh_state.py --rebuild`, which needs `data/raw` and `data/processed`.

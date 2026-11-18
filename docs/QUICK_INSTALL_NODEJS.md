@@ -1,3 +1,13 @@
+> **HISTORICAL RECORD. Superseded by [INSTALL_NODEJS.md](INSTALL_NODEJS.md), which is now the
+> only Node page in this folder. Kept as a record of what was here before the September 2026
+> rebuild.**
+>
+> Why it was retired rather than updated: it is a second copy of one five-line task, and the
+> copies had already drifted apart. It tells the reader to double-click `install_nodejs.bat`
+> and `start_frontend.bat` at the repository root, where they have not been since the batch
+> files moved to `scripts\`, and the rest of it is the download page at nodejs.org in other
+> words.
+
 # Quick Node.js Installation Guide
 
 ## Option 1: Automatic Installation (Easiest)

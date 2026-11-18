@@ -3,12 +3,36 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import App from './App';
 import sample from './lib/samplePrediction';
 
+/**
+ * A fetch that answers by path.
+ *
+ * The app asks the service for its model card and its coverage artifact on
+ * mount, independently of any matchup, so a mock that answers everything with a
+ * prediction payload no longer resembles the server. Only /api/predict gets the
+ * body here; everything else 404s, which is the normal answer from a bundle
+ * that predates those artifacts.
+ */
 function mockFetchOnce(body, ok = true) {
-  global.fetch = jest.fn(() => Promise.resolve({
-    ok,
-    status: ok ? 200 : 500,
-    json: () => Promise.resolve(body),
-  }));
+  global.fetch = jest.fn((url) => {
+    if (!String(url).includes('/api/predict')) {
+      return Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) });
+    }
+    return Promise.resolve({
+      ok,
+      status: ok ? 200 : 500,
+      json: () => Promise.resolve(body),
+    });
+  });
+}
+
+/** Only the requests for a prediction, which is what these tests are about. */
+function predictCalls() {
+  return global.fetch.mock.calls.filter(([url]) => String(url).includes('/api/predict'));
+}
+
+/** The JSON body of the first prediction request. */
+function firstPredictBody() {
+  return JSON.parse(predictCalls()[0][1].body);
 }
 
 afterEach(() => { delete global.fetch; });
@@ -23,7 +47,7 @@ test('the empty state asks for two teams and fires no request', () => {
   render(<App />);
   expect(screen.getByRole('heading', { name: 'Game Predictor' })).toBeInTheDocument();
   expect(screen.getByText(/Pick a home and an away team/)).toBeInTheDocument();
-  expect(global.fetch).not.toHaveBeenCalled();
+  expect(predictCalls()).toHaveLength(0);
 });
 
 test('picking both teams renders the verdict with its date', async () => {
@@ -35,8 +59,8 @@ test('picking both teams renders the verdict with its date', async () => {
   fireEvent.mouseDown(screen.getByRole('combobox', { name: /away team/i }));
   fireEvent.click(screen.getByRole('option', { name: 'Denver Nuggets' }));
 
-  await waitFor(() => expect(global.fetch).toHaveBeenCalled());
-  expect(await screen.findByText('58.3%')).toBeInTheDocument();
+  await waitFor(() => expect(predictCalls().length).toBeGreaterThan(0));
+  expect(await screen.findByText('58%')).toBeInTheDocument();
   expect(screen.getByText(/Prediction for Dec 7, 2025/)).toBeInTheDocument();
   expect(screen.getByText('Clear lean: Boston Celtics')).toBeInTheDocument();
 });
@@ -56,7 +80,7 @@ test('the tabs are wired to a panel', async () => {
 
   fireEvent.click(screen.getByRole('tab', { name: 'Players' }));
   expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', 'tab-1');
-  expect(await screen.findByText('rating 12.38')).toBeInTheDocument();
+  expect(await screen.findByText('rating 12.38 against 11.76')).toBeInTheDocument();
 });
 
 test('a fast response never shows the progress bar', async () => {
@@ -66,7 +90,7 @@ test('a fast response never shows the progress bar', async () => {
   fireEvent.click(screen.getByRole('option', { name: 'Boston Celtics' }));
   fireEvent.mouseDown(screen.getByRole('combobox', { name: /away team/i }));
   fireEvent.click(screen.getByRole('option', { name: 'Denver Nuggets' }));
-  await waitFor(() => expect(global.fetch).toHaveBeenCalled());
+  await waitFor(() => expect(predictCalls().length).toBeGreaterThan(0));
   expect(screen.queryByRole('progressbar')).toBeNull();
 });
 
@@ -74,7 +98,10 @@ const clone = (x) => JSON.parse(JSON.stringify(x));
 
 /** A fetch whose behaviour the test can change between calls. */
 function mockFetchControlled(state) {
-  global.fetch = jest.fn(() => {
+  global.fetch = jest.fn((url) => {
+    if (!String(url).includes('/api/predict')) {
+      return Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) });
+    }
     if (state.fail) return Promise.reject(new TypeError('Failed to fetch'));
     return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(state.body) });
   });
@@ -106,10 +133,10 @@ describe('a changed probability is announced, not only the loading state', () =>
     mockFetchOnce(sample);
     render(<App />);
     pickBosDen();
-    await screen.findByText('58.3%');
+    await screen.findByText('58%');
     const spoken = screen.getAllByRole('status').map((r) => r.textContent).join(' | ');
-    expect(spoken).toMatch(/Boston Celtics 58.3 percent at home/);
-    expect(spoken).toMatch(/Denver Nuggets 41.7 percent/);
+    expect(spoken).toMatch(/Boston Celtics 58 percent at home/);
+    expect(spoken).toMatch(/Denver Nuggets 42 percent/);
     expect(spoken).toMatch(/Clear lean: Boston Celtics/);
   });
 
@@ -127,7 +154,7 @@ describe('a changed probability is announced, not only the loading state', () =>
     mockFetchOnce(body);
     render(<App />);
     pickBosDen();
-    await screen.findByText('58.3%');
+    await screen.findByText('58%');
     const spoken = screen.getAllByRole('status').map((r) => r.textContent).join(' | ');
     expect(spoken).toMatch(/extrapolation, not a calibrated probability/);
   });
@@ -139,13 +166,13 @@ describe('a stale prediction cannot sit under a different matchup', () => {
     mockFetchControlled(state);
     render(<App />);
     pickBosDen();
-    expect(await screen.findByText('58.3%')).toBeInTheDocument();
+    expect(await screen.findByText('58%')).toBeInTheDocument();
 
     state.fail = true;
     fireEvent.mouseDown(screen.getByRole('combobox', { name: /home team/i }));
     fireEvent.click(screen.getByRole('option', { name: 'Atlanta Hawks' }));
 
-    await waitFor(() => expect(screen.queryByText('58.3%')).toBeNull());
+    await waitFor(() => expect(screen.queryByText('58%')).toBeNull());
     expect(screen.getByText(/Could not reach the prediction service/)).toBeInTheDocument();
     expect(screen.queryByText('Boston Celtics')).toBeNull();
   });
@@ -155,7 +182,7 @@ describe('a stale prediction cannot sit under a different matchup', () => {
     mockFetchControlled(state);
     render(<App />);
     pickBosDen();
-    expect(await screen.findByText('58.3%')).toBeInTheDocument();
+    expect(await screen.findByText('58%')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('tab', { name: 'Players' }));
     state.fail = true;
@@ -164,7 +191,7 @@ describe('a stale prediction cannot sit under a different matchup', () => {
     await screen.findByText(/Could not reach the prediction service/);
     // Same two teams, one tick out of date, so dimming it is right and
     // blanking it would be a worse answer than the slightly stale one.
-    expect(screen.getByText('58.3%')).toBeInTheDocument();
+    expect(screen.getByText('58%')).toBeInTheDocument();
   });
 });
 
@@ -173,7 +200,7 @@ describe('the override is capped at four absences per side', () => {
     mockFetchOnce(withDeepBench());
     render(<App />);
     pickBosDen();
-    await screen.findByText('58.3%');
+    await screen.findByText('58%');
     fireEvent.click(screen.getByRole('tab', { name: 'Players' }));
 
     const four = ['Jayson Tatum', 'Derrick White', 'Jaylen Brown', 'Kristaps Porzingis'];
@@ -195,7 +222,7 @@ describe('the override is capped at four absences per side', () => {
     mockFetchOnce(withDeepBench());
     render(<App />);
     pickBosDen();
-    await screen.findByText('58.3%');
+    await screen.findByText('58%');
     fireEvent.click(screen.getByRole('tab', { name: 'Players' }));
     const tatum = await screen.findByRole('checkbox', { name: /mark Jayson Tatum/ });
     fireEvent.click(tatum);
@@ -206,7 +233,7 @@ describe('the override is capped at four absences per side', () => {
     mockFetchOnce(withDeepBench());
     render(<App />);
     pickBosDen();
-    await screen.findByText('58.3%');
+    await screen.findByText('58%');
     fireEvent.click(screen.getByRole('tab', { name: 'Players' }));
     fireEvent.click(await screen.findByRole('checkbox', { name: /mark Jayson Tatum/ }));
     expect(await screen.findByText(/What-if scenario: 1 player marked out by you/))
@@ -219,7 +246,7 @@ describe('changing a team says so rather than silently discarding the overrides'
     mockFetchOnce(withDeepBench());
     render(<App />);
     pickBosDen();
-    await screen.findByText('58.3%');
+    await screen.findByText('58%');
     fireEvent.click(screen.getByRole('tab', { name: 'Players' }));
     fireEvent.click(await screen.findByRole('checkbox', { name: /mark Jayson Tatum/ }));
     await screen.findByText(/What-if scenario/);
@@ -239,19 +266,19 @@ describe('the matchup and the overrides live in the URL', () => {
     window.history.replaceState(null, '', '/?home=bos&away=den');
     mockFetchOnce(sample);
     render(<App />);
-    await waitFor(() => expect(global.fetch).toHaveBeenCalled());
-    const body = JSON.parse(global.fetch.mock.calls[0][1].body);
+    await waitFor(() => expect(predictCalls().length).toBeGreaterThan(0));
+    const body = firstPredictBody();
     expect(body.homeTeam).toBe('bos');
     expect(body.awayTeam).toBe('den');
-    expect(await screen.findByText('58.3%')).toBeInTheDocument();
+    expect(await screen.findByText('58%')).toBeInTheDocument();
   });
 
   test('a what-if line-up in the link is restored and sent to the API', async () => {
     window.history.replaceState(null, '', '/?home=bos&away=den&out_home=101');
     mockFetchOnce(withDeepBench());
     render(<App />);
-    await waitFor(() => expect(global.fetch).toHaveBeenCalled());
-    const body = JSON.parse(global.fetch.mock.calls[0][1].body);
+    await waitFor(() => expect(predictCalls().length).toBeGreaterThan(0));
+    const body = firstPredictBody();
     expect(body.overrides).toEqual({ homeUnavailable: [101], awayUnavailable: [] });
     expect(await screen.findByText(/What-if scenario: 1 player marked out by you/))
       .toBeInTheDocument();
@@ -261,7 +288,7 @@ describe('the matchup and the overrides live in the URL', () => {
     mockFetchOnce(sample);
     render(<App />);
     pickBosDen();
-    await screen.findByText('58.3%');
+    await screen.findByText('58%');
     expect(window.location.search).toBe('?home=bos&away=den');
   });
 
@@ -269,7 +296,7 @@ describe('the matchup and the overrides live in the URL', () => {
     mockFetchOnce(withDeepBench());
     render(<App />);
     pickBosDen();
-    await screen.findByText('58.3%');
+    await screen.findByText('58%');
     fireEvent.click(screen.getByRole('tab', { name: 'Players' }));
     fireEvent.click(await screen.findByRole('checkbox', { name: /mark Jayson Tatum/ }));
     await waitFor(() => expect(window.location.search).toBe('?home=bos&away=den&out_home=101'));
@@ -280,6 +307,79 @@ describe('the matchup and the overrides live in the URL', () => {
     mockFetchOnce(sample);
     render(<App />);
     expect(screen.getByText(/Pick a home and an away team/)).toBeInTheDocument();
-    expect(global.fetch).not.toHaveBeenCalled();
+    expect(predictCalls()).toHaveLength(0);
+  });
+});
+
+describe('what the product is, said before any number appears', () => {
+  test('the caveat and the helpline are on the landing screen', () => {
+    mockFetchOnce(sample);
+    render(<App />);
+    expect(screen.getByText(/never been scored against a betting line/)).toBeInTheDocument();
+    expect(screen.getByText(/Nothing here is betting advice/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /ncpgambling.org/ }))
+      .toHaveAttribute('href', 'https://ncpgambling.org/help-treatment/');
+  });
+
+  test('it survives an error, which is when the old footer version vanished', async () => {
+    global.fetch = jest.fn(() => Promise.reject(new TypeError('Failed to fetch')));
+    render(<App />);
+    pickBosDen();
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.getByText(/never been scored against a betting line/)).toBeInTheDocument();
+  });
+});
+
+describe('the missing-news caveat sits with the number it qualifies', () => {
+  test('it is on the verdict card, not two taps away on another tab', async () => {
+    mockFetchOnce(sample);
+    render(<App />);
+    pickBosDen();
+    await screen.findByText('58%');
+    expect(screen.getByText(/No injury or lineup news is in this/)).toBeInTheDocument();
+  });
+});
+
+describe('swapping home and away', () => {
+  test('the teams change places and the swap is announced', async () => {
+    mockFetchOnce(sample);
+    render(<App />);
+    pickBosDen();
+    await screen.findByText('58%');
+    expect(window.location.search).toBe('?home=bos&away=den');
+
+    fireEvent.click(screen.getByRole('button', { name: /swap sides/i }));
+    await waitFor(() => expect(window.location.search).toBe('?home=den&away=bos'));
+    // Twice: once in the live region that announces it, once on screen for a
+    // reader who is looking at the page rather than listening to it.
+    expect(screen.getAllByText(/Home and away swapped/)).toHaveLength(2);
+  });
+
+  test('there is nothing to swap until both teams are chosen', () => {
+    mockFetchOnce(sample);
+    render(<App />);
+    expect(screen.getByRole('button', { name: /swap sides/i })).toBeDisabled();
+  });
+});
+
+describe('a failed request can be retried from the page', () => {
+  test('the retry asks again and the answer replaces the error', async () => {
+    let asked = 0;
+    global.fetch = jest.fn((url) => {
+      if (!String(url).includes('/api/predict')) {
+        return Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) });
+      }
+      asked += 1;
+      if (asked === 1) return Promise.reject(new TypeError('Failed to fetch'));
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(sample) });
+    });
+    render(<App />);
+    pickBosDen();
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /try again/i }));
+    expect(await screen.findByText('58%')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(asked).toBe(2);
   });
 });

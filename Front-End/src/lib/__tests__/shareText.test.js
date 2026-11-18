@@ -6,7 +6,7 @@ const clone = (x) => JSON.parse(JSON.stringify(x));
 describe('the pasteable summary', () => {
   test('carries both teams, both numbers and the verdict', () => {
     const text = shareSummary(sample);
-    expect(text).toMatch(/Boston Celtics 58\.3% at home against Denver Nuggets 41\.7%/);
+    expect(text).toMatch(/Boston Celtics 58% at home against Denver Nuggets 42%/);
     expect(text).toMatch(/Clear lean: Boston Celtics/);
     expect(text).toMatch(/wins about 6 times in 10 games/);
   });
@@ -53,7 +53,7 @@ describe('the pasteable summary', () => {
   test('a payload missing every optional field still produces a usable summary', () => {
     const p = { matchup: { home: { full_name: 'A' }, away: { full_name: 'B' } } };
     const text = shareSummary(p);
-    expect(text).toMatch(/A 50\.0% at home against B 50\.0%/);
+    expect(text).toMatch(/A 50% at home against B 50%/);
     expect(text).toMatch(/betting advice/);
   });
 });

@@ -44,7 +44,9 @@ export default function Explain({ term, children }) {
           textDecoration: 'underline',
           textDecorationStyle: 'dotted',
           textUnderlineOffset: '2px',
-          '&:focus-visible': { outline: '2px solid #1976D2', outlineOffset: '2px' },
+          // The ring colour is a CSS variable so the stylesheet and this file
+          // cannot disagree about it across the two themes. See App.css.
+          '&:focus-visible': { outline: '2px solid var(--focus-ring)', outlineOffset: '2px' },
         }}
       >
         {text}

@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Alert, Box, Container, Divider, Fade, LinearProgress, Paper, Tab, Tabs, Typography,
+  Alert, Box, Button, Container, CssBaseline, Divider, Fade,
+  LinearProgress, Paper, Skeleton, Tab, Tabs, Typography, useMediaQuery,
 } from '@mui/material';
+import { ThemeProvider } from '@mui/material/styles';
 import TeamPicker from './components/TeamPicker';
 import ProbabilitySplitBar from './components/ProbabilitySplitBar';
 import KeyFactorsPanel from './components/KeyFactorsPanel';
@@ -9,14 +11,28 @@ import PlayerImpactPanel from './components/PlayerImpactPanel';
 import ModelHonestyPanel from './components/ModelHonestyPanel';
 import ErrorBoundary from './components/ErrorBoundary';
 import CopySummaryButton from './components/CopySummaryButton';
+import WhatThisIs from './components/WhatThisIs';
 import usePrediction from './hooks/usePrediction';
+import useModelInfo from './hooks/useModelInfo';
+import BucketCheck from './components/BucketCheck';
 import { matchupColors } from './lib/teamColors';
-import { isScheduleAssumed, readExtrapolation, readVerdict } from './lib/predictionFields';
+import {
+  isScheduleAssumed, readExtrapolation, readVerdict, wholePercentPair,
+} from './lib/predictionFields';
 import { atCap, CAP_MESSAGE, overrideCount, whatIfSentence } from './lib/overrides';
 import { readUrlState, writeUrlState } from './lib/urlState';
+import buildTheme from './theme';
 import './App.css';
 
-const TAB_LABELS = ['Why', 'Players', 'Model'];
+/**
+ * Tab names written for the person who has to choose one.
+ *
+ * The third tab was called "Model", and two reviewers independently said the
+ * same thing about it: it reads as internals, so the one place that says how
+ * often the thing is right, and what it cannot see, was behind the label a
+ * normal reader is least likely to tap.
+ */
+const TAB_LABELS = ['Why', 'Players', 'How reliable?'];
 
 const OVERRIDES_CLEARED = 'Team changed, so the players you had marked out for that side '
   + 'are back in the rotation.';
@@ -70,7 +86,21 @@ export default function App() {
     awayUnavailable: forcedOut.away,
   }), [forcedOut]);
 
-  const { data, loading, showProgress, error } = usePrediction(homeCode, awayCode, overrides);
+  const {
+    data, loading, showProgress, error, refetch,
+  } = usePrediction(homeCode, awayCode, overrides);
+
+  // The theme follows the reader's system setting. The same media query drives
+  // the CSS variables in App.css, so the stylesheet and the palette cannot
+  // disagree about which theme is on.
+  // Fetched once here, not once per panel: the calibration curve, the backtest
+  // record and the coverage artifact are all served by routes that have nothing
+  // to do with a matchup, and two of the three are needed outside the tab that
+  // used to own them.
+  const { payloads, coverage } = useModelInfo();
+
+  const prefersDark = useMediaQuery('(prefers-color-scheme: dark)');
+  const theme = useMemo(() => buildTheme(prefersDark ? 'dark' : 'light'), [prefersDark]);
 
   // Colours come from the payload, not from the pickers. During a refetch the
   // picker already holds the new teams while `data` still holds the old ones,
@@ -119,6 +149,16 @@ export default function App() {
   const pickHome = pick('home', setHomeCode);
   const pickAway = pick('away', setAwayCode);
 
+  // "What if this were at their place" is the most common follow-up question
+  // there is, and without this it took two dropdown operations and lost both
+  // out-lists on the way. The out-lists travel with their teams.
+  const swapSides = useCallback(() => {
+    setHomeCode(awayCode);
+    setAwayCode(homeCode);
+    setForcedOut((prev) => ({ home: prev.away || [], away: prev.home || [] }));
+    setNotice('Home and away swapped. The players you marked out moved with their teams.');
+  }, [homeCode, awayCode]);
+
   const ready = Boolean(data);
   const restAssumed = isScheduleAssumed(data);
   const outCount = overrideCount(forcedOut);
@@ -137,9 +177,10 @@ export default function App() {
     const away = (data.matchup && data.matchup.away && data.matchup.away.full_name) || 'Away';
     const pHome = v.pHome == null ? 0.5 : v.pHome;
     const pAway = v.pAway == null ? 1 - pHome : v.pAway;
+    const whole = wholePercentPair(pHome, pAway);
     const parts = [
-      `${home} ${(pHome * 100).toFixed(1)} percent at home,`,
-      `${away} ${(pAway * 100).toFixed(1)} percent.`,
+      `${home} ${whole.home} percent at home,`,
+      `${away} ${whole.away} percent.`,
     ];
     if (x.extrapolated) {
       parts.push(v.favouredName ? `Leans ${v.favouredName}.` : '');
@@ -151,108 +192,154 @@ export default function App() {
   }, [data, loading]);
 
   return (
-    <Box className="App">
-      <Container component="main" maxWidth="lg" sx={{ py: 3 }}>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 3 }}>
-          <img src="/assets/app-mark.svg" alt="" width={54} height={54} />
-          <Box>
-            <Typography variant="h5" component="h1" sx={{ fontWeight: 700, lineHeight: 1.1 }}>
-              Game Predictor
-            </Typography>
-            <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-              Calibrated win probability with the reasoning shown
-            </Typography>
+    <ThemeProvider theme={theme}>
+      <CssBaseline />
+      <Box className="App" sx={{ bgcolor: 'background.default' }}>
+        <Container component="main" maxWidth="lg" sx={{ py: 3 }}>
+          <Box component="header" sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 3 }}>
+            <img src="/assets/app-mark.svg" alt="" width={54} height={54} />
+            <Box>
+              <Typography variant="h5" component="h1" sx={{ fontWeight: 700, lineHeight: 1.1 }}>
+                Game Predictor
+              </Typography>
+              <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+                Calibrated win probability with the reasoning shown
+              </Typography>
+            </Box>
           </Box>
-        </Box>
 
-        {/* Both live regions are rendered unconditionally and start empty.
-            A live region injected at the same moment as its text is routinely
-            missed by assistive tech, so they have to exist before they speak.
-            Neither is role="alert": that is assertive and would interrupt. */}
-        <Box className="visually-hidden" role="status" aria-live="polite">{spokenStatus}</Box>
-        <Box className="visually-hidden" role="status" aria-live="polite">{notice}</Box>
+          {/* Both live regions are rendered unconditionally and start empty.
+              A live region injected at the same moment as its text is routinely
+              missed by assistive tech, so they have to exist before they speak.
+              Neither is role="alert": that is assertive and would interrupt. */}
+          <Box className="visually-hidden" role="status" aria-live="polite">{spokenStatus}</Box>
+          <Box className="visually-hidden" role="status" aria-live="polite">{notice}</Box>
 
-        <Paper variant="outlined" sx={{ p: 3, mb: 3 }}>
-          <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center',
-                     gap: 4, flexWrap: 'wrap' }}>
-            <TeamPicker label="Home team" value={homeCode} exclude={awayCode} onChange={pickHome} />
-            <Typography variant="h6" component="p" sx={{ color: 'text.secondary' }}>vs</Typography>
-            <TeamPicker label="Away team" value={awayCode} exclude={homeCode} onChange={pickAway} />
-          </Box>
-        </Paper>
+          <WhatThisIs />
 
-        {/* The bar itself only appears once a request is slow enough for a
-            spinner to mean anything; the live region above carries the state. */}
-        <Box sx={{ mb: showProgress ? 2 : 0 }}>
-          {showProgress && <LinearProgress aria-label="Updating prediction" />}
-        </Box>
-        {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
-
-        {!homeCode || !awayCode ? (
-          <Paper variant="outlined" sx={{ p: 4, textAlign: 'center' }}>
-            <Typography variant="body1" sx={{ color: 'text.secondary' }}>
-              Pick a home and an away team to see a prediction and the reasoning behind it.
-            </Typography>
-          </Paper>
-        ) : null}
-
-        <ErrorBoundary label="The prediction">
-          {ready && (
-            <Fade in timeout={reduceMotion ? 0 : undefined}>
-              {/* Keep the previous result visible while refetching rather than
-                  blanking. 0.7 rather than 0.55, which put body text at 3.69:1. */}
-              <Box sx={{ opacity: loading ? 0.7 : 1,
-                         transition: reduceMotion ? 'none' : 'opacity 120ms' }}>
-                {outCount > 0 && (
-                  <Alert severity="info" sx={{ mb: 2 }}>{whatIfSentence(outCount)}</Alert>
-                )}
-
-                <Paper variant="outlined" sx={{ p: 3, mb: 3 }}>
-                  <ProbabilitySplitBar prediction={data} colors={colors} />
-                  <CopySummaryButton prediction={data} forcedOut={forcedOut} />
-                </Paper>
-
-                <Paper variant="outlined">
-                  <Tabs value={tab} onChange={(_, value) => setTab(value)} variant="scrollable"
-                        allowScrollButtonsMobile sx={{ borderBottom: 1, borderColor: 'divider' }}>
-                    {TAB_LABELS.map((text, i) => (
-                      <Tab key={text} label={text} id={`tab-${i}`} aria-controls={`panel-${i}`} />
-                    ))}
-                  </Tabs>
-                  <Box sx={{ p: 3 }} role="tabpanel" tabIndex={0}
-                       id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
-                    {/* Per-panel, so a malformed explanation cannot take the
-                        probability bar down with it. */}
-                    <ErrorBoundary label={`The ${TAB_LABELS[tab]} panel`}>
-                      {tab === 0 && (
-                        <KeyFactorsPanel
-                          explanation={data.explanation}
-                          colors={colors}
-                          homeName={data.matchup.home.full_name}
-                          awayName={data.matchup.away.full_name}
-                          restAssumed={restAssumed}
-                        />
-                      )}
-                      {tab === 1 && (
-                        <PlayerImpactPanel prediction={data} colors={colors}
-                                           forcedOut={forcedOut} outNames={outNames}
-                                           onToggleOut={toggleOut} onResetSide={resetSide} />
-                      )}
-                      {tab === 2 && <ModelHonestyPanel prediction={data} />}
-                    </ErrorBoundary>
-                  </Box>
-                </Paper>
-
-                <Divider sx={{ my: 3 }} />
-                <Typography variant="body2" sx={{ color: 'text.primary' }}>
-                  Predictions are probabilistic, not forecasts of certainty. Even a strong pick
-                  loses often. Nothing here is betting advice.
-                </Typography>
+          <Paper variant="outlined" sx={{ p: 3, mb: 3 }}>
+            <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center',
+                       gap: { xs: 2, sm: 4 }, flexWrap: 'wrap' }}>
+              <TeamPicker label="Home team" value={homeCode} exclude={awayCode} onChange={pickHome} />
+              <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1 }}>
+                <Typography variant="h6" component="p" sx={{ color: 'text.secondary' }}>vs</Typography>
+                <Button size="small" variant="outlined" onClick={swapSides}
+                        disabled={!homeCode || !awayCode}>
+                  Swap sides
+                </Button>
               </Box>
-            </Fade>
+              <TeamPicker label="Away team" value={awayCode} exclude={homeCode} onChange={pickAway} />
+            </Box>
+            {notice && (
+              <Typography variant="body2" sx={{ mt: 2, color: 'text.secondary' }}>
+                {notice}
+              </Typography>
+            )}
+          </Paper>
+
+          {/* The bar itself only appears once a request is slow enough for a
+              spinner to mean anything; the live region above carries the state. */}
+          <Box sx={{ mb: showProgress ? 2 : 0 }}>
+            {showProgress && <LinearProgress aria-label="Updating prediction" />}
+          </Box>
+          {error && (
+            <Alert
+              severity="error"
+              sx={{ mb: 2 }}
+              action={(
+                <Button color="inherit" size="small" onClick={refetch}>
+                  Try again
+                </Button>
+              )}
+            >
+              {error}
+            </Alert>
           )}
-        </ErrorBoundary>
-      </Container>
-    </Box>
+
+          {!homeCode || !awayCode ? (
+            <Paper variant="outlined" sx={{ p: 4, textAlign: 'center' }}>
+              <Typography variant="body1" sx={{ color: 'text.secondary' }}>
+                Pick a home and an away team to see a prediction and the reasoning behind it.
+              </Typography>
+            </Paper>
+          ) : null}
+
+          {/* The first answer used to arrive into an empty page: between picking
+              the second team and the response landing there was a 4px bar and
+              nothing else, then the whole result appeared at full height. This
+              holds the space the answer will occupy so the page does not jump,
+              and it only shows on a COLD load, because a refetch already has the
+              previous result on screen to dim. */}
+          {!data && !error && loading && homeCode && awayCode && (
+            <Paper variant="outlined" sx={{ p: 3 }} aria-hidden="true">
+              <Skeleton variant="text" width="45%" height={40} />
+              <Skeleton variant="rectangular" height={44} sx={{ my: 2, borderRadius: 1 }} />
+              <Skeleton variant="text" width="70%" />
+              <Skeleton variant="text" width="60%" />
+            </Paper>
+          )}
+
+          <ErrorBoundary label="The prediction">
+            {ready && (
+              <Fade in timeout={reduceMotion ? 0 : undefined}>
+                {/* Keep the previous result visible while refetching rather than
+                    blanking. 0.7 rather than 0.55, which put body text at 3.69:1. */}
+                <Box sx={{ opacity: loading ? 0.7 : 1,
+                           transition: reduceMotion ? 'none' : 'opacity 120ms' }}>
+                  {outCount > 0 && (
+                    <Alert severity="info" sx={{ mb: 2 }}>{whatIfSentence(outCount)}</Alert>
+                  )}
+
+                  <Paper variant="outlined" sx={{ p: 3, mb: 3 }}>
+                    <ProbabilitySplitBar prediction={data} colors={colors} />
+                    <BucketCheck prediction={data} coveragePayload={coverage} />
+                    <CopySummaryButton prediction={data} forcedOut={forcedOut} />
+                  </Paper>
+
+                  <Paper variant="outlined">
+                    <Tabs value={tab} onChange={(_, value) => setTab(value)} variant="scrollable"
+                          allowScrollButtonsMobile sx={{ borderBottom: 1, borderColor: 'divider' }}>
+                      {TAB_LABELS.map((text, i) => (
+                        <Tab key={text} label={text} id={`tab-${i}`} aria-controls={`panel-${i}`} />
+                      ))}
+                    </Tabs>
+                    <Box sx={{ p: 3 }} role="tabpanel" tabIndex={0}
+                         id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
+                      {/* Per-panel, so a malformed explanation cannot take the
+                          probability bar down with it. */}
+                      <ErrorBoundary label={`The ${TAB_LABELS[tab]} panel`}>
+                        {tab === 0 && (
+                          <KeyFactorsPanel
+                            explanation={data.explanation}
+                            colors={colors}
+                            homeName={data.matchup.home.full_name}
+                            awayName={data.matchup.away.full_name}
+                            restAssumed={restAssumed}
+                          />
+                        )}
+                        {tab === 1 && (
+                          <PlayerImpactPanel prediction={data} colors={colors}
+                                             forcedOut={forcedOut} outNames={outNames}
+                                             onToggleOut={toggleOut} onResetSide={resetSide} />
+                        )}
+                        {tab === 2 && (
+                          <ModelHonestyPanel prediction={data} payloads={payloads} />
+                        )}
+                      </ErrorBoundary>
+                    </Box>
+                  </Paper>
+
+                  <Divider sx={{ my: 3 }} />
+                  <Typography variant="body2" sx={{ color: 'text.primary' }}>
+                    Predictions are probabilistic, not forecasts of certainty. Even a strong pick
+                    loses often. Nothing here is betting advice.
+                  </Typography>
+                </Box>
+              </Fade>
+            )}
+          </ErrorBoundary>
+        </Container>
+      </Box>
+    </ThemeProvider>
   );
 }

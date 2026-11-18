@@ -1,70 +1,88 @@
-# Getting Started with Create React App
+# Front End
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+The React app. It renders one win probability, the reasoning behind it, the rotation it
+assumed, and how well the model has actually done. Setup and the backend half are in
+[../START_HERE.md](../START_HERE.md); Node itself is in
+[../docs/INSTALL_NODEJS.md](../docs/INSTALL_NODEJS.md).
 
-## Available Scripts
+```powershell
+cd Front-End; npm install
+npm start            # dev server on http://localhost:3000
+npm test             # watch mode
+npm run build        # production build into build/
+```
 
-In the project directory, you can run:
+The checks that have to pass before anything ships, both from this folder:
 
-### `npm start`
+```powershell
+$env:CI = "true"; npx react-scripts build      # zero ESLint warnings, not just zero errors
+$env:CI = "true"; npx react-scripts test --watchAll=false
+```
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
+The API has to be running on port 5000 or every prediction fails with a message saying so.
+`REACT_APP_API_URL` overrides the address; the backend's CORS allowlist names ports 3000 and
+5000, so a front end served from anywhere else needs `NBA_API_CORS_ORIGINS` set on the API.
 
-The page will reload when you make changes.\
-You may also see any lint errors in the console.
+## What lives where
 
-### `npm test`
+```
+src/
+  App.js                 state, layout, the theme provider, the live regions
+  theme.js               both themes and every colour that is not a team's own
+  components/
+    TeamPicker           the two selects, each with its team's colour plate
+    ProbabilitySplitBar  the verdict: two percentages, the bar, the caveats
+    BucketCheck          what happened last time the model said something like this
+    KeyFactorsPanel      the Why tab, log-odds bars on a fixed scale, or a table
+    PlayerImpactPanel    the Players tab, the rotation and the out toggles
+    ModelHonestyPanel    the How reliable tab, holdout numbers, curve, backtest
+    ReliabilityCurve     predicted against observed, with interval bars
+    TrackRecordPanel     the backtest record, framed as a backtest
+    CopySummaryButton    the prediction as text, qualifiers included
+    WhatThisIs           what this is, what it is not, and where to get help
+    Explain              a word with its plain-language meaning one click away
+    ErrorBoundary        one bad field must not blank the page
+  hooks/
+    usePrediction        POST /api/predict, aborts, orders, releases its own loading state
+    useModelInfo         the service's own payloads: model card, record, coverage
+  lib/                   every defensive read of a payload, plus the colour arithmetic
+```
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+## Rules this app is held to
 
-### `npm run build`
+**No new npm dependency.** Everything here is hand-rolled on React and MUI, charts included.
+The dependency list is a liability on a `react-scripts` toolchain that stopped shipping in
+2021, and an SVG is cheaper than a charting library.
 
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
+**Zero ESLint warnings.** `CI=true` turns warnings into build failures, which is the point: a
+warning nobody has to fix is a warning nobody fixes.
 
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
+**Every colour comes from a token.** `src/theme.js` holds both themes. Anything inside an SVG
+reads `useChartInk()`, because an SVG attribute cannot take an `sx` token, and a team's own
+brand colour comes from `lib/teamColors`, which resolves it against the surface it is drawn on.
+There are no colour literals in components. `src/__tests__/theme.test.js` recomputes the
+contrast of every token against both surfaces and fails if one drops below the threshold for
+what it is used for, so the second theme cannot quietly break the first theme's work.
 
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
+**The theme follows the reader.** `prefers-color-scheme` and nothing else: no toggle, no stored
+preference. The CSS in `App.css` uses the same media query, so the stylesheet and the palette
+cannot disagree.
 
-### `npm run eject`
+**The payload is never trusted.** Every field is read through `lib/predictionFields.js`,
+`lib/trackRecord.js`, `lib/reliability.js` or `lib/coverage.js`, which accept the plausible
+spellings, never require a field, and return null rather than a half-built object. A panel with
+no data renders an explanation, not a blank.
 
-**Note: this is a one-way operation. Once you `eject`, you can't go back!**
+**The interface may not be more confident than the model.** The headline is whole percentages
+because the model's calibration gap is bigger than a tenth of a point. An extrapolated
+prediction loses its percentage framing entirely. No band is drawn around the probability,
+because the bundle's own coverage artifact measured one and concluded it could not be drawn
+honestly. If you are about to add a number, check what the model actually knows first.
 
-If you aren't satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
+## Testing
 
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you're on your own.
-
-You don't have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn't feel obligated to use this feature. However we understand that this tool wouldn't be useful if you couldn't customize it when you are ready for it.
-
-## Learn More
-
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
-
-To learn React, check out the [React documentation](https://reactjs.org/).
-
-### Code Splitting
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/code-splitting](https://facebook.github.io/create-react-app/docs/code-splitting)
-
-### Analyzing the Bundle Size
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size](https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size)
-
-### Making a Progressive Web App
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app](https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app)
-
-### Advanced Configuration
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/advanced-configuration](https://facebook.github.io/create-react-app/docs/advanced-configuration)
-
-### Deployment
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/deployment](https://facebook.github.io/create-react-app/docs/deployment)
-
-### `npm run build` fails to minify
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify](https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify)
+`npm test` runs 18 suites. The ones worth knowing about: `App.test.js` drives the whole app
+against a mocked service, `src/__tests__/theme.test.js` is the contrast proof, and
+`lib/__tests__/teamColors.test.js` walks all 870 matchups to prove no pair of teams renders as
+one undifferentiated bar. `lib/samplePrediction.js` is a frozen trimmed copy of a real
+`/api/predict` response and is imported by tests only, never by a component.
