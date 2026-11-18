@@ -39,8 +39,9 @@ Trusted:
 
 - The local filesystem, and the user's own files under `Back-End/data`.
 - The artifact bundle under `Back-End/artifacts`, which is loaded at startup.
-  See the pickle section below, because this is the one trust assumption that is
-  doing real work.
+  It is now checksummed text rather than pickles, so the trust assumption is
+  that the numbers in it are the intended numbers, not that running its code is
+  safe. See risk 1 below for what that change was and what is left of it.
 
 Not trusted:
 
@@ -67,47 +68,85 @@ Protected from this codebase itself:
 
 ## The real risks, named
 
-Three things are true today and are worth stating plainly. None of them is
+Three things were named when this document was written. The first is fixed as
+of 2026-11-18 and its entry says what was done, because a closed risk is worth
+more as a record than as a deletion. The other two stand. None of them is
 remotely exploitable while the app stays on loopback. All of them become serious
 the moment anything is shared or exposed.
 
-### 1. The serving bundle is pickles, and the pickles are committed
+### 1. The serving bundle was pickles, and the pickles were committed. FIXED
 
-`Back-End/nba/api/bundle.py` loads three pickle files at startup:
-`model.pkl`, `calibrator.pkl` and `team_state.pkl`. Unpickling executes code by
-design, so loading a bundle is equivalent to running whatever that bundle
-contains. Those three files are now tracked in git through a negation in
-`.gitignore`, which is what makes a fresh clone able to serve at all, and this
-repository is hosted on GitHub. Whether it is public is not something the
-checkout can prove; the review round that commissioned this document recorded it
-as public. If it is private, the first consequence below is bounded by whoever
-has access, and nothing else here changes.
+This was the project's largest real attack surface and it is closed. The
+original finding, and what was actually done about it, both belong here,
+because the residue is the part that still needs reading.
 
-Two consequences follow:
+**What it was.** `Back-End/nba/api/bundle.py` loaded three pickle files at
+startup: `model.pkl`, `calibrator.pkl` and `team_state.pkl`. Unpickling
+executes code by design, so loading a bundle was equivalent to running whatever
+that bundle contained, and all three were tracked in git through a negation in
+`.gitignore`, which is what made a fresh clone able to serve at all. Anyone who
+could change those files, or persuade the owner to pull a branch containing
+their version, got code execution at the next start. Worse, the CI workflow
+runs on `pull_request` and deliberately exercises the bundle gated tests, so a
+pull request that swapped a pickle had its code run on the GitHub runner.
+Nothing verified any of it before loading.
 
-- Anyone who can change those files in the repository, or who can persuade the
-  owner to pull a branch containing their version, achieves code execution the
-  next time the API starts. That is a code review question, not a network
-  question, and it is now the project's largest real attack surface.
-- The CI workflow (`.github/workflows/ci.yml`) runs on `push` and on
-  `pull_request` and deliberately exercises the bundle gated tests, which means
-  it unpickles those files. A pull request that modifies a pickle therefore runs
-  its code on the GitHub runner. The workflow holds no secrets and requests
-  `contents: read` only, which bounds the damage to the runner, but the
-  execution itself is real.
+**What was done, in two steps.** First, `Back-End/nba/bundle_format.py` added a
+checksummed, pickle free text bundle: `model.json` carries the coefficients,
+the intercept, the scaler parameters and the Platt pair, `team_state.json`
+carries the serving state, both under a format marker, a version and a payload
+checksum, and both fail closed on a mismatch. `bundle.py` prefers them. Parity
+against the pickled path was measured on every one of the 435 real team pairs
+in the committed bundle, with vectors built by the production builder: worst
+case 1.665e-16 on the served probability, which is one ulp at 0.5.
 
-Nothing verifies the files before loading them. `metadata.json` carries the
-coefficients, the feature spec hash and the training window, but no checksum of
-any bundle file, so a modified pickle is indistinguishable from the intended one
-at load time.
+Then, with the JSON path proven, the pickles went:
 
-The fix is already specified elsewhere in the project and is not hard: write
-the bundle as JSON. `metadata.json` already contains the coefficients, the
-intercept and the scaler parameters, the Platt calibrator is used only for two
-scalars, and the serving state is plain ints, floats, strings, lists and dicts.
-A JSON bundle makes a tampered artifact a data problem instead of a code
-execution problem. Until that lands, recording a SHA-256 per bundle file in
-`metadata.json` and verifying before load is the cheap mitigation.
+- `nba/train/run_training.py` no longer writes them. The build emits
+  `model.json`, `team_state.json`, `feature_spec.json`, `metadata.json` and
+  `metrics.json`, and nothing pickled.
+- The `.gitignore` negations are gone and the fourteen tracked `.pkl` files
+  were removed from the repository with `git rm`. A clean clone now holds a
+  complete bundle as text, and the full suite runs against it: measured 426 of
+  444 tests executing with no raw data present.
+- `Back-End/tests/test_suite_honesty.py` asserts, on the source, that the
+  trainer cannot write a pickled bundle again and that no required bundle file
+  is a pickle. A required pickle is a pickle every clone has to hold, which is
+  how these came to be committed in the first place.
+
+**What remains, deliberately.** `bundle.py` still READS the three pickles when
+a build directory has no `model.json`, so that a build made before the text
+format, or one trained locally and never converted, still loads and a rollback
+by pointer flip keeps working. That path is an unverified format and it says so:
+taking it prints three warning lines naming the files, stating that a pickle
+carries no checksum and that unpickling executes whatever the file contains, and
+giving the `python -m nba.bundle_format convert` command. No bundle in the
+repository takes that path. The residual exposure is therefore a local file a
+person put there themselves, not a file that arrives over a pull request, and
+the next change to make is to delete the fallback once no retained build needs
+it.
+
+One measured cost of the removal, stated because it is a real loss: the five
+tests that scored the text bundle against the pickled one are gated on a
+pickled bundle being present, so they now skip everywhere. The parity number
+above was measured before the pickles were removed and cannot be re-measured in
+CI. The end of run report names those skips rather than hiding them.
+
+**Bundle provenance, partly closed.** `metadata.json` still carries no checksum
+of its sibling files, but the two JSON documents each carry their own payload
+checksum and the reader verifies it. What `metadata.json` now also carries is a
+fingerprint of the INPUT data: per input file the size, the modification time,
+the row count and the SHA-256, recorded at build time
+(`nba/train/run_training.py::build_data_fingerprint`, which uses
+`Back-End/scripts/data_manifest.py`). At load, `bundle.py` compares the size and
+the modification time, which is one `stat()` per file and reads no content,
+and warns naming any file that no longer matches. It never refuses, and a build
+made before the fingerprint existed loads in silence. The hash is recorded
+rather than rechecked on purpose: the fingerprinted inputs are about 346 MB, so
+re-hashing them at every process start would add seconds to each one to
+re-derive a number that only moves when the size or the modification time does.
+A content edit that preserves both is the case the recorded hash exists to
+settle, on demand.
 
 ### 2. A fresh install does not reproduce a tested set of dependencies
 
@@ -152,9 +191,12 @@ the things that would have to exist first.
 
 Treat this as the gate, in roughly this order.
 
-1. **Make the bundle pickle free**, or verify a recorded SHA-256 for every
-   bundle file before loading it. Anything that loads another party's artifact
-   must not be a pickle.
+1. ~~**Make the bundle pickle free**~~. DONE, 2026-11-18. The bundle is
+   checksummed JSON, nothing writes a pickle, and no `.pkl` file is tracked.
+   What is left is to delete the pickle READ fallback in
+   `Back-End/nba/api/bundle.py` once no retained build needs it, and to record
+   a SHA-256 per bundle file in `metadata.json` so the bundle's own files are
+   verifiable as a set and not only one document at a time.
 2. **Pin the dependencies** with exact versions and hashes, and remove the
    unconstrained fallback in `scripts/install_dependencies.bat`. Add a
    dependency audit step to CI (`pip-audit` and `npm audit`) so a new advisory

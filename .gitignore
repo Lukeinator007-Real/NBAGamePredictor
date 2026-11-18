@@ -8,19 +8,17 @@ env/
 venv/
 ENV/
 .venv
+
+# No exceptions. The serving bundle used to be committed as three pickles
+# through negations here, because without them a clean clone had a tracked
+# artifacts/CURRENT pointing at files that were not there. It now ships as
+# model.json and team_state.json, which are checksummed text, so a clean clone
+# still serves and a modified bundle is a data problem instead of code
+# execution on whoever loads it, CI runners included. Nothing writes these
+# three files any more; nba/api/bundle.py still reads them, loudly, for an
+# older build that was never converted.
 *.pkl
 *.pickle
-
-# ...except the trained serving bundle, which ships on purpose. The three files
-# below are what nba/api/bundle.py opens, they total about 39 KB for the current
-# build, and without them a clean clone has a tracked artifacts/CURRENT pointing
-# at a bundle that is not there: the API returns a 500 on every request and the
-# bundle gated tests fail or skip rather than running. Everything else under
-# Back-End/data stays out of git, and the interim pickles below stay out too
-# because they total 160 MB.
-!Back-End/artifacts/*/model.pkl
-!Back-End/artifacts/*/calibrator.pkl
-!Back-End/artifacts/*/team_state.pkl
 
 # Data files (too large for git)
 *.csv

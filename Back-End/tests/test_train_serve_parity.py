@@ -16,23 +16,38 @@ test cannot establish parity, and the sweep is cheap enough that there is no
 reason to sample.
 
 READINESS GUARDS. `ARTIFACTS_READY` used to test for artifacts/CURRENT, which is
-tracked, while the pickles it points at are gitignored. In any clean clone or
+tracked, while the pickles it pointed at were gitignored. In any clean clone or
 worktree the marker existed, the guard passed, and four tests failed with
 FileNotFoundError instead of skipping. The guard now checks that the bundle the
-marker points at is COMPLETE.
+marker points at is COMPLETE, and completeness now means the pickle-free text
+bundle: model.json and team_state.json, which are tracked, rather than the three
+`.pkl` files, which are neither written nor tracked any more. So in a clean
+checkout these tests RUN rather than skip, and a bundle directory that is
+missing a file is a real failure rather than the normal state of a clone.
 """
 import numpy as np
 import pandas as pd
 import pytest
 
 from nba import config, paths
+from nba.api import bundle as bundle_mod
 from nba.features.state_store import _latest_roster, state_from_dict
 
-#: Files a usable bundle must all contain. model.pkl, calibrator.pkl and
-#: team_state.pkl are gitignored, so this is False in a fresh checkout and the
-#: artifact-backed tests skip instead of erroring.
-BUNDLE_FILES = ("model.pkl", "calibrator.pkl", "team_state.pkl",
-                "metadata.json", "metrics.json", "feature_spec.json")
+#: Files a usable bundle must all contain. Every one of them is tracked text,
+#: so a fresh checkout holds a complete bundle and these tests run. The name
+#: list is the loader's own, read from `nba.api.bundle.REQUIRED_FILES`, so it
+#: cannot drift away from what the API actually opens; feature_spec.json is
+#: added because the build writes it and a bundle without it is incomplete even
+#: though the loader does not read it.
+BUNDLE_FILES = bundle_mod.REQUIRED_FILES + ("feature_spec.json",)
+
+#: The superseded format. Present only in a build that was never converted, and
+#: deliberately NOT part of completeness: requiring them would put every
+#: bundle-gated test behind a file this project no longer ships. That the
+#: trainer can no longer write them is asserted in test_suite_honesty.py, on
+#: the source, because a stray pickle left in a local build directory is not a
+#: failure as long as the loader prefers the text bundle.
+LEGACY_BUNDLE_FILES = bundle_mod.LEGACY_PICKLE_FILES
 
 #: Interim tables the exhaustive sweep reads.
 INTERIM_FILES = ("team_games.pkl", "player_games.pkl", "rotation.pkl")
@@ -85,20 +100,24 @@ def test_the_bundle_marker_and_the_bundle_agree():
     """NEVER SKIPS. If artifacts/CURRENT exists, its bundle must be complete.
 
     This is the test that would have caught the old guard: a tracked marker
-    pointing at gitignored pickles. It is informational in a clean checkout (the
-    marker is tracked and the pickles are not), so it asserts the pair is
-    either both-absent or both-present, and names what is missing.
+    pointing at gitignored pickles. Every file in BUNDLE_FILES is now tracked
+    text, so there is no "normal state of a clone" escape hatch left: either the
+    build directory is absent entirely, which a local retrain can legitimately
+    produce, or it holds all of them.
     """
     ptr = paths.ARTIFACTS / "CURRENT"
     if not ptr.exists():
         pytest.skip("no artifacts/CURRENT, so nothing claims to be servable")
+    d = paths.ARTIFACTS / ptr.read_text(encoding="utf-8").strip()
+    if not d.is_dir():
+        pytest.skip("artifacts/CURRENT names " + d.name + ", which this "
+                    "checkout does not hold")
     missing = missing_bundle_files()
-    if missing == [f for f in BUNDLE_FILES if f.endswith(".pkl")]:
-        pytest.skip("CURRENT points at a bundle whose pickles are gitignored: "
-                    + ", ".join(missing))
     assert not missing, (
         "artifacts/CURRENT points at an incomplete bundle, missing: "
-        + ", ".join(missing))
+        + ", ".join(missing)
+        + ". Every one of these is tracked text now, so a missing file is a "
+          "real problem rather than a gitignored pickle.")
 
 
 def sweep_rollup_parity(spine, pg, rot, from_season=SWEEP_FROM_SEASON, tol=TOL):
@@ -299,6 +318,25 @@ def test_the_served_state_reproduces_the_training_rollup_through_the_store():
         assert st.avail_share == pytest.approx(t["avail_share"], abs=1e-7), tid
         checked += 1
     assert checked >= 20, f"only {checked} teams carried a roster"
+
+
+@pytest.mark.skipif(not ARTIFACTS_READY, reason="no complete artifact bundle")
+def test_the_promoted_bundle_serves_from_the_text_format():
+    """The bundle this checkout serves must be the pickle-free one.
+
+    Not a style point. The pickle path executes code from a file nothing
+    verifies, and this suite runs on pull requests, so a bundle that still
+    loaded through it would be running whatever a contributor committed.
+    """
+    from nba.api.bundle import load_current
+
+    b = load_current()
+    assert b.bundle_format_used == "json", (
+        "the promoted bundle loaded through " + b.bundle_format_used
+        + ", so an unverified format is being unpickled: "
+        + "; ".join(b.format_warnings))
+    assert b.format_warnings == []
+    assert b.card is not None, "the text bundle loaded but carried no model card"
 
 
 @pytest.mark.skipif(not ARTIFACTS_READY, reason="no complete artifact bundle")

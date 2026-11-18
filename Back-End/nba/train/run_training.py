@@ -6,13 +6,16 @@ from __future__ import annotations
 
 import hashlib
 import json
-import pickle
+import sys
+import time
 from datetime import datetime, timezone
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
 from .. import bundle_format, config, paths
+from ..api import bundle as api_bundle
 from ..evaluate import artifacts as backtest_artifacts
 from ..evaluate import backtest, intervals, track_record
 from ..features.assemble import build_training_frame, matrix_from_frame
@@ -26,6 +29,126 @@ def _bundle_id(spec, n_games):
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     h = hashlib.sha256(("|".join(spec.names) + f"|{n_games}").encode()).hexdigest()[:7]
     return f"{stamp}_{h}"
+
+
+# ---------------------------------------------------------------------------
+# The input data fingerprint.
+# ---------------------------------------------------------------------------
+# Nothing used to tie a built model to the data it was built from, so a rebuild
+# on changed inputs was undetectable. This records, per input file, the four
+# fields `scripts/data_manifest.py::file_record` produces: size, modification
+# time, row count and SHA-256. `nba.api.bundle.check_data_fingerprint` reads it
+# back at load time and compares the two cheap fields only; the constants and
+# the key spellings are imported from that module rather than restated here, so
+# the writer and the reader cannot drift apart.
+#
+# WHAT IS FINGERPRINTED, and why not everything. Only the three files the model
+# actually reads (`nba/ingest/readers.py` opens exactly these, under explicit
+# column allowlists), plus the staged delta overlay that replaces rows in them.
+# The other sixteen files in the data tree are read by nothing in the modelling
+# or serving path, so a change in them cannot change a coefficient, and
+# including them would triple the hashing cost to record facts about files this
+# build never opened. `scripts/data_manifest.py` is the tool for the whole
+# tree; this is the fingerprint of one model's inputs.
+#
+# COST, measured in the shape of the work rather than guessed: one streaming
+# SHA-256 pass over about 346 MB, in 8 MB blocks, with no CSV parser pass
+# (`with_stats=False`), against a training run that parses those same files
+# into frames and fits a model. It is reported in seconds on the console so it
+# cannot become a silent tax.
+
+#: The files `nba/ingest/readers.py` opens under data/raw, in read order.
+FINGERPRINTED_INPUTS = ("Games.csv", "TeamStatistics.csv", "PlayerStatistics.csv")
+
+
+def _data_manifest_module():
+    """`scripts/data_manifest.py`, which is a script rather than a package.
+
+    Imported here and not at module scope: a training run can want it, the
+    serving path never does, and the load-time check is deliberately built so
+    that nothing on the serving side needs this file at all.
+    """
+    scripts = str(paths.BACKEND / "scripts")
+    if scripts not in sys.path:
+        sys.path.insert(0, scripts)
+    import data_manifest                      # noqa: PLC0415 - see docstring
+    return data_manifest
+
+
+#: Fields carried per file. The first two are what the loader checks; the last
+#: three are the build-time record that settles a disagreement on content.
+_FINGERPRINT_FIELDS = ("bytes", "mtime_utc", "sha256", "rows", "rows_method")
+
+
+def build_data_fingerprint(raw_dir=None, updates_dir=None, names=None,
+                           verbose=True):
+    """Fingerprint this build's input files. Returns the metadata.json payload.
+
+    Pure with respect to the data tree: every file is opened read only and
+    nothing is written anywhere by this function.
+    """
+    dm = _data_manifest_module()
+    raw = Path(paths.RAW if raw_dir is None else raw_dir)
+    names = FINGERPRINTED_INPUTS if names is None else tuple(names)
+    t0 = time.perf_counter()
+
+    files = {}
+    scanned = 0
+    for name in names:
+        path = raw / name
+        key = "raw/" + name
+        if not path.is_file():
+            # Recorded as absent rather than omitted: "this build never saw
+            # this file" and "this build forgot to look" are different facts,
+            # and the loader skips an absent record instead of warning on it.
+            files[key] = {"absent": True}
+            continue
+        rec = dm.file_record(path, key, with_stats=False)
+        files[key] = {f: rec[f] for f in _FINGERPRINT_FIELDS if f in rec}
+        scanned += int(rec.get("bytes") or 0)
+
+    delta_build = api_bundle.read_delta_build(updates_dir)
+    if delta_build:
+        # A staged delta is small and it replaces base rows, so it is part of
+        # the identity of the inputs and gets the same treatment.
+        updates = Path(paths.UPDATES if updates_dir is None else updates_dir)
+        ddir = updates / "delta" / delta_build
+        for name in names:
+            path = ddir / name
+            if not path.is_file():
+                continue
+            key = "updates/delta/" + delta_build + "/" + name
+            rec = dm.file_record(path, key, with_stats=False)
+            files[key] = {f: rec[f] for f in _FINGERPRINT_FIELDS if f in rec}
+            scanned += int(rec.get("bytes") or 0)
+
+    seconds = round(time.perf_counter() - t0, 3)
+    payload = {
+        "schema": api_bundle.FINGERPRINT_SCHEMA,
+        "recorded_at_utc": datetime.now(timezone.utc).isoformat(),
+        "recorded_by": "nba.train.run_training.build_data_fingerprint",
+        "tool": "Back-End/scripts/data_manifest.py::file_record",
+        "checked_at_load": list(api_bundle.CHEAP_FINGERPRINT_FIELDS),
+        "recorded_only": list(api_bundle.BUILD_ONLY_FINGERPRINT_FIELDS),
+        "why_not_hashed_at_load": (
+            "the fingerprinted inputs are about 346 MB, so re-hashing them on "
+            "every process start would add seconds to each one to re-derive a "
+            "value that changes only when size or modification time does"),
+        api_bundle.DELTA_POINTER_KEY: delta_build,
+        "scan_seconds": seconds,
+        "scanned_bytes": scanned,
+        "files": files,
+    }
+    if verbose:
+        present = [k for k, v in files.items() if not v.get("absent")]
+        print(f"  data fingerprint: {len(present)} input files, "
+              f"{scanned / 1e6:.1f} MB hashed in {seconds:.1f}s"
+              + (f", delta {delta_build}" if delta_build else ""))
+        for key in sorted(present):
+            rec = files[key]
+            print(f"    {key:34s} {str(rec.get('sha256'))[:12]}  "
+                  f"{rec.get('rows')} rows")
+    return payload
 
 
 def _write_backtest_artifacts(out, build_id, d, serving, meta, scored):
@@ -78,7 +201,7 @@ def _write_backtest_artifacts(out, build_id, d, serving, meta, scored):
 def main(open_holdout: bool = True):
     spec = default_spec()
     print("=" * 74)
-    print("NBA GAME PREDICTOR -- TRAINING")
+    print("NBA GAME PREDICTOR, TRAINING")
     print("=" * 74)
     print(f"Features ({len(spec.features)}): {', '.join(spec.names)}")
 
@@ -116,7 +239,8 @@ def main(open_holdout: bool = True):
               f" | acc>={config.MIN_HOLDOUT_ACCURACY} {'PASS' if ok_acc else 'FAIL'}"
               f" | beats raw Elo {'PASS' if beats_elo else 'FAIL'}")
         if not beats_elo:
-            raise SystemExit("Model does not beat the raw Elo formula -- it has learned nothing.")
+            raise SystemExit("Model does not beat the raw Elo formula, so it has "
+                             "learned nothing.")
 
     # ---------- Final fit on everything available ----------
     print("\nFitting shipped model on all seasons through "
@@ -145,22 +269,21 @@ def main(open_holdout: bool = True):
     lr = model.named_steps["logisticregression"]
     sc = model.named_steps["standardscaler"]
 
-    with open(out / "model.pkl", "wb") as f:
-        pickle.dump(model, f)
-    with open(out / "calibrator.pkl", "wb") as f:
-        pickle.dump(platt, f)
     (out / "feature_spec.json").write_text(json.dumps(spec.to_json(), indent=2), encoding="utf-8")
 
     print("Building serving state...")
     serving = build_serving_state()
-    with open(out / "team_state.pkl", "wb") as f:
-        pickle.dump(serving, f)
 
-    # Write the text bundle beside the pickles. This is what the API actually
-    # loads: it is checksummed, fails closed, and loading it executes no pickle.
-    # Both formats are written for now so that a pointer flip back to a build
-    # that predates this change still works; once every retained build has been
-    # converted, the three pickle writes above come out.
+    # The text bundle, and nothing else. It is checksummed, it fails closed on
+    # a mismatch, and loading it executes no pickle.
+    #
+    # model.pkl, calibrator.pkl and team_state.pkl are no longer written. They
+    # were tracked in git so that a fresh clone could serve, which meant a pull
+    # request could swap one and have its code run on the CI runner at the next
+    # unpickle. Every retained build that has a serving state has been
+    # converted, parity on the served probability is measured at 1.665e-16, and
+    # nba/api/bundle.py prefers these two files. It still READS the pickles, so
+    # an older unconverted build loads, and it says loudly that it is doing so.
     card = bundle_format.model_card_from_estimators(
         model, platt, build_id=build_id, feature_names=list(spec.names),
         model_name=f"logistic_l2_C{config.LOGIT_C}+platt",
@@ -168,6 +291,20 @@ def main(open_holdout: bool = True):
         provenance={"written_by": "nba.train.run_training"})
     bundle_format.write_model_card(out, card)
     bundle_format.write_serving_state(out, serving, build_id=build_id)
+
+    # What this model was built from. Wrapped, because a fingerprint is a
+    # provenance record and the model is the product: a failure to hash must
+    # not cost a trained build. A build with no fingerprint is a legal build
+    # and the loader treats its absence as silence, not as a problem.
+    print("Fingerprinting the input data...")
+    try:
+        data_fingerprint = build_data_fingerprint()
+    except Exception as exc:                       # noqa: BLE001 - see above
+        print(f"  WARNING: no data fingerprint recorded "
+              f"({type(exc).__name__}: {exc})")
+        print("  The bundle is unaffected, but nothing will tie it to its "
+              "inputs.")
+        data_fingerprint = None
 
     metrics = {"validation": val, "validation_elo": val_elo,
                "validation_per_season": val_rows}
@@ -198,6 +335,8 @@ def main(open_holdout: bool = True):
             "no stint or lineup data exists, so true on/off chemistry is not computable",
         ],
     }
+    if data_fingerprint is not None:
+        meta[api_bundle.FINGERPRINT_KEY] = data_fingerprint
     (out / "metadata.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
 
     # ---------- Backtest artifacts (optional, never fatal) ----------

@@ -19,9 +19,16 @@ name: CI
 # tests that actually executed collapses, so a change that quietly puts more
 # of the suite behind a data gate cannot pass here as green.
 #
-# The artifact bundle is a separate case. Its three pickles total about 39 KB
-# and are committed through a negation in .gitignore, so the runner does hold a
-# complete bundle and does exercise every bundle gated test.
+# The artifact bundle is a separate case. It is committed, so the runner does
+# hold a complete bundle and does exercise every bundle gated test. It is now
+# committed as checksummed JSON (model.json and team_state.json) rather than as
+# three pickles, which matters here specifically: this workflow runs on
+# pull_request and deliberately loads the bundle, so while the bundle was a
+# pickle a pull request that swapped one of those files had its code executed
+# on this runner at load time. The JSON bundle makes a tampered artifact a data
+# problem instead. The five tests that scored the text bundle against the
+# pickled one are now gated on a pickled bundle nobody ships, so they skip
+# here, by decision, and the end of run report names them.
 
 on:
   push:
@@ -38,15 +45,31 @@ jobs:
   backend:
     name: Back end suite on a clean checkout
     # Windows, because that is the platform this project is developed and run
-    # on, and the serving pickles were produced there. A second job on Linux
-    # would be a useful portability check and is a reasonable thing to add.
+    # on. A second job on Linux would be a useful portability check and is a
+    # reasonable thing to add; the bundle is now platform independent text, so
+    # the one thing that used to make Linux awkward is gone.
     runs-on: windows-latest
     env:
-      # Measured when this workflow was written: a checkout with the bundle but
-      # without the raw or interim data executed 127 of 136 tests. The floor is
-      # set below that with headroom, and the run fails if fewer than this many
-      # tests actually run their body, whatever the pass count says.
-      NBA_MIN_EXECUTED: "100"
+      # The floor on tests that must actually run their body. The run fails
+      # below it whatever the pass count says, so a change that quietly puts
+      # part of the suite behind a data gate cannot pass here as green.
+      #
+      # How this number was chosen, 2026-11-18. Measured on a checkout shaped
+      # exactly like this runner (bundle present, no raw data, no interim
+      # pickles): 426 of 444 collected tests executed; the 18 skips are 10
+      # gated on the interim pickles, 5 on a pickled bundle that is no longer
+      # shipped, and 3 on the raw CSVs. The floor is 415, which is eleven below
+      # measured. The gap is deliberate on both sides: it tolerates a reviewer
+      # deleting a handful of redundant tests without a workflow edit, and it
+      # is smaller than every module in the suite that is gated on the bundle
+      # (the smallest is 14 tests), so any one of them falling behind a gate
+      # fails the job rather than quietly shrinking the evidence.
+      #
+      # It was 100 against a measured 127, set when the suite was 136 tests.
+      # The suite has since more than tripled, so 100 had stopped being a floor
+      # at all: the whole bundle gated half could have vanished and still
+      # passed. Raise this with the suite; it is a ratchet, not a constant.
+      NBA_MIN_EXECUTED: "415"
     steps:
       - uses: actions/checkout@v4
 

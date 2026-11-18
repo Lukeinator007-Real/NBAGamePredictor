@@ -32,31 +32,69 @@ BACKEND = Path(__file__).resolve().parents[1]
 ARTIFACTS = BACKEND / "artifacts"
 BUNDLE_SOURCE = BACKEND / "nba" / "api" / "bundle.py"
 
-#: The files ``StateBundle.__init__`` is known to need. The live list is read
-#: out of the loader's own source below, so a new requirement is picked up
-#: automatically; this set is the floor that proves the reading worked.
+#: The files ``StateBundle.__init__`` is known to need. This is the PICKLE-FREE
+#: bundle: ``model.json`` and ``team_state.json`` are what the loader prefers
+#: and what the build writes, and the three ``.pkl`` files that used to appear
+#: in this set are no longer written by the trainer and no longer tracked in
+#: git. The live list is read out of the loader's own source below, so a new
+#: requirement is picked up automatically; this set is the floor that proves the
+#: reading worked.
 KNOWN_BUNDLE_FILES = {
-    "model.pkl",
-    "calibrator.pkl",
-    "team_state.pkl",
+    "model.json",
+    "team_state.json",
     "metadata.json",
     "metrics.json",
 }
 
-#: ``d / "model.pkl"`` and friends, where ``d`` is the build directory in
-#: ``StateBundle.__init__``.
-_BUNDLE_FILE_REF = re.compile(r"""d\s*/\s*["']([^"']+)["']""")
+#: The superseded format. The loader still reads these, for a build made before
+#: the text bundle existed, so their names still appear in its source. They must
+#: never come back into the required set: a required pickle is a pickle every
+#: clone has to hold, which is how they came to be committed in the first place.
+RETIRED_BUNDLE_FILES = {"model.pkl", "calibrator.pkl", "team_state.pkl"}
+
+#: ``REQUIRED_FILES = ("model.json", ...)`` in the loader's source, which is the
+#: loader's own declaration of what a bundle must contain.
+_REQUIRED_TUPLE = re.compile(r"REQUIRED_FILES\s*=\s*\(([^)]*)\)")
+
+#: ``d / "metadata.json"`` and friends, where ``d`` is the build directory in
+#: ``StateBundle.__init__``. The two JSON bundle files are opened through
+#: ``bundle_format``'s constants rather than literals, which is why the declared
+#: tuple above is read as well as this.
+#:
+#: The lookbehind matters: without it this matched inside the string
+#: ``"...Back-End/" "scripts/data_manifest.py..."``, because a path ending in
+#: ``d/`` followed by a quote, a line break and the next quoted fragment is the
+#: same shape as ``d / "name"``. It then reported a newline as a required
+#: bundle file.
+_BUNDLE_FILE_REF = re.compile(r"""(?<![\w"'/.-])d\s*/\s*["']([^"'\n]+)["']""")
+
+#: The trainer, which must not be able to write a pickled bundle again.
+TRAINER_SOURCE = BACKEND / "nba" / "train" / "run_training.py"
+
+
+def loader_declared_files():
+    """The loader's own ``REQUIRED_FILES`` tuple, parsed out of its source."""
+    source = BUNDLE_SOURCE.read_text(encoding="utf-8")
+    match = _REQUIRED_TUPLE.search(source)
+    if match is None:
+        return set()
+    return set(re.findall(r"""["']([^"']+)["']""", match.group(1)))
 
 
 def loader_required_files():
-    """Every file name the bundle loader opens, read from its source.
+    """Every file name the bundle loader requires, read from its source.
 
     Source inspection rather than a hardcoded list, for the same reason
     ``test_assemble.py`` inspects source: the list cannot drift away from the
     code without this test noticing.
+
+    The names of the retired pickles are subtracted. They do appear in the
+    loader, in the fallback that keeps an unconverted older build loadable, but
+    requiring them of every bundle is precisely the mistake being undone here.
     """
     source = BUNDLE_SOURCE.read_text(encoding="utf-8")
-    return set(_BUNDLE_FILE_REF.findall(source))
+    found = set(_BUNDLE_FILE_REF.findall(source)) | loader_declared_files()
+    return found - RETIRED_BUNDLE_FILES
 
 
 # --------------------------------------------------------------------------
@@ -69,9 +107,73 @@ def test_the_loaders_file_list_can_be_read_from_its_source():
     found = loader_required_files()
     missing = KNOWN_BUNDLE_FILES - found
     assert not missing, (
-        f"{BUNDLE_SOURCE.name} no longer appears to open {sorted(missing)}. "
+        f"{BUNDLE_SOURCE.name} no longer appears to require {sorted(missing)}. "
         "Either the loader changed or the pattern reading it did. Update "
         "KNOWN_BUNDLE_FILES in this module to match the loader.")
+
+
+def test_the_completeness_check_describes_the_pickle_free_bundle():
+    """A bundle is complete when it has the TEXT files, not the pickles.
+
+    The three pickles were committed through a .gitignore negation so that a
+    clean clone could serve, which made a pull request that swapped one of them
+    code execution on the CI runner. They are gone. This test is what stops the
+    suite quietly asking for them again, because the day a required list names
+    ``model.pkl`` is the day every clone needs one again.
+    """
+    required = KNOWN_BUNDLE_FILES | loader_required_files()
+    assert "model.json" in required and "team_state.json" in required, (
+        "the required set no longer names the text bundle: " + repr(sorted(required)))
+    back = sorted(required & RETIRED_BUNDLE_FILES)
+    assert not back, (
+        f"{sorted(back)} are required of a bundle again. Those are pickles: "
+        "requiring them means committing them, and unpickling executes "
+        "whatever the committed file contains.")
+
+    declared = loader_declared_files()
+    assert declared, (
+        f"{BUNDLE_SOURCE.name} no longer declares REQUIRED_FILES, so this "
+        "module cannot read the loader's own idea of a complete bundle.")
+    assert not declared & RETIRED_BUNDLE_FILES, sorted(declared)
+
+
+def test_the_loader_still_reads_the_old_format_and_says_so():
+    """The pickle fallback is kept on purpose, and must not be silent.
+
+    An older build that was never converted still has to load, otherwise a
+    rollback by pointer flip stops working. What must never happen again is that
+    loading an unverified format looks exactly like loading a verified one.
+    """
+    from nba.api.bundle import LEGACY_PICKLE_FILES, _pickle_fallback_warning
+
+    assert set(LEGACY_PICKLE_FILES) == RETIRED_BUNDLE_FILES
+    lines = _pickle_fallback_warning("20260908T201405Z_53ec040")
+    text = " ".join(lines).lower()
+    assert "unverified" in text, lines
+    assert "20260908t201405z_53ec040" in text, lines
+    for name in LEGACY_PICKLE_FILES:
+        assert name in " ".join(lines), (name, lines)
+
+
+def test_the_trainer_cannot_write_a_pickled_bundle():
+    """Source inspection: the three pickle writes must stay deleted.
+
+    Checked on the trainer's source rather than on a build directory, because a
+    stray pickle in a local build is harmless (the loader prefers the text
+    bundle) while a trainer that writes one puts it back into every future
+    build, and from there into git.
+    """
+    assert TRAINER_SOURCE.is_file(), f"{TRAINER_SOURCE} is missing"
+    source = TRAINER_SOURCE.read_text(encoding="utf-8")
+    code = "\n".join(line.split("#")[0] for line in source.splitlines())
+    assert "pickle.dump" not in code, (
+        "run_training.py pickles something again. The serving bundle is "
+        "checksummed text; a pickled bundle is code execution on whoever "
+        "loads it.")
+    for name in sorted(RETIRED_BUNDLE_FILES):
+        assert name not in code, (
+            f"run_training.py names {name} in code again, and the only reason "
+            "to name it there is to write it.")
 
 
 def test_current_points_at_a_complete_bundle():
@@ -171,8 +273,16 @@ def test_skip_reasons_do_not_contradict_the_checkout(suite_accounting):
 
     # "bundle" only. "interim artifacts not built" is a different gate, on the
     # pickles under Back-End/data/interim, which are not part of the bundle.
+    #
+    # One exclusion, and it is a real one rather than a loosening: the tests
+    # that score the text bundle against the PICKLED bundle are gated on a
+    # pickled bundle being present, and no clone holds one any more, by
+    # decision. That skip is correct and expected, it is the price of the
+    # pickles no longer being committed, and the parity it used to assert was
+    # measured at 1.665e-16 before they were removed. Any other skip citing a
+    # bundle, on a checkout that holds a complete one, is still a stale gate.
     offenders = [r for r in suite_accounting["skip_reasons"]
-                 if "bundle" in r.lower()]
+                 if "bundle" in r.lower() and "pickled" not in r.lower()]
     assert not offenders, (
         "the bundle this checkout holds is complete, yet tests skipped citing "
         f"a missing bundle: {offenders}. The gate is testing for something "
