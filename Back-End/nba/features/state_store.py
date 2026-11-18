@@ -144,24 +144,43 @@ def derive_rest(last_game_date, game_date) -> dict:
         last_game_date: the team's most recent played game, or None/NaT.
         game_date: the tipoff of the game being predicted, or None/NaT.
 
+    A gap BELOW config.REST_MIN_OBSERVED_GAP_DAYS is also not measurable, and
+    for a different reason worth stating: the arithmetic is fine, but no
+    training row carries it. The training column's raw minimum is 1.0 across all
+    99,048 rows, because no team in this dataset plays twice on one calendar
+    day, so a gap of 0 would feed the model a rest_c of 0 that nothing in the
+    fit supports and would narrate a both-sides back-to-back nobody measured
+    (defect F2c). Such a gap takes the assumed_rest() block with a reason.
+
+    A gap ABOVE config.REST_CLIP_HI is NOT refused: 664 training rows have a raw
+    gap above it and are clipped to 6.0, so clipping down is the behaviour the
+    model was fitted with. The raw gap is reported under ``rest_days`` and the
+    clipped model input under ``rest_c``, and the caller discloses the gap
+    between them rather than printing the clipped number as the day count
+    (defect F2a).
+
     Returns a dict, always with the same keys:
-        schedule_known (bool): True only when BOTH dates were usable, so the
-            values below are measured. False means they are assumptions and the
-            caller must not state them as fact.
+        schedule_known (bool): True only when BOTH dates were usable AND the gap
+            is one the training distribution contains, so the values below are
+            measured. False means they are assumptions and the caller must not
+            state them as fact.
         rest_days (float or None): the raw, unclipped day gap. None when unknown.
         rest_c (float): the clipped model input.
         b2b (int): 0 or 1.
+        reason (str or None): why the block is assumed, when it is.
 
     Gaps are whole CALENDAR days between the two dates, the same arithmetic
     rest.py uses (``grp["game_day"].diff().dt.days`` over normalised dates).
     """
     if last_game_date is None or game_date is None:
-        return assumed_rest(last_game_date=None)["rest"]
+        return assumed_rest(last_game_date=None,
+                            reason=NO_DATE_REASON)["rest"]
 
     last = pd.Timestamp(last_game_date)
     tip = pd.Timestamp(game_date)
     if pd.isna(last) or pd.isna(tip):
-        return assumed_rest(last_game_date=None)["rest"]
+        return assumed_rest(last_game_date=None,
+                            reason=NO_DATE_REASON)["rest"]
 
     # Whole CALENDAR days, matching rest.py's grp["game_day"].diff().dt.days.
     # A back to back is a calendar-day concept in basketball: a 7pm game followed
@@ -169,20 +188,40 @@ def derive_rest(last_game_date, game_date) -> dict:
     # while two games on one calendar day are zero days apart. Measuring raw
     # elapsed hours here miscoded 29.4 percent of real back to backs as rested.
     gap = float((tip.normalize() - last.normalize()).days)
+    if gap < config.REST_MIN_OBSERVED_GAP_DAYS:
+        return assumed_rest(
+            last_game_date=last,
+            reason=("the tipoff is " + _days(gap) + " after this team's last "
+                    "played game, and the training data contains no gap shorter "
+                    "than " + _days(config.REST_MIN_OBSERVED_GAP_DAYS)
+                    + ", so there is no measured rest figure for it"))["rest"]
     return {
         SCHEDULE_KNOWN_KEY: True,
         "rest_days": gap,
         "rest_c": float(np.clip(gap, config.REST_CLIP_LO, config.REST_CLIP_HI)),
         "b2b": int(gap <= config.B2B_MAX_GAP_DAYS),
+        "reason": None,
     }
 
 
-def assumed_rest(last_game_date=None) -> dict:
+def _days(n) -> str:
+    """"1 day" / "0 days", so a reason string reads like English."""
+    whole = int(n) if float(n) == int(n) else float(n)
+    return str(whole) + (" day" if whole == 1 else " days")
+
+
+#: Why the rest block is assumed when no usable pair of dates reached derive_rest.
+NO_DATE_REASON = ("no tipoff date was supplied, so the gap since this team's "
+                  "last played game is not computable")
+
+
+def assumed_rest(last_game_date=None, reason=None) -> dict:
     """The rest block for a team whose next game is not on the schedule yet.
 
     Returns ``{"rest": <same shape as derive_rest>, "last_game_date": str|None}``
     with schedule_known False and rest_days None. The values are usable so the
-    feature vector still builds, but the flag records that they were invented.
+    feature vector still builds, but the flag records that they were invented,
+    and ``reason`` records why in words a caller can show a reader.
     """
     lgd = None
     if last_game_date is not None and not pd.isna(pd.Timestamp(last_game_date)):
@@ -193,6 +232,7 @@ def assumed_rest(last_game_date=None) -> dict:
             "rest_days": None,
             "rest_c": float(config.ASSUMED_REST_C),
             "b2b": int(config.ASSUMED_B2B),
+            "reason": reason or NO_DATE_REASON,
         },
         "last_game_date": lgd,
     }
@@ -504,6 +544,7 @@ def serving_state_from_frames(spine: pd.DataFrame, pg: pd.DataFrame,
             "rest_c": assumed["rest"]["rest_c"],
             "b2b": assumed["rest"]["b2b"],
             "rest_days": assumed["rest"]["rest_days"],
+            "schedule_reason": assumed["rest"]["reason"],
             "last_game_date": assumed["last_game_date"],
             "std_net": form["std_net"],
             "r10_pd": form["r10_pd"],
@@ -743,6 +784,7 @@ def state_from_dict(d: dict, as_of=None, rest_c=None, b2b=None,
             "rest_c": float(d.get("rest_c", config.ASSUMED_REST_C)
                             if rest_c is None else rest_c),
             "b2b": int(d.get("b2b", config.ASSUMED_B2B) if b2b is None else b2b),
+            "reason": None,
         }
     elif game_date is not None and last_game_date is not None:
         rest = derive_rest(last_game_date, game_date)
@@ -755,6 +797,7 @@ def state_from_dict(d: dict, as_of=None, rest_c=None, b2b=None,
             "rest_days": d.get("rest_days"),
             "rest_c": float(d.get("rest_c", config.ASSUMED_REST_C)),
             "b2b": int(d.get("b2b", config.ASSUMED_B2B)),
+            "reason": d.get("schedule_reason"),
         }
 
     return TeamState(
@@ -777,5 +820,6 @@ def state_from_dict(d: dict, as_of=None, rest_c=None, b2b=None,
                  "last_game_date": last_game_date,
                  SCHEDULE_KNOWN_KEY: rest[SCHEDULE_KNOWN_KEY],
                  "rest_days": rest["rest_days"],
+                 "schedule_reason": rest.get("reason"),
                  VINTAGE_KEY: d.get(VINTAGE_KEY)},
     )

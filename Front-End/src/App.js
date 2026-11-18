@@ -5,6 +5,7 @@ import {
 } from '@mui/material';
 import { ThemeProvider } from '@mui/material/styles';
 import TeamPicker from './components/TeamPicker';
+import TipoffDatePicker from './components/TipoffDatePicker';
 import ProbabilitySplitBar from './components/ProbabilitySplitBar';
 import KeyFactorsPanel from './components/KeyFactorsPanel';
 import PlayerImpactPanel from './components/PlayerImpactPanel';
@@ -21,6 +22,7 @@ import {
 } from './lib/predictionFields';
 import { atCap, CAP_MESSAGE, overrideCount, whatIfSentence } from './lib/overrides';
 import { readUrlState, writeUrlState } from './lib/urlState';
+import { cleanTipoffDate, earliestUsefulDate, readScheduleNotes } from './lib/tipoffDate';
 import buildTheme from './theme';
 import './App.css';
 
@@ -65,6 +67,9 @@ export default function App() {
   ), []);
   const [homeCode, setHomeCode] = useState(initial.homeCode);
   const [awayCode, setAwayCode] = useState(initial.awayCode);
+  // The tipoff, YYYY-MM-DD, or '' for "not chosen". '' is the shipped default:
+  // see TipoffDatePicker for why this control does not start on today.
+  const [gameDate, setGameDate] = useState(initial.gameDate || '');
   const [tab, setTab] = useState(0);
   const [forcedOut, setForcedOut] = useState(initial.forcedOut);
   // Names of marked-out players, remembered locally: once a player is marked
@@ -78,8 +83,8 @@ export default function App() {
   // replaceState, not pushState: ticking four players should not bury the page
   // under four back-button presses.
   useEffect(() => {
-    writeUrlState(homeCode, awayCode, forcedOut);
-  }, [homeCode, awayCode, forcedOut]);
+    writeUrlState(homeCode, awayCode, forcedOut, gameDate);
+  }, [homeCode, awayCode, forcedOut, gameDate]);
 
   const overrides = useMemo(() => ({
     homeUnavailable: forcedOut.home,
@@ -88,7 +93,7 @@ export default function App() {
 
   const {
     data, loading, showProgress, error, refetch,
-  } = usePrediction(homeCode, awayCode, overrides);
+  } = usePrediction(homeCode, awayCode, overrides, gameDate);
 
   // The theme follows the reader's system setting. The same media query drives
   // the CSS variables in App.css, so the stylesheet and the palette cannot
@@ -162,6 +167,16 @@ export default function App() {
   const ready = Boolean(data);
   const restAssumed = isScheduleAssumed(data);
   const outCount = overrideCount(forcedOut);
+  // What the server said about the date it was given. Everything shown below
+  // comes from the response, never from the client's own idea of the date, so
+  // the page cannot claim a measurement the API declined to make.
+  const scheduleNotes = useMemo(() => readScheduleNotes(data), [data]);
+  const earliestDate = useMemo(() => earliestUsefulDate(data), [data]);
+
+  const pickDate = useCallback((raw) => {
+    setGameDate(cleanTipoffDate(raw));
+    setNotice('');
+  }, []);
 
   /**
    * What the live region says. The product's entire output is one number that
@@ -229,6 +244,7 @@ export default function App() {
                 </Button>
               </Box>
               <TeamPicker label="Away team" value={awayCode} exclude={homeCode} onChange={pickAway} />
+              <TipoffDatePicker value={gameDate} min={earliestDate} onChange={pickDate} />
             </Box>
             {notice && (
               <Typography variant="body2" sx={{ mt: 2, color: 'text.secondary' }}>
@@ -288,6 +304,21 @@ export default function App() {
                            transition: reduceMotion ? 'none' : 'opacity 120ms' }}>
                   {outCount > 0 && (
                     <Alert severity="info" sx={{ mb: 2 }}>{whatIfSentence(outCount)}</Alert>
+                  )}
+
+                  {/* The honesty half of the date control. A date the state
+                      cannot measure rest for must produce a sentence, not a
+                      blank where a day count was, and the sentences are the
+                      server's own so the two cannot drift apart. */}
+                  {scheduleNotes.messages.length > 0 && (
+                    <Alert severity="warning" sx={{ mb: 2 }}>
+                      {scheduleNotes.messages.map((m) => (
+                        <Typography key={m.code + m.message} variant="body2"
+                                    sx={{ '& + &': { mt: 1 } }}>
+                          {m.message}
+                        </Typography>
+                      ))}
+                    </Alert>
                   )}
 
                   <Paper variant="outlined" sx={{ p: 3, mb: 3 }}>

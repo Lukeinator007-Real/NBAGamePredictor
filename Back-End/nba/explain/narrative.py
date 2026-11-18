@@ -16,6 +16,8 @@ from __future__ import annotations
 
 import math
 
+from .. import config
+
 #: Printed wherever a quantity could not be computed.
 UNKNOWN = "not available"
 
@@ -128,11 +130,32 @@ def sentence_for(gid, home, away, hn, an, evidence):
         # back-to-back. Days of rest: X 2, Y 2." as fact, about two named
         # teams, from a hardcoded placeholder that nothing measured.
         if _get(home, "schedule_assumed") or _get(away, "schedule_assumed"):
-            return ("No game schedule is loaded, so rest and back-to-backs are "
-                    "assumed neutral and equal for both teams. This factor is "
-                    "not telling you anything about this game.")
+            # Say WHY it was not measured, which is not always "no schedule is
+            # loaded": a tipoff on or before the last played game is refused by
+            # derive_rest, and the old fixed wording described a request the
+            # caller had not made.
+            text = ("Rest and back-to-backs were not measured for this game, so "
+                    "they are assumed neutral and equal for both teams. This "
+                    "factor is not telling you anything about this game.")
+            why = (_get(home, "schedule_reason") or _get(away, "schedule_reason"))
+            if isinstance(why, str) and why.strip():
+                why = why.strip()
+                text += " " + why[0].upper() + why[1:] + "."
+            return text
         hb, ab = _get(home, "b2b"), _get(away, "b2b")
-        hr, ar = _get(home, "rest_c"), _get(away, "rest_c")
+        # The RAW calendar gap, not rest_c. rest_c is the model input, clipped
+        # into [REST_CLIP_LO, REST_CLIP_HI], and printing it after the words
+        # "Days of rest" turned a 347-day layoff into "Days of rest: 6" in a
+        # sentence about two named teams (defect F2a). Fall back to rest_c only
+        # for a caller that does not supply the raw gap, so an older client of
+        # this function still gets a sentence rather than an exception.
+        hr = _get(home, "rest_days")
+        ar = _get(away, "rest_days")
+        if not _finite(hr):
+            hr = _get(home, "rest_c")
+        if not _finite(ar):
+            ar = _get(away, "rest_c")
+        hc, ac = _get(home, "rest_c"), _get(away, "rest_c")
         # str.capitalize() lowercases the REST of the string, which mangles the
         # team names. Build the sentence already correctly cased instead.
         if not _finite(hb) or not _finite(ab):
@@ -145,7 +168,18 @@ def sentence_for(gid, home, away, hn, an, evidence):
             lead = "Both teams are on the second night of a back-to-back"
         else:
             lead = "Neither team is on a back-to-back"
-        return f"{lead}. Days of rest: {hn} {_fmt(hr, 0)}, {an} {_fmt(ar, 0)}."
+        text = f"{lead}. Days of rest: {hn} {_fmt(hr, 0)}, {an} {_fmt(ar, 0)}."
+        # When the raw gap was capped before it reached the model, say so in the
+        # same breath, so nobody reads the day count as the thing the model saw.
+        capped = [n for n, raw, inp in ((hn, hr, hc), (an, ar, ac))
+                  if _finite(raw) and _finite(inp) and float(raw) != float(inp)]
+        if capped:
+            who = capped[0] if len(capped) == 1 else " and ".join(capped)
+            text += (f" The model input is capped at {_fmt(config.REST_CLIP_HI, 0)}"
+                     f" days, as it is in training, so it cannot tell "
+                     f"{who} apart from "
+                     f"{_fmt(config.REST_CLIP_HI, 0)} days of rest.")
+        return text
 
     if gid == "availability":
         ha, aa = _get(home, "avail_share"), _get(away, "avail_share")

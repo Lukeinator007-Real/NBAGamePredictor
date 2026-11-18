@@ -168,10 +168,32 @@ def test_a_mixed_batch_answers_every_valid_item_and_types_every_failure(client):
                     "explanation", "players", "rotation", "limitations"):
             assert key in pred, key
         assert pred["explanation"]["reconciles"] is True
+        assert pred["warnings"] == []
 
     # Every invalid item carries its own typed error, in its own slot.
     for offset, (_, code, status) in enumerate(INVALID_CASES, start=1):
         assert_item_error(results[offset], code, status)
+
+
+@needs_app
+@needs_bundle
+def test_the_slate_summary_carries_the_caveats_and_not_only_the_number(client):
+    """A ranking view that cannot see a clamp warning is defect F2b again.
+
+    The batch summary exists so a caller does not have to walk 32 full payloads
+    to read 32 probabilities. If the caveats are only in the payloads, that
+    caller ranks rows with nothing qualifying them.
+    """
+    clean = _batch(client, [VALID])
+    row = strict_json(clean)["results"][0]["summary"]
+    assert row["warning_codes"] == []
+    assert row["rest_assumed"] is True          # no date supplied
+    assert row["player_layer_stale"] is False
+
+    past = _batch(client, [dict(VALID, gameDate="2025-11-01")])
+    row = strict_json(past)["results"][0]["summary"]
+    assert "game_date_clamped" in row["warning_codes"]
+    assert row["rest_assumed"] is True
 
 
 @needs_app

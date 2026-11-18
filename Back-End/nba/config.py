@@ -82,6 +82,19 @@ REST_CLIP_LO = 0.0
 REST_CLIP_HI = 6.0
 #: A gap of this many days or fewer is the second night of a back-to-back.
 B2B_MAX_GAP_DAYS = 1.0
+#: The SMALLEST raw gap the training column actually contains. REST_CLIP_LO is
+#: 0.0, but no training row ever reaches it: measured on the shipped
+#: data/interim/rest.pkl, 99,048 rows, `rest_days` has minimum 1.0 with 1,177
+#: NaN season openers and zero rows below 1.0, and `rest_c` takes exactly six
+#: values, 1.0 (21,727), 2.0 (53,972), 3.0 (15,640), 4.0 (4,044), 5.0 (1,132)
+#: and 6.0 (2,533). No team in this dataset plays twice on one calendar day, so
+#: a serving gap below this is a date the training distribution has no row for.
+#: The serving path must refuse to call such a gap measured rather than feed the
+#: model a rest_c of 0 (defect F2c). The upper bound needs no twin: 664 training
+#: rows have a raw gap above REST_CLIP_HI and are clipped to 6.0, so clipping
+#: DOWN is ordinary trained-for behaviour and only needs disclosing, not
+#: refusing.
+REST_MIN_OBSERVED_GAP_DAYS = 1.0
 
 # Placeholders for a team whose NEXT game is not on the schedule yet. These are
 # ASSUMPTIONS, never measurements. Any state carrying them must also carry

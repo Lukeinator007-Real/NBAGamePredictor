@@ -17,9 +17,16 @@ const DEBOUNCE_MS = 0;
  */
 export const PROGRESS_DELAY_MS = 400;
 
-/** Which matchup a payload belongs to. Overrides are deliberately not in it. */
-function matchupKey(homeCode, awayCode) {
-  return `${homeCode || ''}|${awayCode || ''}`;
+/**
+ * Which matchup a payload belongs to. Overrides are deliberately not in it.
+ *
+ * The tipoff date IS in it. A date is part of which question was asked, not a
+ * refinement of the answer to one: holding the previous payload on screen while
+ * a new date is in flight would show one night's rest figures under another
+ * night's date.
+ */
+function matchupKey(homeCode, awayCode, gameDate) {
+  return `${homeCode || ''}|${awayCode || ''}|${gameDate || ''}`;
 }
 
 /**
@@ -42,7 +49,7 @@ function matchupKey(homeCode, awayCode) {
  * and a failure for a different matchup clears it instead of leaving it to be
  * misread.
  */
-export default function usePrediction(homeCode, awayCode, overrides) {
+export default function usePrediction(homeCode, awayCode, overrides, gameDate) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(false);
   const [showProgress, setShowProgress] = useState(false);
@@ -55,8 +62,13 @@ export default function usePrediction(homeCode, awayCode, overrides) {
 
   const overridesKey = JSON.stringify(overrides || {});
 
+  // '' means no date, which the body omits entirely rather than sending empty:
+  // the API treats an absent gameDate as "do not derive rest" and an empty
+  // string the same way, and omitting it keeps the two states one state.
+  const tipoff = typeof gameDate === 'string' ? gameDate.trim() : '';
+
   const run = useCallback(() => {
-    const key = matchupKey(homeCode, awayCode);
+    const key = matchupKey(homeCode, awayCode, tipoff);
 
     const dropStale = () => {
       if (dataKey.current !== null && dataKey.current !== key) {
@@ -90,6 +102,7 @@ export default function usePrediction(homeCode, awayCode, overrides) {
             homeTeam: homeCode,
             awayTeam: awayCode,
             overrides: JSON.parse(overridesKey),
+            ...(tipoff ? { gameDate: tipoff } : {}),
           }),
           signal: controller.signal,
         });
@@ -138,7 +151,7 @@ export default function usePrediction(homeCode, awayCode, overrides) {
     // use, so it is turned off for this one array rather than worked around
     // with a fake read of the value.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [homeCode, awayCode, overridesKey, attempt]);
+  }, [homeCode, awayCode, overridesKey, tipoff, attempt]);
 
   useEffect(() => run(), [run]);
 

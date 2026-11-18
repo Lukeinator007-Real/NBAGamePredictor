@@ -18,7 +18,10 @@ import json
 import math
 import re
 
+import pandas as pd
 import pytest
+
+from nba import config
 
 # --------------------------------------------------------------------------
 # Import the app, and probe for the bundle, without failing collection.
@@ -262,6 +265,111 @@ def test_rest_sentence_is_suppressed_while_the_schedule_is_assumed():
     assert "Boston Celtics is on the second night" in measured
 
 
+def test_rest_sentence_prints_the_raw_gap_and_not_the_clipped_model_input():
+    """F2a: "Days of rest" must be the day count, not the feature value.
+
+    rest_c is clipped into [REST_CLIP_LO, REST_CLIP_HI], so printing it after
+    those words turned a 346-day layoff into "Days of rest: 6" in a factual
+    sentence about two named teams.
+    """
+    from nba.explain import narrative
+
+    home = {"rest_c": 6.0, "rest_days": 346.0, "b2b": 0, "schedule_assumed": False}
+    away = {"rest_c": 3.0, "rest_days": 3.0, "b2b": 0, "schedule_assumed": False}
+    s = narrative.sentence_for("rest_schedule", home, away,
+                               "Boston Celtics", "Denver Nuggets", {})
+    assert "Boston Celtics 346" in s
+    assert "Boston Celtics 6," not in s
+    # And the clip is disclosed in the same sentence, naming only the side it
+    # applies to.
+    assert "capped at 6 days" in s
+    assert "Boston Celtics apart from" in s
+    assert "Denver Nuggets apart from" not in s
+
+
+def test_an_assumed_rest_sentence_says_why_rather_than_guessing_the_reason():
+    """F2b: the fixed wording "No game schedule is loaded" described a request
+    the caller had not made. The reason the state carries is printed instead."""
+    from nba.explain import narrative
+
+    why = "the tipoff is 0 days after this team's last played game"
+    s = narrative.sentence_for(
+        "rest_schedule",
+        {"rest_c": 2.0, "rest_days": None, "b2b": 0,
+         "schedule_assumed": True, "schedule_reason": why},
+        {"rest_c": 2.0, "rest_days": None, "b2b": 0, "schedule_assumed": True},
+        "Boston Celtics", "Denver Nuggets", {})
+    assert "Days of rest" not in s
+    assert "not measured" in s
+    assert "0 days after this team's last played game" in s
+
+
+@needs_app
+def test_game_date_reports_a_clamp_instead_of_performing_one_silently():
+    """F2b, at the helper. The clamp is unavoidable; hiding it was the defect."""
+    floor = pd.Timestamp("2025-12-07 13:00:00")
+
+    absent = app_module._game_date(None, floor)
+    assert absent.used == floor and absent.supplied is False
+    assert absent.clamped is False and absent.requested is None
+
+    future = app_module._game_date("2025-12-20", floor)
+    assert future.used == pd.Timestamp("2025-12-20")
+    assert future.supplied is True and future.clamped is False
+
+    past = app_module._game_date("2025-11-01", floor)
+    assert past.used == floor                      # still clamped
+    assert past.requested == pd.Timestamp("2025-11-01")   # and still reported
+    assert past.clamped is True and past.supplied is True
+
+
+@needs_app
+def test_season_start_for_matches_the_spine_convention():
+    """Checked against the shipped spine: season 2025 opened 2025-10-21."""
+    assert app_module._season_start_for("2025-10-21") == 2025
+    assert app_module._season_start_for("2025-12-07") == 2025
+    assert app_module._season_start_for("2026-06-20") == 2025
+    assert app_module._season_start_for("2026-10-20") == 2026
+    # The cutover sits in the off season, so a July date belongs to the season
+    # that is ending rather than the one that has not opened.
+    assert app_module._season_start_for("2026-07-15") == 2025
+
+
+@needs_app
+def test_player_layer_staleness_catches_both_shapes_of_the_rollover():
+    """Latent regression 32's detector, on both reachable shapes.
+
+    `carried_forward` alone is not enough: when the snapshot predates the new
+    season, every team's basis_season IS the snapshot's latest season and the
+    flag is False for all 30 of them. The requested tipoff is what gives that
+    case away, which is why the detector takes a date.
+    """
+    class _St:
+        def __init__(self, vintage):
+            self.display = {"vintage": vintage}
+
+    carried = _St({"basis_season": 2024, "league_latest_season": 2025,
+                   "next_game_season": 2025, "carried_forward": True})
+    why = app_module._player_layer_staleness("Old Guard", carried, None)
+    assert why is not None and "carried forward from season 2024" in why
+
+    current = _St({"basis_season": 2025, "league_latest_season": 2025,
+                   "next_game_season": 2025, "carried_forward": False})
+    # Same season as the state: nothing to disclose.
+    assert app_module._player_layer_staleness("X", current, None) is None
+    assert app_module._player_layer_staleness(
+        "X", current, pd.Timestamp("2025-12-20")) is None
+    # A tipoff in the NEXT season, which the flag cannot see.
+    across = app_module._player_layer_staleness(
+        "X", current, pd.Timestamp("2026-11-18"))
+    assert across is not None
+    assert "built from season 2025" in across and "season 2026" in across
+
+    # A snapshot too old to carry the block at all is not guessed about.
+    assert app_module._player_layer_staleness("X", _St(None),
+                                              pd.Timestamp("2026-11-18")) is None
+
+
 def test_regular_season_limitation_text_exists_in_the_spec():
     from nba.features import spec
 
@@ -357,6 +465,161 @@ def test_assumed_schedule_is_never_presented_as_fact(client):
         assert g["assumed"] is True
         assert "Days of rest" not in g["sentence"]
         assert g["evidence"]["home_rest"] is None
+
+
+@needs_app
+@needs_bundle
+def test_every_body_carries_a_warnings_array(client):
+    """A key that only appears when there is something to say is a key no client
+    renders and no test can require. F2b was invisible partly because of it."""
+    hc, ac = _two_codes()
+    body = strict_json(client.post("/api/predict",
+                                   json={"homeTeam": hc, "awayTeam": ac}))
+    assert body["warnings"] == []
+    assert body["player_layer"]["stale_across_season_boundary"] is False
+    assert body["matchup"]["game_date_clamped"] is False
+    assert body["matchup"]["game_date_requested"] is None
+
+
+@needs_app
+@needs_bundle
+def test_rest_days_is_the_raw_gap_and_the_source_claims_no_measurement(client):
+    """F2a, through the route.
+
+    Both halves of the defect in one test: the field named `rest_days` carried
+    the clipped model input, and `schedule.source` called it "measured". A
+    tipoff a long way past the snapshot is the case that separates the two
+    numbers.
+    """
+    hc, ac = _two_codes()
+    body = strict_json(client.post("/api/predict", json={
+        "homeTeam": hc, "awayTeam": ac, "gameDate": "2026-11-18"}))
+
+    sched = body["schedule"]
+    assert sched["assumed"] is False
+    assert sched["source"] == "derived_from_last_played_game"
+    assert sched["source"] != "measured"
+
+    for side in ("home", "away"):
+        blk = body["matchup"][side]
+        gap = (pd.Timestamp("2026-11-18").normalize()
+               - pd.Timestamp(blk["last_game_date"]).normalize()).days
+        assert blk["rest_days"] == float(gap)
+        assert blk["rest_days"] > config.REST_CLIP_HI
+        assert blk["rest_c_model_input"] == config.REST_CLIP_HI
+        assert blk["rest_clipped"] is True
+
+    g = {x["id"]: x for x in body["explanation"]["groups"]}["rest_schedule"]
+    assert str(int(gap)) in g["sentence"]
+    assert g["evidence"]["home_rest"] > config.REST_CLIP_HI
+    assert g["evidence"]["home_rest_model_input"] == config.REST_CLIP_HI
+
+    codes = [w["code"] for w in body["warnings"]]
+    assert codes.count("rest_gap_clipped") == 2
+
+
+@needs_app
+@needs_bundle
+def test_a_past_game_date_is_reported_rather_than_silently_answered(client):
+    """F2b, through the route.
+
+    A date the state cannot support used to return 200 with `matchup.game_date`
+    quietly moved to the snapshot day, `rest_days 0.0` and `is_back_to_back
+    true` on BOTH sides, the sentence "Both teams are on the second night of a
+    back-to-back", and no warnings key anywhere in the body.
+    """
+    hc, ac = _two_codes()
+    resp = client.post("/api/predict", json={
+        "homeTeam": hc, "awayTeam": ac, "gameDate": "2025-11-01"})
+    assert resp.status_code == 200, resp.get_data(as_text=True)[:400]
+    body = strict_json(resp)
+    assert_all_finite(body)
+
+    assert body["matchup"]["game_date_clamped"] is True
+    assert body["matchup"]["game_date_requested"].startswith("2025-11-01")
+    assert body["matchup"]["game_date"] != body["matchup"]["game_date_requested"]
+
+    clamp = [w for w in body["warnings"] if w["code"] == "game_date_clamped"]
+    assert len(clamp) == 1
+    assert clamp[0]["requested"].startswith("2025-11-01")
+    assert clamp[0]["used"] == body["matchup"]["game_date"]
+
+    # And the rest claim is withheld rather than manufactured by the clamp.
+    assert body["schedule"]["assumed"] is True
+    assert body["schedule"]["source"] == "assumed_neutral"
+    for side in ("home", "away"):
+        blk = body["matchup"][side]
+        assert blk["rest_days"] is None
+        assert blk["is_back_to_back"] is None
+        assert blk["rest_assumed"] is True
+    g = {x["id"]: x for x in body["explanation"]["groups"]}["rest_schedule"]
+    assert "back-to-back" not in g["sentence"] or "not measured" in g["sentence"]
+    assert "Days of rest" not in g["sentence"]
+
+
+@needs_app
+@needs_bundle
+def test_a_same_day_tipoff_never_reports_zero_days_of_rest(client):
+    """F2c, through the route. rest_c 0 is a value no training row contains."""
+    hc, ac = _two_codes()
+    body = strict_json(client.post("/api/predict",
+                                   json={"homeTeam": hc, "awayTeam": ac}))
+    same_day = str(pd.Timestamp(body["matchup"]["home"]["last_game_date"]).date())
+
+    body = strict_json(client.post("/api/predict", json={
+        "homeTeam": hc, "awayTeam": ac, "gameDate": same_day}))
+    for side in ("home", "away"):
+        blk = body["matchup"][side]
+        assert blk["rest_days"] is None
+        assert blk["is_back_to_back"] is None
+        assert blk["rest_c_model_input"] != config.REST_CLIP_LO
+        assert blk["rest_c_model_input"] == config.ASSUMED_REST_C
+    assert body["schedule"]["assumed"] is True
+
+    # And the two sides are EQUAL, which is the invariant that matters for the
+    # number. The old branch refused only when a gap was uncomputable, so a date
+    # landing on one team's last game and not the other's gave that side rest_c
+    # 0 against the other's 2, a fabricated two-day differential plus a
+    # one-sided back-to-back. Measured across all 435 pairings, that moved the
+    # served probability on 263 of them, by up to 8.56 percentage points. Equal
+    # placeholders make D_rest and D_b2b exactly zero, which is what "this
+    # factor is telling you nothing about this game" has to mean.
+    assert (body["matchup"]["home"]["rest_c_model_input"]
+            == body["matchup"]["away"]["rest_c_model_input"])
+
+
+@needs_app
+@needs_bundle
+def test_a_tipoff_in_a_later_season_marks_the_player_layer_stale(client):
+    """Latent regression 32, through the route.
+
+    rotation.py groups its rollup by (teamId, season_start), so a team's first
+    game of a season carries NaN talent that assemble.py imputes to 0.0.
+    state_store builds the whole state from the team's latest season of play
+    instead, so across a boundary it serves a real player layer where training
+    wrote the prior. Measured on the shipped data: 30 of 30 teams finite served
+    talent against 30 of 30 NaN training rows, mean absolute served D_talent
+    2.074 and max 6.276, which is 0.326 and 0.988 log-odds. Serving must say so.
+    """
+    hc, ac = _two_codes()
+    body = strict_json(client.post("/api/predict", json={
+        "homeTeam": hc, "awayTeam": ac, "gameDate": "2026-11-18"}))
+
+    layer = body["player_layer"]
+    assert layer["stale_across_season_boundary"] is True
+    assert len(layer["reasons"]) == 2
+    assert any("season 2026" in r for r in layer["reasons"])
+
+    codes = [w["code"] for w in body["warnings"]]
+    assert codes.count("player_layer_carried_forward") == 2
+
+    assert body["probability"]["confidence_tier"] == "stale_player_layer"
+    assert body["probability"]["confidence_tier"] != body["probability"]["pick_strength"]["tier"]
+    assert body["probability"]["calibrated"] is False
+    assert body["probability"]["pick_strength"]["player_layer_stale"] is True
+    assert any("CARRIED FORWARD" in line for line in body["limitations"])
+    # And the provenance block it is derived from is on the wire.
+    assert body["matchup"]["home"]["vintage"]["basis_season"] == 2025
 
 
 @needs_app
