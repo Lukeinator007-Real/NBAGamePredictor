@@ -1,5 +1,7 @@
 """Tunable constants. Values chosen against measured distributions -- see
-docs/ARCHITECTURE_PLAN.md. Anything marked UNSWEPT is a known lower bound.
+docs/ARCHITECTURE_PLAN.md. UNSWEPT means a value chosen by judgement and never
+measured. SWEPT means it was measured on the validation block with paired
+per-season deltas, and the recorded result is what the measurement said.
 """
 
 # --- Game classes, from digit 0 of gameId (authoritative; never use gameType) ---
@@ -21,6 +23,14 @@ MMSS_FIRST_SEASON = 2021
 
 # --- Elo ---
 ELO_INIT = 1505.0
+# SWEPT 2026-11-18 on the validation block, 20 configurations, no change.
+# Every single-factor move and a 2x2 K-by-HFA cross came back inside the noise
+# or measurably worse. Two findings worth keeping:
+#   HFA is nearly inert. 65 to 95 moves validation log loss by 0.00002, because
+#   the home term is absorbed by the model's intercept once D_elo is present.
+#   ELO_MOV_EXPONENT is the one that is load-bearing. Turning it off entirely
+#   (0.0, plain win/loss updates) costs +0.0035 at t +3.79, and both 0.6 and 1.2
+#   measure worse, so 0.8 sits at or near the optimum of a curved response.
 ELO_K = 20.0
 ELO_HFA = 65.0
 ELO_CARRYOVER = 0.75          # elo = 1505 + 0.75*(elo-1505) at each season start
@@ -28,9 +38,31 @@ ELO_MOV_EXPONENT = 0.8
 #: Bubble arenas -- no true home court. Home term is zeroed for these games.
 BUBBLE_ARENA_IDS = (1000039, 1000040, 1000041)
 
-# --- Player rating shrinkage (UNSWEPT: measured result is a lower bound) ---
-SHRINK_MINUTES = 400.0        # K, in minutes, toward the league prior
-LEAGUE_GS36 = 8.0             # league-average Game Score per 36
+# --- Player rating shrinkage (SWEPT 2026-11-18, no change: see below) ---
+# Swept on the validation block, seasons 2013 to 2020, paired per-season deltas
+# against the shipped values. SHRINK_MINUTES at 800 and 1600 and ROLL_WINDOW at
+# 3, 8 and 12 all came back inside the noise; shrinking LESS (100, 200) measured
+# worse. The shipped values stand.
+SHRINK_MINUTES = 400.0        # K, in minutes, toward the prior below
+#
+# LEAGUE_GS36 IS NOT THE LEAGUE AVERAGE, despite what this line used to say.
+# It is the SHRINKAGE TARGET a short career is pulled toward, and the right
+# value for that job sits near replacement level, not near the mean of the
+# players who actually earn minutes. The measured minute-weighted league mean is
+# 11.91 (13.78 over 2020-2025), and a reviewer reasonably read the old comment
+# and proposed correcting the constant to it.
+#
+# That was measured and it is wrong. Setting this to 11.91 makes validation log
+# loss worse by +0.00069 at t +5.00, and 13.78 by +0.00111 at t +5.38, with 0 of
+# 8 seasons dissenting in either case. It was the only unambiguously bad
+# direction in a 45-configuration sweep: raising the target flatters every
+# low-minute player toward a rating only rotation regulars earn. Note that
+# REPLACEMENT_GS36 below was derived independently and landed at 7.5, next door.
+#
+# So: the old comment was a documentation defect, not a value defect. Fix the
+# words, keep the number.
+LEAGUE_GS36 = 8.0             # shrinkage target, near replacement level
+MEASURED_LEAGUE_MEAN_GS36 = 11.91   # recorded as the thing LEAGUE_GS36 is NOT
 ROLL_WINDOW = 5               # games, for expected minutes + participation
 ROTATION_MIN_WEIGHT = 10.0    # w >= this counts toward n_rot (chosen on the measured distribution)
 MIN_EXP_MINUTES = 0.5         # below this a player is not in the projected rotation

@@ -69,9 +69,18 @@ cd Back-End
 
 Serves on `http://127.0.0.1:5000`. Loopback only, no remote surface.
 
-The server loads the bundle named by `artifacts/CURRENT` at import time. `*.pkl` is gitignored,
-so a fresh clone has no `model.pkl`, `calibrator.pkl` or `team_state.pkl` and the process exits
-before binding a port. Copy a bundle directory in, or retrain.
+The server loads the bundle named by `artifacts/CURRENT` at import time. The bundle is plain
+JSON (`model.json` and `team_state.json`), it is tracked, and a fresh clone has it, so the
+server starts with no extra step.
+
+The bundle used to be three pickles. They were removed because a pickle executes code when it
+is read, they were tracked in git, and CI runs on pull requests, so a pull request that swapped
+one would have had its code run on the runner. The JSON format carries a SHA-256 over its own
+payload, is verified on every read, and fails closed. Loading it unpickles nothing.
+
+A bundle built before that change still loads through a fallback, which prints warnings saying
+the format is unverified. Convert one with
+`python -m nba.bundle_format convert <build_id>`.
 
 ## Training
 
@@ -81,8 +90,8 @@ cd Back-End
 ```
 
 This runs the walk-forward evaluation, fits the shipped model, writes
-`artifacts/<build_id>/` containing `model.pkl`, `calibrator.pkl`, `team_state.pkl`,
-`feature_spec.json`, `metrics.json` and `metadata.json`, then atomically flips
+`artifacts/<build_id>/` containing `model.json`, `team_state.json`, `feature_spec.json`,
+`metrics.json`, `metadata.json` and the backtest artifacts, then atomically flips
 `artifacts/CURRENT`. Rollback is a pointer flip and deletes nothing.
 
 Training reads `data/interim/`, which the feature stages build. To rebuild those first:
@@ -196,4 +205,5 @@ They are still in the tree because `tests/test_no_leakage.py` uses
 it before it is trusted. Removing them is a pending decision, not an oversight.
 
 There is no `saved_models/` directory. The old pipeline's `model.pkl`, `scaler.pkl` and
-`feature_columns.pkl` are gone. Shipped artifacts live under `artifacts/<build_id>/`.
+`feature_columns.pkl` are gone. Shipped artifacts live under `artifacts/<build_id>/` and no
+pickle is tracked anywhere in the repository.

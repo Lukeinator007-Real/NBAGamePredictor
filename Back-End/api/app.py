@@ -286,7 +286,7 @@ def get_bundle():
 #:
 #: Two deliberate escapes, both of which only downgrade the failure to a warning:
 #:   * NBA_API_EAGER_BUNDLE=0, for inspecting the app in a clone with no
-#:     artifacts (the pickles are gitignored).
+#:     artifacts. The bundle itself is tracked JSON, so a clone has it.
 #:   * running under pytest, detected by pytest being in sys.modules at import.
 #:     The suite must stay COLLECTABLE in a clone with no bundle so the API
 #:     tests can skip with a reason instead of erroring at import, which is the

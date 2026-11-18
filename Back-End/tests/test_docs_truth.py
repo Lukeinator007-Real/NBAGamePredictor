@@ -8,9 +8,10 @@ out of README.md and asserts every figure against
 
 If a retrain moves a metric and nobody updates README.md, this fails.
 
-It skips, rather than fails, when there is no bundle to check against. That is the normal
-state of a fresh clone: ``.gitignore`` excludes ``*.pkl``, and although the JSON sidecars
-are tracked, ``artifacts/CURRENT`` may point at a build that is not present.
+It skips, rather than fails, when there is no bundle to check against. The bundle is tracked
+JSON now, so a fresh clone normally does have one; the skip covers the case where
+``artifacts/CURRENT`` points at a build that is not present, such as a locally trained build
+that was never committed.
 """
 import json
 import math
