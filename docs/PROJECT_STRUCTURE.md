@@ -7,10 +7,12 @@ versions of this document described `models/`, `data_pipeline/`, `saved_models/`
 `config/` as the backend. Two of those directories still exist but are superseded, and
 `saved_models/` is gone. See "Legacy tree" at the end.
 
-The `Back-End/nba` package is 10,886 lines of Python. Three subpackages added after the
-rebuild account for 5,720 of them, slightly over half, and they were missing from this
-document until 2026-11-18: `nba/evaluate/` (1,942), `nba/replay/` (2,149) and
-`nba/experiments/` (1,629). The test suite is 22 modules. Those counts and the three
+The `Back-End/nba` package is 14,902 lines of Python. Three subpackages added after the
+rebuild account for 5,779 of them, and they were missing from this document until
+2026-11-18: `nba/evaluate/` (2,001), `nba/replay/` (2,149) and `nba/experiments/` (1,629).
+They were slightly over half the package when that sentence was written; the measurement
+batch of 2026-11-19 added roughly four thousand lines elsewhere, so they are now about two
+fifths of it. The test suite is 35 modules. Those counts and the three
 listings below are asserted by `Back-End/tests/test_docs_truth.py`, so this document cannot
 quietly fall behind the tree again.
 
@@ -21,11 +23,11 @@ quietly fall behind the tree again.
 <!-- docs-truth: dir Front-End/public/assets = app-mark.svg -->
 <!-- docs-truth: dir Front-End/src/hooks = useModelInfo.js, usePrediction.js -->
 <!-- docs-truth: dir scripts = fix_npm_errors.bat, install_dependencies.bat, install_frontend_dependencies.bat, install_nodejs.bat, install_nodejs.ps1, refresh_path.bat, start_backend.bat, start_frontend.bat -->
-<!-- docs-truth: lines Back-End/nba/evaluate = 1942 -->
+<!-- docs-truth: lines Back-End/nba/evaluate = 2001 -->
 <!-- docs-truth: lines Back-End/nba/replay = 2149 -->
 <!-- docs-truth: lines Back-End/nba/experiments = 1629 -->
-<!-- docs-truth: lines Back-End/nba = 10886 -->
-<!-- docs-truth: testmodules 22 -->
+<!-- docs-truth: lines Back-End/nba = 14902 -->
+<!-- docs-truth: testmodules 35 -->
 
 ## Root
 

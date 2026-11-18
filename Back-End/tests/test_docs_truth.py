@@ -673,7 +673,13 @@ def test_declared_directory_listings_match_the_tree():
                 problems.append("%s:%d claims %s is a directory; it is not"
                                 % (rel, num, target))
                 continue
-            have = sorted(p.name for p in d.iterdir())
+            # Build products and editor droppings are not contents a document
+            # should have to enumerate: __pycache__ appears the moment anything
+            # imports the package, so including it would make this check pass or
+            # fail depending on whether the suite had been run before, which is
+            # the opposite of what a drift check is for.
+            have = sorted(p.name for p in d.iterdir()
+                          if p.name != "__pycache__" and not p.name.startswith("."))
             if have != want:
                 problems.append(
                     "%s:%d lists %s as %s, but it holds %s"
