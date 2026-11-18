@@ -2,12 +2,59 @@
 
 Every template below is driven by a real, measured quantity. Nothing here
 invents a statistic the model does not have.
+
+Two rules hold throughout, because breaking either one shipped a wrong sentence
+to the user:
+
+  * EVERY numeric interpolation goes through _fmt or _pct, so a non-finite
+    value prints "not available" rather than "nan%".
+  * EVERY comparison is an explicit three-way check through _cmp. A bare
+    `d > 0` is False when d is NaN, so the NaN branch silently fell through to
+    the home team and the sentence named the WRONG side as short-handed.
 """
 from __future__ import annotations
 
+import math
+
+#: Printed wherever a quantity could not be computed.
+UNKNOWN = "not available"
+
+
+def _finite(x):
+    try:
+        return math.isfinite(float(x))
+    except (TypeError, ValueError):
+        return False
+
 
 def _fmt(x, nd=1):
-    return "-" if x is None or x != x else f"{x:.{nd}f}"
+    return "-" if not _finite(x) else f"{float(x):.{nd}f}"
+
+
+def _pct(x, nd=1):
+    """A share formatted as a percentage, or UNKNOWN. Never prints 'nan%'."""
+    return UNKNOWN if not _finite(x) else f"{float(x) * 100:.{nd}f}%"
+
+
+def _cmp(a, b, tol=0.0):
+    """Explicit three-way comparison. Returns 'home', 'away', 'equal' or None.
+
+    None means at least one side is not computable, which is NOT the same thing
+    as the two sides being equal and must never be narrated as a lead.
+    """
+    if not _finite(a) or not _finite(b):
+        return None
+    d = float(a) - float(b)
+    if abs(d) <= tol:
+        return "equal"
+    return "home" if d > 0 else "away"
+
+
+def _diff(a, b):
+    """Absolute difference, or None when either side is not computable."""
+    if not _finite(a) or not _finite(b):
+        return None
+    return abs(float(a) - float(b))
 
 
 def _poss(name):
@@ -15,59 +62,105 @@ def _poss(name):
     return name + "'" if name.endswith("s") else name + "'s"
 
 
+def _get(side, key, default=None):
+    """Tolerate either a dict or an object for the two side arguments."""
+    if hasattr(side, "get"):
+        return side.get(key, default)
+    return getattr(side, key, default)
+
+
 def sentence_for(gid, home, away, hn, an, evidence):
     """One sentence per explanation group."""
     if gid == "team_strength":
-        d = home["elo"] - away["elo"]
+        he, ae = _get(home, "elo"), _get(away, "elo")
+        who = _cmp(he, ae)
+        if who is None:
+            return (f"Elo is {UNKNOWN} for at least one of {hn} and {an}, so no "
+                    f"strength comparison is shown.")
+        if who == "equal":
+            return (f"{hn} and {an} carry the same Elo rating ({_fmt(he, 0)}), so "
+                    f"team strength separates them by nothing before home court.")
         # Order the numbers to match the order the teams are NAMED, or the
         # parenthetical silently contradicts the sentence.
-        if d > 0:
-            lead, trail, lv, tv = hn, an, home["elo"], away["elo"]
+        if who == "home":
+            lead, trail, lv, tv = hn, an, he, ae
         else:
-            lead, trail, lv, tv = an, hn, away["elo"], home["elo"]
-        return (f"{lead} carries a {abs(d):.0f}-point Elo edge over {trail} "
-                f"({lv:.0f} vs {tv:.0f}) before home court.")
+            lead, trail, lv, tv = an, hn, ae, he
+        return (f"{lead} carries a {_fmt(_diff(he, ae), 0)}-point Elo edge over "
+                f"{trail} ({_fmt(lv, 0)} vs {_fmt(tv, 0)}) before home court.")
 
     if gid == "player_talent":
-        d = home["talent"] - away["talent"]
-        lead = hn if d > 0 else an
-        return (f"{_poss(hn)} projected rotation grades {_fmt(home['talent'])} against "
-                f"{_poss(an)} {_fmt(away['talent'])} on minutes-weighted career "
-                f"production (Game Score per 36) — a {abs(d):.2f}-point edge to {lead}.")
+        ht, at = _get(home, "talent"), _get(away, "talent")
+        who = _cmp(ht, at)
+        base = (f"{_poss(hn)} projected rotation grades {_fmt(ht)} against "
+                f"{_poss(an)} {_fmt(at)} on minutes-weighted career production "
+                f"(Game Score per 36)")
+        if who is None:
+            return base + (", but one of the two could not be computed, so no edge "
+                           "is claimed.")
+        if who == "equal":
+            return base + ", an exact tie."
+        lead = hn if who == "home" else an
+        return base + f" -- a {_fmt(_diff(ht, at), 2)}-point edge to {lead}."
 
     if gid == "rest_schedule":
+        # When the schedule is ASSUMED rather than measured, state the
+        # assumption. The old branch printed "Neither team is on a
+        # back-to-back. Days of rest: X 2, Y 2." as fact, about two named
+        # teams, from a hardcoded placeholder that nothing measured.
+        if _get(home, "schedule_assumed") or _get(away, "schedule_assumed"):
+            return ("No game schedule is loaded, so rest and back-to-backs are "
+                    "assumed neutral and equal for both teams. This factor is "
+                    "not telling you anything about this game.")
+        hb, ab = _get(home, "b2b"), _get(away, "b2b")
+        hr, ar = _get(home, "rest_c"), _get(away, "rest_c")
         # str.capitalize() lowercases the REST of the string, which mangles the
         # team names. Build the sentence already correctly cased instead.
-        if home["b2b"] and not away["b2b"]:
+        if not _finite(hb) or not _finite(ab):
+            lead = "Back-to-back status is " + UNKNOWN + " for at least one team"
+        elif int(hb) and not int(ab):
             lead = f"{hn} is on the second night of a back-to-back"
-        elif away["b2b"] and not home["b2b"]:
+        elif int(ab) and not int(hb):
             lead = f"{an} is on the second night of a back-to-back"
-        elif home["b2b"] and away["b2b"]:
+        elif int(hb) and int(ab):
             lead = "Both teams are on the second night of a back-to-back"
         else:
             lead = "Neither team is on a back-to-back"
-        return (f"{lead}. Days of rest: {hn} {home['rest_c']:.0f}, "
-                f"{an} {away['rest_c']:.0f}.")
+        return f"{lead}. Days of rest: {hn} {_fmt(hr, 0)}, {an} {_fmt(ar, 0)}."
 
     if gid == "availability":
-        d = home["avail_share"] - away["avail_share"]
-        worse = an if d > 0 else hn
-        return (f"{hn} projects {home['avail_share']*100:.1f}% of its usual rotation "
-                f"minutes available versus {away['avail_share']*100:.1f}% for {an}; "
-                f"{worse} is missing more of its regular rotation.")
+        ha, aa = _get(home, "avail_share"), _get(away, "avail_share")
+        who = _cmp(ha, aa)
+        base = (f"{hn} projects {_pct(ha)} of its usual rotation minutes available "
+                f"versus {_pct(aa)} for {an}")
+        if who is None:
+            return base + ("; one of the two could not be computed, so neither team "
+                           "is named as the more short-handed side.")
+        if who == "equal":
+            return base + "; both are missing the same share of their regular rotation."
+        # The short-handed side is the one with the LOWER available share.
+        worse = an if who == "home" else hn
+        return base + f"; {worse} is missing more of its regular rotation."
 
     if gid == "rotation_shape":
-        return (f"{hn} projects {home['n_rot']:.0f} rotation players "
-                f"(concentration {home['hhi']:.3f}); {an} projects {away['n_rot']:.0f} "
-                f"({away['hhi']:.3f}). A more concentrated rotation is thinner if foul "
+        h_rot, a_rot = _get(home, "n_rot"), _get(away, "n_rot")
+        hh, ah = _get(home, "hhi"), _get(away, "hhi")
+        return (f"{hn} projects {_fmt(h_rot, 0)} rotation players "
+                f"(concentration {_fmt(hh, 3)}); {an} projects {_fmt(a_rot, 0)} "
+                f"({_fmt(ah, 3)}). A more concentrated rotation is thinner if foul "
                 f"trouble or an early exit hits.")
 
     if gid == "team_form":
-        d = home["std_net"] - away["std_net"]
-        lead = hn if d > 0 else an
-        return (f"Season to date, {hn} has outscored opponents by "
-                f"{_fmt(home['std_net'], 2)} per 100 possessions and {an} by "
-                f"{_fmt(away['std_net'], 2)} — an edge of {abs(d):.2f} to {lead}.")
+        hsn, asn = _get(home, "std_net"), _get(away, "std_net")
+        who = _cmp(hsn, asn)
+        base = (f"Season to date, {hn} has outscored opponents by {_fmt(hsn, 2)} per "
+                f"100 possessions and {an} by {_fmt(asn, 2)}")
+        if who is None:
+            return base + ", and the comparison is not computable for one of them."
+        if who == "equal":
+            return base + " -- identical net ratings."
+        lead = hn if who == "home" else an
+        return base + f" -- an edge of {_fmt(_diff(hsn, asn), 2)} to {lead}."
     return ""
 
 
@@ -76,7 +169,7 @@ def counter_case(groups, hn, an, favored):
     against = [g for g in groups if (g["favors"] == "away") == (favored == hn)]
     if not against:
         return (f"Nothing in the model's inputs argues against {favored} here, which is "
-                f"itself worth treating cautiously — it usually means the matchup is "
+                f"itself worth treating cautiously -- it usually means the matchup is "
                 f"one-sided in the few dimensions the model can see, not that the game "
                 f"is decided.")
     labels = [g["label"].lower() for g in against[:3]]
@@ -87,11 +180,15 @@ def counter_case(groups, hn, an, favored):
     else:
         phrase = f"{', '.join(labels[:-1])} and {labels[-1]} all point the other way"
     return (f"The case against {favored}: {phrase}. The model sees no injury news, no "
-            f"lineup changes and nothing from today — a single late scratch can "
+            f"lineup changes and nothing from today -- a single late scratch can "
             f"outweigh everything above.")
 
 
 def uncertainty_phrase(p_home, hn, an):
+    if not _finite(p_home):
+        return ("The model could not produce a probability for this matchup, so no "
+                "frequency is quoted.")
+    p_home = float(p_home)
     p = max(p_home, 1 - p_home)
     side = hn if p_home >= 0.5 else an
     n = round(p * 10)
