@@ -2,12 +2,16 @@
 
 What is known about where this project's input data came from, what is not
 known, and how to find out. The short version: the files are identified
-precisely and their origin is not established. This document separates those two
-things on purpose.
+precisely by hash, their redistributor is now identified on strong
+circumstantial evidence, and the terms on the data underneath that
+redistribution are still not established. This document separates those three
+things on purpose, because collapsing them is how a project ends up believing it
+has a licence it does not have.
 
-Written 2026-11-18. The measurements in it were taken with
-`Back-End/scripts/data_manifest.py`, run read only against the working copy on
-the owner's machine.
+Written 2026-11-18 and extended the same day with the source identification in
+section 1 and the search results in section 4. The measurements in it were taken
+with `Back-End/scripts/data_manifest.py`, run read only against the working copy
+on the owner's machine.
 
 Nothing here is legal advice. Where a question needs a lawyer, it says so.
 
@@ -53,6 +57,56 @@ Verified by reading the headers:
 - That naming matches the NBA's own published field names rather than
   Basketball-Reference's. It does not establish which service, intermediary or
   redistribution the files came through, and it does not establish terms.
+
+### The source of the trio, identified 2026-11-18
+
+Identified, not proven, and the difference is the point of this subsection.
+
+The candidate is the Kaggle dataset "NBA Dataset: Box Scores and Stats
+(1947 - Today)" by Eoin A Moore, at
+<https://www.kaggle.com/datasets/eoinamoore/historical-nba-data-and-player-box-scores>.
+That page was retrieved and read on 2026-11-18 during this fix batch. As the
+page states: the licence is "CC0: Public Domain", the expected update frequency
+is Daily, and it carries the line "Thanks to NBA.com for the underlying data."
+
+The evidence, so a reader can weigh it instead of taking the conclusion. The
+first and last items are what the page says; the middle two were verified
+locally on 2026-11-18 by reading the headers of the files in `Back-End/data/raw`:
+
+- The dataset ships `PlayerStatistics.csv`, `TeamStatistics.csv` and `Games.csv`,
+  which is exactly the trio in the table above, alongside `Players.csv`,
+  `TeamHistories.csv` and others.
+- The page lists the first ten columns of `Games.csv` as gameId,
+  gameDateTimeEst, hometeamCity, hometeamName, hometeamId, awayteamCity,
+  awayteamName, awayteamId, homeScore, awayScore. The header of this project's
+  `Games.csv` is those ten, in exactly that order, followed by winner, gameType,
+  attendance, arenaId, gameLabel, gameSubLabel, seriesGameNumber. Seventeen
+  columns, as the table above records.
+- The spelling idiom is the fingerprint. The lowercase t in `hometeamCity` and
+  `awayteamCity` is unusual, and the same idiom appears in this project's
+  `PlayerStatistics.csv` header as `playerteamCity` and `opponentteamCity`.
+- Coverage matches. The dataset is described as 1947 to today; this snapshot runs
+  1946-11-26 to 2025-12-07. This project's `Games.csv` carries 17 columns against
+  23 on the page today, which is consistent with the page's note that recent
+  entries carry expanded data and with this being an older snapshot.
+
+**This is not confirmed by hash, and it cannot be.** The dataset updates daily,
+so a download today will not match the three SHA-256 values above, which were
+measured on a snapshot whose content ends 2025-12-07. The hash route that step 3
+of section 4 calls decisive is closed for this candidate rather than skipped. The
+identification rests on the file name set and the exact column sequence: strong
+circumstantial evidence, not proof. The hashes stay recorded above because they
+are still the identity of the snapshot every published metric was measured on.
+
+**What the licence settles, and what it does not.** CC0 on that page is the
+uploader's declaration over their own compilation. The page itself credits
+NBA.com for the underlying data, and an uploader cannot place a third party's
+data into the public domain. So: the redistribution these files were taken from
+is offered as CC0, the underlying data is NBA.com's, and whether NBA.com's terms
+reach a model trained on box scores is the question that is still open. Nothing
+here says the data is CC0 and therefore free for commercial use. That split is
+carried into U2 and U6 below, and it is the part that would need a lawyer before
+money is involved.
 
 ---
 
@@ -115,28 +169,46 @@ file, and no `README`, `LICENSE` or `NOTICE` beside the data. The back end
 contains no network code at all, so nothing in this tree ever fetched these
 files.
 
-**U1. Who published the data, and through what route.** Unknown. The NBA style
-trio could have come from a public dataset redistribution, from an export
-someone else made, or from an API pull done outside this repository. The
-Basketball-Reference style twelve are an export of somebody's making. No file in
-the tree names any of them.
+**U1. Who published the data, and through what route.** ANSWERED for the NBA
+style trio, on the circumstantial evidence set out in section 1: the Kaggle
+redistribution "NBA Dataset: Box Scores and Stats (1947 - Today)" by Eoin A
+Moore, which itself credits NBA.com for the underlying data. Not proven by hash,
+and cannot be, for the reason given there. STILL UNKNOWN for the twelve
+Basketball-Reference style files in section 2: they are an export of somebody's
+making and no file in the tree names them.
 
-**U2. The licence or terms of use, for either group.** Unknown, and this is the
-item that matters. There is no basis in this repository for asserting that the
-data is public domain, Creative Commons, open database licensed, or redistributable
-at all. The absence of a licence file is not permission.
+**U2. The licence or terms of use, for either group.** SPLIT, and the split is
+the answer rather than a hedge.
 
-**U3. When the data was obtained.** Unknown. Every file in `data/raw` carries
-the same filesystem modification time, 2026-09-08T16:05:58Z, which is a copy
-time and says nothing about when the data was published or downloaded. The
-content ends 2025-12-07, which is the last game in the snapshot, not the
-acquisition date.
+- The compilation: the Kaggle page states CC0: Public Domain. That is the
+  uploader's declaration over their own compilation of the data.
+- The underlying data: NBA.com's, as that same page says. An uploader cannot
+  place a third party's data in the public domain, so CC0 on the page does not
+  reach it, and NBA.com's own terms were not read as part of this.
+- The Basketball-Reference style twelve: still unknown, and the absence of a
+  licence file beside them is still not permission.
 
-**U4. Whether redistribution is permitted.** Unknown. Today the data is
-gitignored, and `.gitignore` gives size as the reason, not terms. That means the
-project is not currently redistributing it, which is a convenient accident
-rather than a decision. Do not publish these files, or a derivative dataset, on
-the assumption that it is fine.
+So there is now a named route and a stated licence for the redistribution, and
+no answer at all for the layer underneath it. Do not compress that into "the
+data is CC0".
+
+**U3. When the data was obtained.** INFERRED, and recorded as an inference. The
+dataset updates daily and this snapshot's content ends 2025-12-07, so the
+download almost certainly happened on or about 2025-12-07 or 2025-12-08. That is
+reasoning from the content, not a record: no download log, URL or archive was
+found, see section 4. Every file in `data/raw` carries the same filesystem
+modification time, 2026-09-08T16:05:58Z, which is a copy time and says nothing
+about when the data was published or downloaded.
+
+**U4. Whether redistribution is permitted.** PARTLY ANSWERED, and the part that
+is answered is not the part that matters. Redistributing the compilation is what
+CC0 on the Kaggle page offers, as far as the uploader's own rights go. Whether
+NBA.com's terms permit onward redistribution of the underlying rows is unknown,
+and that is the question a redistributor would actually be exposed on. Today the
+data is gitignored, and `.gitignore` gives size as the reason, not terms, so the
+project is not currently redistributing it either way. Do not publish these
+files, or a derivative dataset, on the strength of the uploader's declaration
+alone.
 
 **U5. Whether publishing the model's parameters is permitted.** Unknown, and it
 depends on U2. The project deliberately publishes the coefficients, the
@@ -146,22 +218,37 @@ to carry a share alike or non commercial condition, that position may need
 revisiting. It is a much weaker exposure than redistributing the rows, because
 coefficients are not the data, but it is not automatically clear either.
 
-**U6. Whether any term restricts commercial use.** Unknown. This is the one that
-would bear directly on the monetisation question, so it has to be settled before
-money is involved, not after.
+**U6. Whether any term restricts commercial use.** SPLIT, exactly as U2 splits.
+CC0 imposes no restriction on commercial use of the uploader's compilation.
+NBA.com's terms over the underlying data were not read and are not known, and
+they are what would bear on a paid product. So this is not settled, and the
+Kaggle licence line must not be used as though it settled it. It is the item
+that has to be answered before money is involved, not after, and it is the one
+that needs a lawyer rather than another reading of a dataset page.
 
-**U7. The origin of the thirty team logo SVGs and the league wordmark.**
-Unknown. See section 5.
+**U7. The origin of the thirty team logo SVGs and the league wordmark.** CLOSED
+BY REMOVAL on 2026-11-18, not by an answer. Nobody ever established where the
+artwork came from, and that is precisely why it was deleted. See section 5.1.
 
 **U8. Whether `data/raw` and `data/processed` still match the copy they were
-taken from.** `docs/REBUILD_NOTES.md` asserts they are byte identical to a
-OneDrive source. Nothing in the repository has ever verified that, and the
-OneDrive copy was not compared here. What has been verified, today, is that all
-fifteen files in `data/raw` still have exactly the row count and column count
-that `Back-End/config/data_schema.json` recorded when it was generated, with no
+taken from.** CANNOT BE COMPARED, as of 2026-11-18, because the copy is not
+there any more. A recursive search of the whole of the owner's OneDrive on that
+date for `Games.csv`, `TeamStatistics.csv` and `PlayerStatistics.csv`, and a
+separate search for anything matching `*nba*` in the first four directory
+levels, both returned nothing. Name matching works on OneDrive placeholder files
+whether or not they have been downloaded locally, so a cloud-only copy would
+still have matched. `docs/REBUILD_NOTES.md` used to assert byte identity with a
+OneDrive source; nothing ever verified that and nothing can now, so the claim
+has been removed from that file rather than restated.
+
+What has been verified is narrower and is the real identity of this snapshot: the
+three SHA-256 values in section 1, and the fact that all fifteen files in
+`data/raw` still carry exactly the row count and column count that
+`Back-End/config/data_schema.json` recorded when it was generated, with no
 mismatch on any file. That is consistent with the tree being untouched since
-then, and is not the same statement as byte identity with another machine's
-copy.
+then. It is not the same statement as byte identity with another machine's copy,
+and the hashes, not the lost copy, are what a future comparison should be made
+against.
 
 ---
 
@@ -170,20 +257,28 @@ copy.
 In order of likely payoff. Each step either produces a named source with terms,
 or rules one out.
 
-1. **Look for the original download.** Check the Downloads folder and the
-   browser download history around the acquisition period for an archive whose
-   contents match these file names. A redistributed dataset almost always ships
-   its own metadata or licence file inside the archive, and that file is the
-   answer to U2 in one step.
-2. **Check the OneDrive folder the data was copied from.** `REBUILD_NOTES.md`
-   says that copy exists. Look in it, and one level above it, for a `README`, a
-   `LICENSE`, a saved `.url` shortcut, or an unextracted archive. OneDrive also
-   keeps a version history, which gives a real date for U3.
-3. **Check the download history on any dataset site used.** If a public dataset
-   aggregator account was involved, its download history lists every dataset
-   with a date, and each dataset's page states its licence verbatim. Match
-   candidates by the file name set first, then confirm by row count (the table
-   above) and finally by SHA-256, which is decisive.
+1. ~~**Look for the original download.**~~ DONE 2026-11-18, came back empty.
+   Searched the Downloads folder and the saved web links on this machine: no NBA
+   archive and no saved dataset link. So there is no archive to read a bundled
+   licence file out of, which is why section 1's identification rests on column
+   sequences instead.
+2. ~~**Check the OneDrive folder the data was copied from.**~~ DONE 2026-11-18,
+   came back empty, and the route is closed. A recursive search of the whole of
+   `C:\Users\luke\OneDrive` for `Games.csv`, `TeamStatistics.csv` and
+   `PlayerStatistics.csv`, plus a search for `*nba*` across the first four
+   directory levels, returned nothing. Name matching works on OneDrive
+   placeholder files whether or not they are downloaded, so a cloud-only copy
+   would still have matched. There is no copy there now, so there is no `README`,
+   `LICENSE` or `.url` shortcut beside it to find and no version history to date.
+   See U8.
+3. **Check the download history on any dataset site used.** PARTLY DONE: the
+   Kaggle dataset page named in section 1 was read on 2026-11-18 and its licence
+   line recorded. What was not done is signing in to look at an account's own
+   download history, which is the only thing that would give a dated acquisition
+   record for U3 rather than the inference now recorded there. Note that the
+   final confirmation step this list calls decisive, SHA-256 against a fresh
+   download, is unavailable for that candidate: the dataset updates daily, so
+   re-downloading cannot reproduce a 2025-12-07 snapshot.
 4. **If the trio came from an API rather than a redistribution**, find the code
    or notebook that called it, outside this repository, and then read that
    operator's terms of use directly. Terms for a statistics endpoint are

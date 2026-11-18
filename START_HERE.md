@@ -146,17 +146,17 @@ Back-End/
       rotation.py     minutes-weighted team strength  <- the core of the model
       team_form.py    season-to-date efficiency
       spec.py         the feature specification
-      assemble.py     build_matchup_vector -- the ONE builder
+      assemble.py     build_matchup_vector, the ONE builder
       state_store.py  precomputed serving state
     train/            walk-forward training, Platt calibration, leakage checks
     explain/          exact additive contributions + sentence templates
     evaluate/         the backtest record and the probability-interval report
                       (track_record.py, intervals.py, tiers.py, binning.py,
-                      backtest.py, wilson.py, artifacts.py) -- 1,942 lines
+                      backtest.py, wilson.py, artifacts.py), 1,942 lines
     replay/           replays the old pipeline against the new one, with a guard
-                      that refuses to touch the holdout -- 2,149 lines
+                      that refuses to touch the holdout, 2,149 lines
     experiments/      the four pre-registered sweeps and their paired statistics,
-                      validation block only -- 1,629 lines
+                      validation block only, 1,629 lines
     bundle_format.py  the checksummed, pickle-free text bundle
     api/              artifact bundle loading
   api/app.py          Flask API

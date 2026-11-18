@@ -384,6 +384,8 @@ PATH_EXEMPT_PREFIXES = (
     "reports/", "Back-End/reports",
     # The virtual environment is per machine.
     "Back-End/.venv", ".venv/",
+    # Git refs are not filesystem paths, and they contain a slash.
+    "origin/", "refs/",
 )
 
 #: Which documents must have their backticked paths checked. These are the ones

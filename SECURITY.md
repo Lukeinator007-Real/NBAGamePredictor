@@ -112,13 +112,30 @@ Then, with the JSON path proven, the pickles went:
   `model.json`, `team_state.json`, `feature_spec.json`, `metadata.json` and
   `metrics.json`, and nothing pickled.
 - The `.gitignore` negations are gone and the fourteen tracked `.pkl` files
-  were removed from the repository with `git rm`. A clean clone now holds a
-  complete bundle as text, and the full suite runs against it: measured 426 of
-  444 tests executing with no raw data present.
+  were removed from the working tree and the index in commit `84cb35c` on
+  2026-11-18. A clean clone now holds a complete bundle as text, and the full
+  suite ran against it at the time: 426 of 444 tests executing with no raw data
+  present. The suite has grown since; `docs/REBUILD_NOTES.md` carries the
+  current count.
 - `Back-End/tests/test_suite_honesty.py` asserts, on the source, that the
   trainer cannot write a pickled bundle again and that no required bundle file
   is a pickle. A required pickle is a pickle every clone has to hold, which is
   how these came to be committed in the first place.
+
+**Gone from the tree, not from history, and that is a decision.** Said plainly,
+because "were removed" reads as "are gone" and they are not. Verified on
+2026-11-18: `git show 881b498:Back-End/artifacts/20261118T162425Z_c08071d/model.pkl`
+still returns a live `sklearn.pipeline` opcode stream; the fourteen removed
+paths are 11 distinct blobs totalling 123,023 bytes; and both `881b498` and
+`84cb35c` are ancestors of `origin/main`, so every clone has them. Rewriting
+history was considered and rejected. A `filter-repo` would change every commit
+SHA after the first pickle commit, and `docs/reviews/` cites roughly twenty of
+those SHAs, so the rewrite would silently invalidate this project's own evidence
+trail in order to purge 120 KiB of its own model weights, which ship as JSON
+anyway. The exposure that matters is a pickle some loader will read on the next
+start, not a blob nothing in the tree points at. Anyone who does decide they
+need the history clean should know that the cost is the review record, and
+choose it deliberately rather than discover it.
 
 **What remains, deliberately.** `bundle.py` still READS the three pickles when
 a build directory has no `model.json`, so that a build made before the text
@@ -131,6 +148,13 @@ repository takes that path. The residual exposure is therefore a local file a
 person put there themselves, not a file that arrives over a pull request, and
 the next change to make is to delete the fallback once no retained build needs
 it.
+
+Current position, as of 2026-11-18: that read path is still present in
+`Back-End/nba/api/bundle.py`. Once it is deleted, no code path in this
+repository can load a pickle at all, and the blobs still in history become
+inert data rather than a format the application knows how to execute. This
+paragraph is the thing to re-read after that change lands, because it is the
+only place that states the fallback exists.
 
 One measured cost of the removal, stated because it is a real loss: the five
 tests that scored the text bundle against the pickled one are gated on a

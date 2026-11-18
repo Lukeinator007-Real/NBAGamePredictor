@@ -282,8 +282,16 @@ it. That is the honest number, and `README.md` states the same miss of 0.0023.
   this line used to claim was the September 2026 count. Among them is the leakage detector
   validated against the OLD artifact: it catches the known-bad `season_*` and `roster_*` families
   without false-positiving on the correctly-shifted `rolling_*` ones.
-- **Originals preserved**: `data/raw` and `data/processed` are byte-identical to the OneDrive
-  source. The only addition under `data/` is the new `interim/` directory.
+- **Originals preserved**, and here is what that does and does not mean. The files were
+  transferred through OneDrive during setup. This line previously claimed they are
+  byte-identical to the OneDrive source; that was never verified and cannot be now, because
+  a search of the whole of OneDrive on 2026-11-18 found no copy of the three files and no
+  NBA folder at all (`docs/DATA-PROVENANCE.md`, U8 and section 4 step 2). What IS verified is
+  recorded there instead: the three SHA-256 hashes in section 1, which are the identity of
+  this snapshot, and all fifteen files in `data/raw` still carrying exactly the row and
+  column counts `Back-End/config/data_schema.json` recorded, with no mismatch on any file.
+  Compare against those hashes, not against a copy nobody can produce. The only addition
+  under `data/` is the `interim/` directory.
 
 ### Closed since this list was written
 
