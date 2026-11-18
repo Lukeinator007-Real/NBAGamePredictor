@@ -7,3 +7,24 @@ xgboost>=2.0.0
 matplotlib>=3.8.0
 seaborn>=0.13.0
 
+# Production WSGI server. api/app.py and docs/ARCHITECTURE_PLAN.md both document
+# `waitress-serve --port=5000 api.app:app` as the way to run this, and the
+# package was neither declared nor installed, so the documented command failed
+# with command-not-found and the only working path was the Flask development
+# server. gunicorn is not an option here: it needs fcntl, which Windows lacks.
+waitress>=3.0.0
+
+# Test runner. The suite in Back-End/tests is the only thing standing between
+# this API and the defects the 2026-11-17 review round found, and pytest was
+# declared nowhere, so a fresh environment could not run it.
+pytest>=8.0.0
+
+# NOTE on pinning, deliberately NOT changed in this batch. Every line above is
+# an open `>=` floor with no ceiling, no lockfile and no hashes, so two installs
+# a month apart produce different trees; `flask-cors>=4.0.0` even permits 4.0.0,
+# which carries CVE-2024-6221 and CVE-2024-1681. The recommendation is to pin
+# with `==` to the exact tested versions plus hashes from
+# `pip-compile --generate-hashes`, and to split a serving requirements file that
+# does not pull xgboost, matplotlib or seaborn. That change has to land with a
+# verified reinstall and a green suite in the same commit, which is why it is
+# not folded in here.

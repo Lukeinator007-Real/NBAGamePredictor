@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import pickle
+import re
 
 import pandas as pd
 
@@ -14,12 +15,41 @@ class BundleError(RuntimeError):
     pass
 
 
+#: A build id is a directory name under artifacts/, never a path. Validating it
+#: before joining stops a CURRENT file containing "../.." from loading pickles
+#: from outside the artifacts tree, and turns a junk pointer into a BundleError
+#: naming the pointer rather than a FileNotFoundError naming a path nobody meant.
+BUILD_ID_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+
+#: Every exception class a half-copied, truncated or hand-edited bundle can
+#: produce. All of them are re-raised as BundleError, because the API's 503
+#: ModelNotLoaded path catches BundleError only: anything else became an HTML
+#: 500 on every route, including /api/health, which is exactly backwards for
+#: the most likely failure in a fresh clone (the pickles are gitignored).
+_LOAD_FAILURES = (OSError, pickle.UnpicklingError, EOFError, ValueError,
+                  KeyError, AttributeError, ImportError, IndexError, TypeError)
+
+
 class StateBundle:
     def __init__(self, build_id: str):
         self.build_id = build_id
+        if not BUILD_ID_RE.match(str(build_id or "")):
+            raise BundleError(
+                "artifacts/CURRENT does not name a build: " + repr(build_id))
         d = paths.ARTIFACTS / build_id
         if not d.exists():
             raise BundleError(f"artifact bundle not found: {d}")
+        try:
+            self._load(d)
+        except BundleError:
+            raise
+        except _LOAD_FAILURES as e:
+            raise BundleError(
+                f"artifact bundle {build_id} is incomplete or unreadable "
+                f"({type(e).__name__}: {e}); run "
+                f"`python -m nba.train.run_training`") from e
+
+    def _load(self, d):
         with open(d / "model.pkl", "rb") as f:
             self.model = pickle.load(f)
         with open(d / "calibrator.pkl", "rb") as f:
@@ -43,6 +73,26 @@ class StateBundle:
         if list(self.meta["feature_names"]) != list(self.spec.names):
             raise BundleError("feature_names in metadata do not match the live spec "
                               "-- refusing to start")
+
+        # The routes and the explanation layer index these by feature name
+        # outside any try, and the out-of-support check reads the same two
+        # scaler dicts. A thin or hand-edited metadata.json must therefore fail
+        # HERE, at load, not as a 500 on a user's first request.
+        for key in ("model", "feature_names", "coefficients", "intercept",
+                    "scaler_mean", "scaler_scale", "train_window", "state_as_of",
+                    "notes"):
+            if key not in self.meta:
+                raise BundleError("metadata.json is missing the required key "
+                                  + repr(key) + ", so this bundle refuses "
+                                                "to start")
+        want = set(self.spec.names)
+        for key in ("scaler_mean", "scaler_scale", "coefficients"):
+            got = set(self.meta[key] or {})
+            if got != want:
+                raise BundleError(
+                    "metadata.json " + key + " covers " + str(sorted(got))
+                    + " but the live spec declares " + str(sorted(want))
+                    + ", so this bundle refuses to start")
 
         self._by_code = {}
         for tid, t in self.teams.items():

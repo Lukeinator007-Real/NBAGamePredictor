@@ -80,6 +80,56 @@ REGULAR_SEASON_ONLY_LIMITATION = (
     "larger playoff home advantage, and the published calibration was measured "
     "on regular season games.")
 
+#: ---------------------------------------------------------------------------
+#: Out-of-distribution policy, declared next to the spec it is a statement about
+#: ---------------------------------------------------------------------------
+#:
+#: Every shipped feature is standardised before the logistic sees it, so the
+#: honest question "was this input ever observed?" has a cheap answer: how many
+#: TRAINING standard deviations the served value sits from the training mean.
+#: Both numbers are already in the artifact metadata (`scaler_mean` and
+#: `scaler_scale`), so no retrain is needed to ask it.
+#:
+#: THRESHOLD = 4.0 training standard deviations. Justification, in order:
+#:
+#:   * Support. For a Gaussian, mass beyond 4 sigma is 6.3e-5, which over the
+#:     49,524 usable training rows is about 3 rows. The measured figure agrees:
+#:     at 4.4 sigma `D_hhi` had 4 supporting rows (0.008 percent of training)
+#:     and at 6.9 sigma `D_avail` had none at all. So 4 sigma is where support
+#:     stops being thin and starts being absent, and the Platt calibrator, fit
+#:     on those same rows, has nothing to say past it.
+#:   * It does not fire on routine use. One player marked out reaches 2.9 sigma,
+#:     which is inside support and must NOT be labelled; two marked out reaches
+#:     4.4 sigma and moves the call from 0.48 to 0.70 on four supporting rows,
+#:     which must be labelled. The threshold sits in that gap.
+#:   * It also catches the no-override case. The league's most lopsided real
+#:     matchup today reaches 4.0 sigma on `D_pm` and 4.3 on `D_std_net` with
+#:     nobody marked out, and `D_pm` there is outside the entire training range.
+#:     That answer is an extrapolation too, and was previously unlabelled.
+#:
+#: Lower (3 sigma) would fire on inputs with real support; higher (5 sigma)
+#: would pass the two-players-out case, which is the one users reach in two
+#: clicks. A tighter test is possible once the build writes each feature's
+#: observed training min, max and percentiles into `feature_spec.json`, which
+#: this threshold is a stand-in for until then.
+EXTRAPOLATION_SIGMA_THRESHOLD = 4.0
+
+#: The confidence tier that replaces the probability-derived adjective when the
+#: inputs leave the fitted range. It is deliberately NOT a band on the
+#: probability: it is a statement about the inputs, which is why it supersedes
+#: the tier rather than joining it.
+CONFIDENCE_TIER_EXTRAPOLATED = "extrapolated"
+
+#: Prefix of the user-facing limitation. The named features and their distances
+#: are appended by the API, because they are per request.
+EXTRAPOLATION_LIMITATION_PREFIX = (
+    "This answer is an EXTRAPOLATION. One or more inputs sit further from the "
+    "training average than anything the model was fitted on, so the published "
+    "calibration does not cover this matchup and the probability is not a "
+    "calibrated chance. Nothing has been clamped or hidden: the number below is "
+    "the model's honest output, but read it as a direction rather than a "
+    "percentage you can bet on. Out of range: ")
+
 #: Gated -- ships only if it improves validation log loss with availability present.
 CONTINUITY_FEATURE = Feature(
     "D_continuity", "rotation_shape", _d("continuity_norm"), IMPUTE_PRIOR, 0.0, -20, 20,

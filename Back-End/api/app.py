@@ -14,11 +14,41 @@ Run:  python api/app.py                                  (dev)
       waitress-serve --port=5000 api.app:app             (production; gunicorn
                                                           needs fcntl and does
                                                           not run on Windows)
+
+The bundle is validated at IMPORT, so either entry point fails loudly at
+startup on a broken or incomplete bundle rather than on the first request. Set
+NBA_API_EAGER_BUNDLE=0 to downgrade that to a warning.
+
+OUT-OF-SUPPORT CONTRACT (new). Marking players out moves the standardised
+inputs far outside anything the model was fitted on, and the Platt calibrator
+has no support there. The degenerate roster is a 422 (see _rotation_problem),
+but the band below it used to return a confident, supposedly calibrated
+probability. /api/predict now answers and LABELS the answer:
+
+  extrapolation.is_extrapolated   bool, the single flag to branch a UI on
+  extrapolation.threshold_sigma   4.0, the declared labelling threshold
+  extrapolation.max_abs_sigma     worst standardised distance, always present
+  extrapolation.features          the features past the threshold, with their
+                                  value, training mean, training sd, signed
+                                  sigma, and how far past the threshold
+  extrapolation.note              one plain-language sentence, also prepended
+                                  to `limitations`
+  probability.calibrated          FALSE when extrapolating
+  probability.extrapolated        mirror of the flag, inside `probability`
+  probability.confidence_tier     "extrapolated", superseding the adjective
+  probability.pick_strength       UNCHANGED (it describes the probability and
+                                  must never contradict it), plus an
+                                  `extrapolated` flag so the chip can be greyed
+
+The probability itself is never clamped, hidden or refused.
 """
 from __future__ import annotations
 
 import math
+import os
 import sys
+import threading
+import traceback
 import uuid
 from pathlib import Path
 
@@ -28,6 +58,7 @@ import numpy as np
 import pandas as pd
 from flask import Flask, jsonify, request
 from flask_cors import CORS
+from werkzeug.exceptions import HTTPException
 
 from nba import config
 from nba.api.bundle import BundleError, StateBundle, load_current
@@ -35,12 +66,53 @@ from nba.api.teams import CODE_TO_NAME
 from nba.explain.contributions import contributions, grouped, verify_reconciliation
 from nba.explain.narrative import counter_case, sentence_for, uncertainty_phrase
 from nba.features.assemble import FeatureUnavailable, build_matchup_vector
-from nba.features.spec import REGULAR_SEASON_ONLY_LIMITATION
+from nba.features.spec import (CONFIDENCE_TIER_EXTRAPOLATED,
+                               EXTRAPOLATION_LIMITATION_PREFIX,
+                               EXTRAPOLATION_SIGMA_THRESHOLD,
+                               REGULAR_SEASON_ONLY_LIMITATION)
 from nba.features.state import MatchupContext
 from nba.features.state_store import SCHEDULE_KNOWN_KEY, state_from_dict
 
 app = Flask(__name__)
-CORS(app)
+
+#: The largest legitimate body is a couple of hundred bytes: two team codes, an
+#: optional date and two short id arrays. 64KB leaves three orders of magnitude
+#: of headroom and still turns a 20MB body into an immediate 413 instead of a
+#: multi-megabyte parse. The 413 handler below returns it as typed JSON, and the
+#: per-side cap in _out_list() bounds the arrays INSIDE a legal body, which the
+#: content length alone cannot do (40 ids fit in well under a kilobyte).
+MAX_CONTENT_BYTES = 64 * 1024
+app.config["MAX_CONTENT_LENGTH"] = MAX_CONTENT_BYTES
+
+#: CORS allowlist. This is a LOCAL app: the API binds 127.0.0.1 and holds no
+#: credential, cookie or private datum, so the old bare CORS(app) was not a
+#: breach. It was, though, an open door: it reflected any Origin, so any page in
+#: any tab could POST to localhost:5000, read the full prediction and every
+#: model coefficient from /api/model, and confirm that this app was running on
+#: the machine. The allowlist is the two origins that legitimately call this
+#: API, both spellings of each because a browser treats them as distinct:
+#:   * :3000, the react-scripts dev server (Front-End/src/hooks/usePrediction.js
+#:     defaults to http://localhost:5000, so the dev server is the caller)
+#:   * :5000, this process itself, which is where a built static bundle would be
+#:     served from, and which also keeps a same-origin fetch working
+#: A future deployment sets NBA_API_CORS_ORIGINS (comma separated) rather than
+#: editing code. Credentials stay off explicitly: there are none to send, and
+#: allowing them would make a future cookie exploitable by default.
+DEFAULT_CORS_ORIGINS = ("http://localhost:3000", "http://127.0.0.1:3000",
+                        "http://localhost:5000", "http://127.0.0.1:5000")
+CORS_ORIGINS_ENV = "NBA_API_CORS_ORIGINS"
+
+
+def _cors_origins():
+    raw = os.environ.get(CORS_ORIGINS_ENV, "")
+    picked = tuple(o.strip() for o in raw.split(",") if o.strip())
+    return list(picked or DEFAULT_CORS_ORIGINS)
+
+
+CORS(app,
+     resources={r"/api/*": {"origins": _cors_origins()}},
+     methods=["GET", "POST", "OPTIONS"],
+     supports_credentials=False)
 
 # RFC 8259 has no NaN, Infinity or -Infinity literal, so a bare NaN token in a
 # response body is unparseable by every browser JSON parser while still arriving
@@ -59,6 +131,22 @@ ROSTER_NUMERIC_FIELDS = ("talent", "pm_weighted", "avail_share", "n_rot", "hhi")
 
 BUNDLE = None
 
+#: The cached FAILURE. A broken bundle is not a transient condition: every
+#: retry unpickles nothing, fails the same way and costs the same file IO, so
+#: the first BundleError is remembered and replayed. Cleared only by
+#: reset_bundle_cache(), which is what a reload endpoint or a test would call.
+BUNDLE_ERROR = None
+
+#: Count of load ATTEMPTS. Exists so the one-load-under-concurrency property is
+#: testable rather than asserted in a comment: the old lazy global really did
+#: call load_current() eight times for eight concurrent cold requests.
+BUNDLE_LOAD_ATTEMPTS = 0
+
+#: Guards the check-then-act above. Flask's dev server is threaded by default
+#: and so is waitress, so without this two cold requests both see BUNDLE is
+#: None and both unpickle three files and reassign the global.
+_BUNDLE_LOCK = threading.Lock()
+
 
 class RequestInvalid(ValueError):
     """A client-side defect in the request body. Becomes a typed 400."""
@@ -68,11 +156,97 @@ class RequestInvalid(ValueError):
         self.message = message
 
 
+def reset_bundle_cache():
+    """Forget the loaded bundle AND the cached failure. For tests and reloads."""
+    global BUNDLE, BUNDLE_ERROR, BUNDLE_LOAD_ATTEMPTS
+    with _BUNDLE_LOCK:
+        BUNDLE = None
+        BUNDLE_ERROR = None
+        BUNDLE_LOAD_ATTEMPTS = 0
+
+
 def get_bundle():
-    global BUNDLE
-    if BUNDLE is None:
-        BUNDLE = load_current()
+    """The loaded bundle, or BundleError. Loads at most once per process.
+
+    Double-checked locking: the fast path is a plain read of an already-set
+    global (no lock on the request path at all), and only a cold or failed
+    cache takes the lock, re-checks, and loads. Every failure is normalised to
+    BundleError, because the 503 ModelNotLoaded path catches that type only.
+    """
+    global BUNDLE, BUNDLE_ERROR, BUNDLE_LOAD_ATTEMPTS
+    if BUNDLE is not None:
+        return BUNDLE
+    if BUNDLE_ERROR is not None:
+        raise BundleError(str(BUNDLE_ERROR))
+    with _BUNDLE_LOCK:
+        if BUNDLE is not None:
+            return BUNDLE
+        if BUNDLE_ERROR is not None:
+            raise BundleError(str(BUNDLE_ERROR))
+        BUNDLE_LOAD_ATTEMPTS += 1
+        try:
+            BUNDLE = load_current()
+        except BundleError as exc:
+            BUNDLE_ERROR = exc
+            raise
+        except Exception as exc:            # belt and braces: bundle.py wraps
+            BUNDLE_ERROR = BundleError(
+                "the model bundle could not be loaded ("
+                + type(exc).__name__ + ": " + str(exc) + ")")
+            raise BundleError(str(BUNDLE_ERROR)) from exc
     return BUNDLE
+
+
+#: Startup validation policy. The bundle contract in bundle.py says "refusing to
+#: start", and before this it did not: get_bundle() was only called eagerly
+#: inside the __main__ block, so under the documented production entry point
+#: (waitress-serve --port=5000 api.app:app) the process started clean, reported
+#: itself healthy to a supervisor, and surfaced a model/spec mismatch as a 503
+#: on some user's first click. Validation now runs at import, so a broken bundle
+#: fails the import and the WSGI server refuses to serve.
+#:
+#: Two deliberate escapes, both of which only downgrade the failure to a warning:
+#:   * NBA_API_EAGER_BUNDLE=0, for inspecting the app in a clone with no
+#:     artifacts (the pickles are gitignored).
+#:   * running under pytest, detected by pytest being in sys.modules at import.
+#:     The suite must stay COLLECTABLE in a clone with no bundle so the API
+#:     tests can skip with a reason instead of erroring at import, which is the
+#:     behaviour tests/test_api_contract.py already depends on.
+EAGER_BUNDLE_ENV = "NBA_API_EAGER_BUNDLE"
+
+#: The BundleError seen at startup, or None. /api/health reports the same thing,
+#: but this records that the check actually ran.
+STARTUP_BUNDLE_ERROR = None
+
+
+def _eager_startup_is_strict():
+    flag = os.environ.get(EAGER_BUNDLE_ENV)
+    if flag is not None:
+        return flag.strip().lower() not in ("0", "false", "no", "off", "")
+    return "pytest" not in sys.modules
+
+
+def validate_bundle_at_startup(strict=None):
+    """Load and validate the bundle NOW. Returns the BundleError, or None.
+
+    Raises when strict, which is what makes `waitress-serve api.app:app` fail
+    loudly at startup rather than on the first request.
+    """
+    global STARTUP_BUNDLE_ERROR
+    if strict is None:
+        strict = _eager_startup_is_strict()
+    try:
+        get_bundle()
+    except BundleError as exc:
+        STARTUP_BUNDLE_ERROR = exc
+        sys.stderr.write("FATAL: the model bundle did not validate: "
+                         + str(exc) + "\n")
+        sys.stderr.flush()
+        if strict:
+            raise
+        return exc
+    STARTUP_BUNDLE_ERROR = None
+    return None
 
 
 def _num(x, nd=None):
@@ -149,6 +323,71 @@ def _err(code, message, status):
                  status, annotate=False)
 
 
+# ---------------------------------------------------------------------------
+# Error handlers. This is a JSON API, so it must never answer with HTML.
+# ---------------------------------------------------------------------------
+# Confirmed before this change: GET /api/predict and DELETE /api/predict
+# returned 405, GET /api/nope returned 404, and POST /api/health returned 405,
+# all with Content-Type: text/html and Werkzeug's generic page. The front end
+# calls res.json() before checking res.ok, so an HTML body throws in the parser
+# and the user is told the backend is unreachable while it is answering fine.
+# Every error now carries the same {error: {code, message, request_id}} shape as
+# a typed 4xx raised inside a route.
+
+@app.errorhandler(404)
+def _handle_404(e):
+    return _err("NotFound",
+                "no such endpoint: " + request.method + " " + request.path
+                + ". See / for the route list.", 404)
+
+
+@app.errorhandler(405)
+def _handle_405(e):
+    allowed = sorted(getattr(e, "valid_methods", None) or [])
+    detail = (" Allowed: " + ", ".join(allowed) + ".") if allowed else ""
+    return _err("MethodNotAllowed",
+                request.method + " is not allowed on " + request.path + "."
+                + detail, 405)
+
+
+@app.errorhandler(413)
+def _handle_413(e):
+    return _err("PayloadTooLarge",
+                "the request body is larger than the " + str(MAX_CONTENT_BYTES)
+                + " byte limit; a legitimate prediction request is a few "
+                  "hundred bytes", 413)
+
+
+@app.errorhandler(HTTPException)
+def _handle_http_exception(e):
+    """Any other Werkzeug abort, still as JSON rather than an HTML page."""
+    status = int(getattr(e, "code", None) or 500)
+    name = str(getattr(e, "name", "HTTPError") or "HTTPError")
+    return _err(name.replace(" ", ""), str(getattr(e, "description", name)),
+                status)
+
+
+@app.errorhandler(Exception)
+def _handle_unexpected(e):
+    """A bug, not a bad request. Typed 500 out, traceback to the console only.
+
+    The request id is printed with the traceback, so the line the user can read
+    out loud identifies the server-side record. The exception text itself is
+    NOT returned: error bodies were disclosing the absolute project path and the
+    OS username to any origin that could reach a broken install.
+    """
+    rid = uuid.uuid4().hex[:12]
+    sys.stderr.write("ERROR " + rid + " " + request.method + " " + request.path
+                     + "\n" + "".join(traceback.format_exception(
+                         type(e), e, e.__traceback__)))
+    sys.stderr.flush()
+    return _emit({"error": {"code": "InternalError",
+                            "message": "the server failed to handle this "
+                                       "request; the details are in the server "
+                                       "log under this request id",
+                            "request_id": rid}}, 500, annotate=False)
+
+
 def _team_code(x):
     if isinstance(x, dict):
         return str(x.get("team") or x.get("code") or "").lower()
@@ -210,6 +449,99 @@ def _baseline_distance(p_home, base):
         "abs_points": round(abs(d) * 100.0, 1),
         "direction": "home" if d >= 0 else "away",
         "units": "percentage points of home win probability",
+    }
+
+
+def _sigma_rows(x, spec, meta):
+    """Per-feature standardised distance from the TRAINING mean.
+
+    sigma_j = (x_j - scaler_mean_j) / scaler_scale_j, which is literally the
+    number the fitted pipeline feeds its logistic, so "how far outside the
+    fitted range is this input" needs no new artifact: both statistics are
+    already in metadata.json. Returns (rows, unscored_feature_names).
+    """
+    thr = float(EXTRAPOLATION_SIGMA_THRESHOLD)
+    mean = meta.get("scaler_mean") or {}
+    scale = meta.get("scaler_scale") or {}
+    rows, unscored = [], []
+    for i, name in enumerate(spec.names):
+        v = _num(x[i]) if i < len(x) else None
+        m = _num(mean.get(name))
+        sd = _num(scale.get(name))
+        if v is None or m is None or sd is None or sd <= 0.0:
+            # A degenerate or absent scaler statistic cannot be turned into a
+            # distance. Say so by name rather than quietly scoring it 0.
+            unscored.append(name)
+            continue
+        z = (v - m) / sd
+        try:
+            feat = spec.by_name(name)
+            group, desc = feat.group, feat.description
+        except KeyError:                       # pragma: no cover - spec drift
+            group, desc = None, ""
+        rows.append({
+            "name": name,
+            "group": group,
+            "description": desc,
+            "value": _num(v, 4),
+            "training_mean": _num(m, 4),
+            "training_sd": _num(sd, 4),
+            "sigma": _num(z, 2),
+            "abs_sigma": _num(abs(z), 2),
+            "sigma_past_threshold": _num(max(abs(z) - thr, 0.0), 2),
+            "direction": "above" if z >= 0 else "below",
+            "in_support_range": {"low": _num(m - thr * sd, 4),
+                                 "high": _num(m + thr * sd, 4)},
+        })
+    return rows, unscored
+
+
+def _extrapolation(x, spec, meta):
+    """Out-of-support report for one served feature vector.
+
+    The decision this implements (review question Q1, option b): ANSWER, but
+    label the answer. The probability is not clamped, not hidden and not
+    refused. What changes is the claim made about it: `calibrated` goes false
+    and the confidence tier becomes `extrapolated`, because the Platt
+    calibrator was fitted on rows where these inputs sat near zero and has no
+    support out here. The fully-degenerate roster is a different case and is
+    still a 422 from _rotation_problem(); this is the band BELOW that, which
+    used to return a confident, supposedly calibrated probability.
+
+    A feature is out of support when its distance strictly exceeds the declared
+    threshold. See spec.EXTRAPOLATION_SIGMA_THRESHOLD for why 4.0.
+    """
+    thr = float(EXTRAPOLATION_SIGMA_THRESHOLD)
+    rows, unscored = _sigma_rows(x, spec, meta)
+    scored = [r for r in rows if r["abs_sigma"] is not None]
+    out = sorted([r for r in scored if r["abs_sigma"] > thr],
+                 key=lambda r: -r["abs_sigma"])
+    worst = max(scored, key=lambda r: r["abs_sigma"]) if scored else None
+    if out:
+        phrases = [r["name"] + " is " + str(r["abs_sigma"])
+                   + " training standard deviations "
+                   + str(r["direction"]) + " its training average" for r in out]
+        note = (EXTRAPOLATION_LIMITATION_PREFIX + "; ".join(phrases)
+                + " (the labelling threshold is " + str(thr) + ").")
+    else:
+        note = ("Every input sits within " + str(thr) + " training standard "
+                "deviations of its training average, which is the range the "
+                "published calibration was measured on.")
+    return {
+        "is_extrapolated": bool(out),
+        "threshold_sigma": thr,
+        "basis": "standardised_distance_from_training_mean",
+        "basis_note": ("distance is (value minus scaler_mean) divided by "
+                       "scaler_scale, the same standardisation the fitted "
+                       "pipeline applies, so the unit is one TRAINING standard "
+                       "deviation of that feature"),
+        "max_abs_sigma": worst["abs_sigma"] if worst else None,
+        "max_abs_sigma_feature": worst["name"] if worst else None,
+        "n_features_out_of_support": len(out),
+        "features_out_of_support": [r["name"] for r in out],
+        "features": out,
+        "features_unscored": unscored,
+        "note": note,
     }
 
 
@@ -337,6 +669,21 @@ def _rotation_problem(team_name, st):
     if bad:
         return (team_name + " has no usable projected rotation: " + ", ".join(bad)
                 + " could not be computed from the available players")
+    return None
+
+
+@app.before_request
+def _reject_oversized_body():
+    """Refuse an oversized body before anything reads or parses it.
+
+    MAX_CONTENT_LENGTH alone only raises when the stream is READ, which happens
+    inside the view and therefore after the bundle check, so a 20MB body
+    against a cold server produced a 503 rather than the 413 it earned. The
+    declared Content-Length is enough to decide, so decide here.
+    """
+    n = request.content_length
+    if n is not None and n > MAX_CONTENT_BYTES:
+        return _handle_413(None)
     return None
 
 
@@ -529,6 +876,11 @@ def predict():
     per, base_lo, total_lo = contributions(x, b.spec, b.meta, b.platt)
     groups = grouped(per, b.spec)
 
+    # How far this matchup sits outside the range the model was fitted on. The
+    # answer is kept either way; what it is ALLOWED TO CLAIM changes.
+    ext = _extrapolation(x, b.spec, b.meta)
+    extrapolated = bool(ext["is_extrapolated"])
+
     schedule_assumed = (_schedule_assumed(ht, home) or _schedule_assumed(at, away))
 
     # pm_weighted belongs here because the player_talent BAR sums D_talent and
@@ -557,6 +909,27 @@ def predict():
 
     strength = _pick_strength(p, hn, an)
     baseline = _baseline_distance(p, fold_base)
+
+    # The tier is a statement about the INPUTS once they leave the fitted
+    # range, so it supersedes the probability-derived adjective rather than
+    # joining it. pick_strength itself is left exactly as computed, because it
+    # must never contradict the number printed beside it (F6); it carries the
+    # flag instead, so a client can grey the chip without reinterpreting it.
+    strength["extrapolated"] = extrapolated
+    confidence_tier = (CONFIDENCE_TIER_EXTRAPOLATED if extrapolated
+                       else strength["tier"])
+    is_calibrated = bool(b.platt is not None and not extrapolated)
+    if extrapolated:
+        calibration_note = (
+            "A Platt calibrator fitted on the prior season was applied, but it "
+            "has no support at these inputs, so this probability is NOT "
+            "calibrated. See the extrapolation block.")
+    elif b.platt is not None:
+        calibration_note = ("Platt scaled on the prior season, with every input "
+                            "inside the range that calibration was measured on.")
+    else:
+        calibration_note = ("No calibrator is bundled, so this is the raw model "
+                            "probability.")
 
     players = []
     for side, st, tid in (("home", home, h_id), ("away", away, a_id)):
@@ -588,6 +961,10 @@ def predict():
             "No game schedule is loaded, so days of rest and back-to-backs are "
             "ASSUMED neutral and equal for both teams. The rest and schedule "
             "factor is telling you nothing about this specific game.")
+    if extrapolated:
+        # Plain language, first in the list, because it qualifies the headline
+        # number rather than a side panel.
+        limitations.insert(0, ext["note"])
 
     return _emit({
         "meta": {
@@ -617,8 +994,13 @@ def predict():
         },
         "probability": {
             "home": _num(p, 4), "away": _num(1 - p, 4),
-            "calibrated": b.platt is not None,
+            # FALSE when the inputs left the fitted range, even though a
+            # calibrator was applied: the claim "calibrated" is about whether
+            # the calibration covers THIS input, not about which code ran.
+            "calibrated": is_calibrated,
             "calibration_method": "platt_prior_season",
+            "calibration_note": calibration_note,
+            "extrapolated": extrapolated,
             "favored_side": strength["side"],
             "favored_team": strength["team"],
             "favored_probability": strength["favored_probability"],
@@ -630,11 +1012,13 @@ def predict():
             # The genuinely useful quantity: a number, with no adjective.
             "baseline_distance": baseline,
             "edge_over_baseline": _num(abs(p - fold_base), 4),
-            # Deprecated alias of pick_strength.tier. Kept so an un-updated
-            # client still renders a label that AGREES with the probability.
-            "confidence_tier": strength["tier"],
+            # The single tier a client renders. Equal to pick_strength.tier
+            # except when the inputs are out of support, where it is
+            # "extrapolated" and the answer must not be presented as calibrated.
+            "confidence_tier": confidence_tier,
             "frequency_phrase": uncertainty_phrase(p, hn, an),
         },
+        "extrapolation": ext,
         "explanation": {
             "method": "exact_logistic_contributions",
             "units": "log_odds",
@@ -661,9 +1045,24 @@ def predict():
 
 @app.route("/", methods=["GET"])
 def root():
+    # Methods are listed, not just paths: a client discovering the API here had
+    # no way to learn that /api/predict is POST-only except by receiving an
+    # HTML 405. This is the cheapest API documentation there is.
     return _emit({"service": "NBA Game Predictor API",
                     "endpoints": ["/api/health", "/api/model", "/api/teams",
-                                  "/api/predict"]})
+                                  "/api/predict"],
+                    "routes": [{"path": "/api/health", "methods": ["GET"]},
+                               {"path": "/api/model", "methods": ["GET"]},
+                               {"path": "/api/teams", "methods": ["GET"]},
+                               {"path": "/api/predict", "methods": ["POST"]}],
+                    "max_content_bytes": MAX_CONTENT_BYTES})
+
+
+# Eager validation, at IMPORT, below the routes. Under
+# `waitress-serve --port=5000 api.app:app` a broken bundle now fails the import
+# and the server refuses to serve, instead of starting clean, reporting itself
+# healthy and surfacing the mismatch as a 503 on a user's first click.
+validate_bundle_at_startup()
 
 
 if __name__ == "__main__":
