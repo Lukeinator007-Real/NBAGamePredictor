@@ -54,12 +54,6 @@ const samplePrediction = {
       note: '`pooled` is the figure measured over all the games at once; `min`, `max` and '
         + '`season_mean` describe the same figure recomputed one season at a time.',
     },
-    calibration: {
-      method: 'platt', season: 2025, n_games: null,
-      from_date: null, to_date: null, is_complete_season: null,
-      note: 'This bundle records which season the calibrator was fitted on (2025) but not '
-        + 'how many games of it.',
-    },
     baseline_always_home: 0.553,
     feature_count: 14,
   },
@@ -78,7 +72,17 @@ const samplePrediction = {
   },
   probability: {
     home: 0.583, away: 0.417, calibrated: true,
-    calibration_method: 'platt_prior_season',
+    // Derived from metadata.json now, not hardcoded. This bundle calibrated on
+    // the latest season present and records no game count for it, so the
+    // method is the bare "platt" and n_games is null rather than invented.
+    calibration_method: 'platt',
+    calibration: {
+      method: 'platt', season: 2025, n_games: null,
+      from_date: null, to_date: null, is_complete_season: null,
+      note: 'This bundle records which season the calibrator was fitted on (2025) but not '
+        + 'how many games of it, so the size of that fit is unknown. Every fold in the '
+        + 'published figures calibrated on a complete prior season.',
+    },
     edge_over_baseline: 0.03,
     confidence_tier: 'coin_flip',
     frequency_phrase: 'Boston Celtics wins about 6 times in 10 games like this.',
