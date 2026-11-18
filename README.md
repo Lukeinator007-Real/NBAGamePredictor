@@ -9,8 +9,11 @@ team talent, availability, rotation depth, minutes concentration, season-to-date
 rest and back-to-backs, each entered as a home-minus-away difference.
 
 The app answers one matchup at a time, and also shows how the model has actually done: a
-calibration curve over the holdout, a backtest record by strength label, and, beside each
-prediction, what happened in the past games the model put in the same range. The matchup and
+calibration curve over the holdout, the holdout's measured accuracy and calibration, and,
+beside each prediction, what happened in the past games the model put in the same range.
+A breakdown by strength label, and the list of biggest misses, need a per-game backtest
+record. The promoted bundle does not carry one, so the app prints the bundle's own reason
+where those two tables would be rather than rendering nothing. The matchup and
 any what-if line-up live in the URL, so a prediction can be linked or bookmarked, and there is
 a one-click plain-text summary that carries the caveats with it.
 
@@ -18,6 +21,7 @@ Single entry point for setup and usage: **[START_HERE.md](START_HERE.md)**.
 
 ## Measured performance
 
+<!-- docs-truth: metrics-begin holdout,validation log_loss accuracy brier auc ece -->
 All figures below are read from `Back-End/artifacts/20261118T162425Z_c08071d/metrics.json`
 and `metadata.json`, the bundle named by `Back-End/artifacts/CURRENT`.
 
@@ -44,6 +48,8 @@ scored, with Platt calibration on season 2025. Holdout games are therefore in-sa
 final weights: the holdout numbers estimate the recipe, measured walk-forward, not that
 particular fit. Every matchup a user can query is dated after the training window.
 
+<!-- docs-truth: metrics-end -->
+
 Two caveats on the numbers above, both recorded rather than hidden:
 
 - Log loss 0.6173 misses the pre-registered gate of 0.615 by 0.0023. It was not retuned to
@@ -67,9 +73,14 @@ fetcher does not exist.
 NBAGamePredictor/
   Back-End/
     nba/                  the maintained package: ids, paths, config, ingest,
-                          features, train, explain, api (bundle loading)
+                          features, train, explain, api (bundle loading), and
+                          evaluate (the backtest record and the interval
+                          report), replay (the old pipeline against the new
+                          one) and experiments (the pre-registered sweeps),
+                          which are together over half of its 10,886 lines
     api/app.py            Flask API (binds 127.0.0.1:5000)
-    tests/                pytest suite, including leakage and train/serve parity
+    tests/                pytest suite, 22 modules, including leakage,
+                          train/serve parity and docs truth
     scripts/              refresh_state.py, the incremental-update seam
     artifacts/            one directory per build, plus the CURRENT pointer
     data/                 raw/ and processed/ are read-only originals
@@ -93,7 +104,7 @@ NBAGamePredictor/
 | `/api/teams` | GET | all thirty teams with record, Elo and rank, as of the snapshot |
 | `/api/predict` | POST | one matchup, with the factor breakdown, the rotation and the limitations |
 | `/api/predict/batch` | POST | several matchups in one request, through the same path as the single one |
-| `/api/track-record` | GET | the backtest record: accuracy by strength label, and the biggest misses |
+| `/api/track-record` | GET | the backtest record artifact as the bundle holds it, with its own reason for any part it cannot serve |
 | `/api/coverage` | GET | the bucket-coverage artifact, and its own verdict on whether an interval may be drawn |
 
 The last two return `available: false` rather than an error when a bundle predates the

@@ -39,11 +39,19 @@ WHAT THIS DOES NOT COVER, because it is not the owner's to license.
   established. See `docs/DATA-PROVENANCE.md`, which records exactly what is
   known, what is unverified, and how to settle it. Do not assume this licence
   grants anything over that data.
-* The NBA team logos and the league wordmark shipped under
-  `Front-End/public/assets`. Those are third party trademarks and artwork. This
-  licence does not grant any right to them, and this notice is not a claim that
-  their inclusion here is permitted. Again, see `docs/DATA-PROVENANCE.md`.
+* The thirty NBA team names and three letter codes that appear in the interface
+  and in `Back-End/nba/api/teams.py`, and the thirty team brand colours the
+  interface renders as fills. Those are third party trademarks and trade dress.
+  This licence does not grant any right to them. Naming a team in order to say
+  who a prediction is about is nominative use, which is a different thing from
+  shipping that team's artwork. Again, see `docs/DATA-PROVENANCE.md`, section 5.
 
-Anyone redistributing this software should read that document first and, if they
-are distributing a build rather than reading the code, should expect to replace
-those assets.
+No club or league artwork ships in this repository. The thirty team logo SVGs
+and the league wordmark were removed on 2026-11-18, in commit `0754e3d`, because
+there was no licence or attribution for any of them. The only image under
+`Front-End/public/assets` is `app-mark.svg`, which is this project's own and is
+covered by the licence above.
+
+Anyone redistributing this software should still read `docs/DATA-PROVENANCE.md`
+first: the input data's terms are unsettled, and the trademark question that
+remains is the names and the colours, not artwork.

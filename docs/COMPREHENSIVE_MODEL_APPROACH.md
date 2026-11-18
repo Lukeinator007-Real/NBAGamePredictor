@@ -18,11 +18,17 @@
 > through `nba.paths.assert_writable`. `scripts/train_model.bat`, referenced at the end of
 > this document, has been deleted.
 >
+> <!-- docs-truth: metrics-begin holdout log_loss accuracy -->
 > What replaced it: an L2 logistic regression (C = 0.05) with Platt calibration on 9
-> differential features, trained walk-forward. Holdout log loss 0.6176 and accuracy 0.6609
-> on 4,913 games from seasons 2021 to 2024, from build `20260908T202607Z_c08071d`, as of
+> differential features, trained walk-forward. Holdout log loss 0.6173 and accuracy 0.6609
+> on 4,913 games from seasons 2021 to 2024, from build `20261118T162425Z_c08071d`, as of
 > 2026-11-18. See [../README.md](../README.md), [REBUILD_NOTES.md](REBUILD_NOTES.md) and
 > [ARCHITECTURE_PLAN.md](ARCHITECTURE_PLAN.md).
+> <!-- docs-truth: metrics-end -->
+>
+> Those two figures are checked against that bundle's `metrics.json` by
+> `Back-End/tests/test_docs_truth.py`. Everything after this banner is the document as it
+> was, and is not checked, because it describes a build that no longer exists.
 
 ---
 

@@ -22,7 +22,7 @@ if %errorlevel% neq 0 (
     echo   3. Then run this script again
     echo.
     echo Or install Node.js from https://nodejs.org/
-    echo See INSTALL_NODEJS.md for detailed instructions.
+    echo See docs\INSTALL_NODEJS.md for detailed instructions.
     echo.
     pause
     exit /b 1

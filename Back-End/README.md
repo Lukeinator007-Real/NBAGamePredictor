@@ -3,8 +3,12 @@
 Python backend: feature pipeline, walk-forward training, artifact bundles and the Flask API
 that serves predictions.
 
-Metric figures in this file come from build `20260908T202607Z_c08071d`
-(`artifacts/20260908T202607Z_c08071d/metrics.json` and `metadata.json`), as of 2026-11-18.
+Metric figures in this file come from build `20261118T162425Z_c08071d`
+(`Back-End/artifacts/20261118T162425Z_c08071d/metrics.json` and `metadata.json`), the bundle
+named by `Back-End/artifacts/CURRENT`, as of 2026-11-18.
+
+The holdout figures under "Model" below are checked against that bundle by
+`Back-End/tests/test_docs_truth.py`.
 
 ## Directory structure
 
@@ -28,17 +32,23 @@ Back-End/
       state.py, gameframe.py
     train/                  walk-forward training, Platt calibration, leakage checks
     explain/                exact additive contributions and sentence templates
+    evaluate/               the backtest record and the interval report (1,942 lines)
+    replay/                 replay the old pipeline's defects against the new one (2,149)
+    experiments/            the pre-registered sweep harness, holdout-refusing (1,629)
+    bundle_format.py        the pickle-free checksummed text bundle, writer and reader
     api/                    artifact bundle loading and team lookup
   api/app.py                Flask API
-  tests/                    pytest suite
+  tests/                    pytest suite, 22 modules
   scripts/refresh_state.py  incremental-update seam
+  scripts/data_manifest.py  hashes every input file, read only, for provenance
   artifacts/                one directory per build, plus the CURRENT pointer
   data/
     raw/                    read-only originals
     processed/              read-only originals
     interim/                derived intermediates (writable)
     updates/delta/          overlay for future incremental updates
-  config/                   requirements.txt, schema_config.json, data_schema.json
+  config/                   requirements.txt, requirements-train.txt,
+                            requirements-dev.txt, schema_config.json, data_schema.json
   data_pipeline/            LEGACY, superseded, do not run (see below)
   models/                   LEGACY, superseded, do not run (see below)
 ```
@@ -54,11 +64,21 @@ py -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r config\requirements.txt
 ```
 
-`config/requirements.txt` is still the pre-rebuild list and includes packages the maintained
-code does not import (xgboost, matplotlib, seaborn). The maintained code needs flask,
-flask-cors, pandas, numpy and scikit-learn, plus pytest to run the tests and waitress if you
-serve with the production server mentioned in `api/app.py`. Replacing that file with an
-accurate manifest is an open item.
+`config/requirements.txt` is the serving set and nothing else: six exact pins, `Flask`,
+`flask-cors`, `pandas`, `numpy`, `scikit-learn` and `waitress`, which is what the API needs
+to answer a request. That landed in commit `27584fc` on 2026-11-18, so the open item this
+paragraph used to describe is closed.
+
+Two companion files, for the jobs the API does not do:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r config\requirements-train.txt
+.\.venv\Scripts\python.exe -m pip install -r config\requirements-dev.txt
+```
+
+`requirements-train.txt` includes the serving file and adds `xgboost`, `matplotlib` and
+`seaborn`, which only the offline pipeline imports. `requirements-dev.txt` adds `pytest` for
+the suite, and is the one file still carrying an open floor rather than an exact pin.
 
 ## Running the API server
 
@@ -125,12 +145,14 @@ home-minus-away differential features (`metadata.json` `feature_names`):
 Fitted on seasons 2000 to 2024, 30,017 games, calibrated on season 2025. Serving state is as of
 2025-12-07.
 
-Holdout (seasons 2021 to 2024, 4,913 games, opened once): log loss 0.6176, accuracy 0.6609,
-Brier 0.2145, AUC 0.7081, ECE 0.0148, against always-home accuracy 0.5530 and the raw Elo
+<!-- docs-truth: metrics-begin holdout log_loss accuracy brier auc ece -->
+Holdout (seasons 2021 to 2024, 4,913 games, opened once): log loss 0.6173, accuracy 0.6609,
+Brier 0.2144, AUC 0.7086, ECE 0.0120, against always-home accuracy 0.5530 and the raw Elo
 formula at accuracy 0.6483 and log loss 0.6273.
+<!-- docs-truth: metrics-end -->
 
 Two of the nine features, `D_rest` and `D_b2b`, are currently constant at serve time because
-`features/state_store.py` stores a fixed rest value and `api/app.py` passes no game date, so
+`nba/features/state_store.py` stores a fixed rest value and `api/app.py` passes no game date, so
 they contribute identically to every served prediction. That is a known open defect, tracked
 separately from this document.
 

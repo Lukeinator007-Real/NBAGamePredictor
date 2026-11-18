@@ -23,16 +23,22 @@ The run prints a walk-forward evaluation, then writes one directory,
 | `feature_spec.json` | the feature specification the bundle was built from |
 | `model.json` | the model card: coefficients, intercept, scaler and Platt pair, checksummed over the payload |
 | `team_state.json` | precomputed serving state, one entry per team, same envelope |
-| `model.pkl` | the fitted scaler plus logistic regression pipeline |
-| `calibrator.pkl` | the Platt calibrator |
-| `team_state.pkl` | precomputed serving state, one entry per team |
+| `track_record.json` | the backtest record: per-segment overall figures, per-season rows, the calibration table, and the tier table and biggest misses when a per-game record is available |
+| `probability_intervals.json` | the bucket-coverage construction, its measured coverage and its own verdict on whether the UI may draw a band |
 
-All of these are tracked, so a fresh clone can serve. `nba/api/bundle.py` prefers the two JSON
-files and reads them without executing a pickle; the pickles stay so that a pointer flip back
-to a build that predates the text format keeps working. `python -m nba.bundle_format check`
-verifies a bundle's checksums and scores one fixed vector without starting the API, and
-`python -m nba.bundle_format convert <build_id>` writes the text files beside an older build's
-pickles without deleting anything.
+No pickle is written any more. `nba/train/run_training.py:280` records that `model.pkl`,
+`calibrator.pkl` and `team_state.pkl` are gone, and `Back-End/tests/test_suite_honesty.py`
+asserts on the source that the trainer cannot write a pickled bundle again. No `.pkl` file is
+tracked in the repository: `git ls-files Back-End/artifacts` lists JSON and the `CURRENT`
+pointer and nothing else.
+
+All of the files above are tracked, so a fresh clone can serve. `nba/api/bundle.py` prefers
+`model.json` and `team_state.json` and reads them without executing a pickle. It still READS
+the three pickles when a build directory has no `model.json`, so a locally trained older build
+loads, and it prints a warning naming the files when it takes that path.
+`python -m nba.bundle_format check` verifies a bundle's checksums and scores one fixed vector
+without starting the API, and `python -m nba.bundle_format convert <build_id>` writes the text
+files beside an older build's pickles without deleting anything.
 
 Finally the run atomically replaces `Back-End/artifacts/CURRENT` with the new build id.
 Rollback is a pointer flip and deletes nothing: write the previous build id back into
@@ -53,7 +59,7 @@ Check, in this order:
    is the base-rate entropy at that rate, 0.6875 at 0.5530, not 0.693.
 3. **The pre-registered gates**, in `nba/config.py`: `MAX_HOLDOUT_LOGLOSS = 0.615` and
    `MIN_HOLDOUT_ACCURACY = 0.655`. These are printed but not enforced, so read them yourself.
-   The shipped build misses the log loss gate by 0.0026 and that is recorded rather than tuned
+   The shipped build misses the log loss gate by 0.0023 and that is recorded rather than tuned
    away.
 4. **Calibration.** `ece` plus the `reliability` bins. A bin whose `observed_rate` is far from
    its `predicted_mean` on a decent `n` is the thing to chase.

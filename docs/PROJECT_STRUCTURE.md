@@ -7,6 +7,26 @@ versions of this document described `models/`, `data_pipeline/`, `saved_models/`
 `config/` as the backend. Two of those directories still exist but are superseded, and
 `saved_models/` is gone. See "Legacy tree" at the end.
 
+The `Back-End/nba` package is 10,886 lines of Python. Three subpackages added after the
+rebuild account for 5,720 of them, slightly over half, and they were missing from this
+document until 2026-11-18: `nba/evaluate/` (1,942), `nba/replay/` (2,149) and
+`nba/experiments/` (1,629). The test suite is 22 modules. Those counts and the three
+listings below are asserted by `Back-End/tests/test_docs_truth.py`, so this document cannot
+quietly fall behind the tree again.
+
+<!-- docs-truth: dir Back-End/nba/evaluate = __init__.py, __main__.py, artifacts.py, backtest.py, binning.py, intervals.py, tiers.py, track_record.py, wilson.py -->
+<!-- docs-truth: dir Back-End/nba/replay = __init__.py, __main__.py, compare.py, defects.py, harness.py, leakguard.py, reconstruct.py, sampling.py -->
+<!-- docs-truth: dir Back-End/nba/experiments = __init__.py, features.py, guard.py, harness.py, inputs.py, paired.py, sweeps.py -->
+<!-- docs-truth: dir Back-End/config = data_schema.json, requirements-dev.txt, requirements-train.txt, requirements.txt, schema_config.json -->
+<!-- docs-truth: dir Front-End/public/assets = app-mark.svg -->
+<!-- docs-truth: dir Front-End/src/hooks = useModelInfo.js, usePrediction.js -->
+<!-- docs-truth: dir scripts = fix_npm_errors.bat, install_dependencies.bat, install_frontend_dependencies.bat, install_nodejs.bat, install_nodejs.ps1, refresh_path.bat, start_backend.bat, start_frontend.bat -->
+<!-- docs-truth: lines Back-End/nba/evaluate = 1942 -->
+<!-- docs-truth: lines Back-End/nba/replay = 2149 -->
+<!-- docs-truth: lines Back-End/nba/experiments = 1629 -->
+<!-- docs-truth: lines Back-End/nba = 10886 -->
+<!-- docs-truth: testmodules 22 -->
+
 ## Root
 
 ```
@@ -58,6 +78,33 @@ Back-End/
 │   │   ├── contributions.py       exact additive per-feature log-odds contributions
 │   │   └── narrative.py           sentence templates and the counter case
 │   │
+│   ├── evaluate/                  the backtest record and the interval report
+│   │   ├── track_record.py        the record itself: segments, per-season rows, tiers
+│   │   ├── intervals.py           the bucket-coverage construction, measured and judged
+│   │   ├── tiers.py               the strength-label bands and their cut points
+│   │   ├── binning.py             equal-count and fixed-edge binning with merged tails
+│   │   ├── backtest.py            replays the walk-forward protocol over a frame
+│   │   ├── wilson.py              Wilson intervals, the one place they are computed
+│   │   ├── artifacts.py           read and write the two artifacts, read-only-tree safe
+│   │   └── __main__.py            `python -m nba.evaluate`, rebuilds both artifacts
+│   │
+│   ├── replay/                    replay the old pipeline's defects against the new one
+│   │   ├── harness.py             run both paths over the same games
+│   │   ├── reconstruct.py         rebuild the legacy feature rows from the originals
+│   │   ├── compare.py             the agreement report, including train/serve agreement
+│   │   ├── leakguard.py           refuses a replay that would read the holdout
+│   │   ├── defects.py             the named defects D1 to D4, as checks
+│   │   ├── sampling.py            season-stratified game sampling
+│   │   └── __main__.py            `python -m nba.replay`
+│   │
+│   ├── experiments/               the pre-registered sweep harness
+│   │   ├── sweeps.py              the four sweeps and their declared grids
+│   │   ├── harness.py             one configuration, scored on the validation block
+│   │   ├── inputs.py              rebuild Elo, rotation and pace at swept constants
+│   │   ├── features.py            the interaction candidates and their expected signs
+│   │   ├── paired.py              paired per-season deltas and their standard errors
+│   │   └── guard.py               refuses any test season outside validation
+│   │
 │   └── api/
 │       ├── bundle.py              artifact bundle loading
 │       └── teams.py               team code to name lookup
@@ -65,13 +112,31 @@ Back-End/
 ├── api/
 │   └── app.py                     Flask API, binds 127.0.0.1:5000
 │
-├── tests/
+├── tests/                         22 modules
 │   ├── conftest.py
-│   ├── test_ids.py
-│   ├── test_assemble.py
-│   ├── test_no_leakage.py
-│   ├── test_train_serve_parity.py
-│   └── test_docs_truth.py         README metrics vs the CURRENT bundle
+│   ├── fixtures/
+│   ├── test_api_batch.py          the batch route, and the two artifact routes
+│   ├── test_api_contract.py       the response envelope every route returns
+│   ├── test_api_hardening.py      body size, error envelopes, CORS allowlist
+│   ├── test_assemble.py           build_matchup_vector, the one builder
+│   ├── test_bundle_format.py      the checksummed text bundle, including failure modes
+│   ├── test_data_fingerprint.py   the input fingerprint recorded in metadata.json
+│   ├── test_data_manifest.py      the manifest script, and that it writes nothing
+│   ├── test_docs_truth.py         the documents against the CURRENT bundle and the tree
+│   ├── test_experiments.py        the sweep harness, its guards and its grids
+│   ├── test_health_contract.py    /api/health, including the probe prediction
+│   ├── test_ids.py                gameId decoding and date parsing
+│   ├── test_intervals.py          the interval construction and its refusal
+│   ├── test_no_leakage.py         the leak detectors, against a known-bad fixture
+│   ├── test_replay.py             the replay harness and its holdout guard
+│   ├── test_roster_math.py        the rotation and talent arithmetic
+│   ├── test_serving_parity_golden.py  served probabilities against a golden file
+│   ├── test_serving_state.py      the precomputed serving state
+│   ├── test_spine_math.py         four factors and possessions
+│   ├── test_state_vintage.py      the age of the serving state, and what it discloses
+│   ├── test_suite_honesty.py      what the suite skipped, and that no pickle can return
+│   ├── test_track_record.py       the record artifact and its degraded shapes
+│   └── test_train_serve_parity.py train and serve must build the same vector
 │
 ├── scripts/
 │   ├── refresh_state.py           incremental-update seam
@@ -79,11 +144,11 @@ Back-End/
 │
 ├── artifacts/
 │   ├── CURRENT                    one line: the live build id
-│   └── <build_id>/                model.json, team_state.json (the tracked, checksummed,
-│                                  pickle-free bundle the loader prefers), the three
-│                                  matching .pkl files, feature_spec.json, metrics.json,
-│                                  metadata.json, and where the build produced them
-│                                  track_record.json and probability_intervals.json
+│   └── <build_id>/                model.json and team_state.json (the tracked,
+│                                  checksummed, pickle-free bundle the loader prefers),
+│                                  feature_spec.json, metrics.json, metadata.json, and
+│                                  where the build produced them, track_record.json and
+│                                  probability_intervals.json. No .pkl file is tracked.
 │
 ├── data/
 │   ├── raw/                       READ-ONLY originals (gitignored, arrive outside git)
@@ -101,7 +166,9 @@ Back-End/
 │   └── engineered_features.csv    LEGACY output, protected, used as a test fixture
 │
 ├── config/
-│   ├── requirements.txt           pre-rebuild dependency list, still stale
+│   ├── requirements.txt           the serving set, six exact pins
+│   ├── requirements-train.txt     includes the above, adds xgboost, matplotlib, seaborn
+│   ├── requirements-dev.txt       pytest, for the suite
 │   ├── schema_config.json
 │   └── data_schema.json
 │
@@ -184,9 +251,9 @@ data/interim/*   derived intermediates
         v
 nba/train/run_training.py
    walk-forward evaluation -> metrics.json
-   final fit + Platt calibration -> model.pkl, calibrator.pkl
-   serving state -> team_state.pkl
-   pickle-free text bundle -> model.json, team_state.json
+   final fit + Platt calibration + serving state -> model.json, team_state.json
+     (checksummed text; no pickle is written)
+   nba/evaluate -> track_record.json, probability_intervals.json
    atomic flip of artifacts/CURRENT
         |
         v
@@ -203,6 +270,12 @@ Front-End/src/
 - `Back-End/api/app.py`: Flask API.
 - `Back-End/nba/train/run_training.py`: training and promotion.
 - `Back-End/scripts/refresh_state.py`: rebuild feature stages, optionally retrain.
+- `python -m nba.evaluate`: rebuild `track_record.json` and `probability_intervals.json` for
+  the `CURRENT` build. It writes unconditionally, so running it over a build that already
+  carries a per-game record replaces that record with an aggregate reconstruction.
+- `python -m nba.replay`: replay the legacy pipeline against the maintained one.
+- `python -m nba.experiments.sweeps`: the four pre-registered sweeps. Refuses the holdout.
+- `python -m nba.bundle_format check`: verify a bundle without starting the API.
 - `Front-End/src/index.js`: React entry.
 - `scripts/start_backend.bat`, `scripts/start_frontend.bat`: launchers.
 

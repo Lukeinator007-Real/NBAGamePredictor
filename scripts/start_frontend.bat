@@ -48,12 +48,13 @@ if exist "%LOCALAPPDATA%\Programs\nodejs\node.exe" (
 )
 
 REM Not found
-echo ERROR: Node.js is not found.
+echo ERROR: Node.js is not on this terminal's PATH.
 echo.
-echo Node.js was just installed, but this terminal session doesn't see it yet.
+echo If you have just installed it, this terminal session will not see it yet.
+echo If you have not installed it, see docs\INSTALL_NODEJS.md.
 echo.
-echo SOLUTION: Please close this window and open a NEW terminal/command prompt.
-echo Then run this script again, or run:
+echo Either way: close this window, open a NEW terminal/command prompt, and
+echo run this script again, or run:
 echo   cd Front-End
 echo   npm install
 echo   npm start

@@ -1,4 +1,4 @@
-"""The top-level README must agree with the artifact bundle it claims to quote.
+"""The documents must agree with the tree and the bundle they claim to quote.
 
 Audit finding F7 was that README.md advertised a model this rebuild deleted, at an
 accuracy that pipeline produced through leakage. The fix was to rewrite README.md from
@@ -8,8 +8,42 @@ out of README.md and asserts every figure against
 
 If a retrain moves a metric and nobody updates README.md, this fails.
 
-It skips, rather than fails, when there is no bundle to check against. The bundle is tracked
-JSON now, so a fresh clone normally does have one; the skip covers the case where
+THE SECOND HALF OF THIS FILE EXISTS BECAUSE THE FIRST HALF WORKED TOO WELL. It read
+README.md and START_HERE.md only, both of which stayed correct, so the 2026-11-19 review
+round found the drift had simply moved to the documents it does not read: a superseded
+build id and its figures in three files, a legal notice describing artwork removed the day
+before, a dependency risk that had been fixed, a "Still open" list naming three finished
+pieces of work, and a code map that described under half the package. Eight of that round's
+regressions were the same pattern, which is why documentation drift is now a test failure
+rather than a review finding.
+
+How to extend it, which is the point of the design. Most checks are driven by directives
+written as HTML comments in the documents themselves, so they render as nothing and sit next
+to the prose they pin. Adding a check to a new document means adding one comment, not editing
+this file:
+
+    <!-- docs-truth: metrics-begin holdout log_loss accuracy -->
+    ... prose quoting those figures ...
+    <!-- docs-truth: metrics-end -->
+
+    <!-- docs-truth: dir Front-End/public/assets = app-mark.svg -->
+    <!-- docs-truth: lines Back-End/nba/evaluate = 1942 -->
+    <!-- docs-truth: testmodules 22 -->
+    <!-- docs-truth: path Back-End/nba/evaluate/intervals.py -->
+    <!-- docs-truth: absent Back-End/saved_models -->
+
+Inside a ``metrics-begin``/``metrics-end`` region every named figure must appear at the
+precision ``metrics.json`` is printed to, and no figure another build produced may appear.
+Outside a region nothing is checked, which is deliberate: a running log has to be able to
+record what a number used to be.
+
+A paragraph whose text carries one of ``HISTORICAL_MARKERS`` is exempt from the retired
+claim and superseded build checks, because deleting the record of a correction is worse than
+keeping it. That exemption is a convention with teeth: a paragraph about the past has to say
+so in its own words.
+
+Everything skips, rather than fails, when there is no bundle to check against. The bundle is
+tracked JSON now, so a fresh clone normally does have one; the skip covers the case where
 ``artifacts/CURRENT`` points at a build that is not present, such as a locally trained build
 that was never committed.
 """
@@ -239,3 +273,569 @@ def test_start_here_names_the_current_build_id():
         "START_HERE.md quotes metrics but never names build %s" % build_id)
     assert re.search(r"as of \d{4}-\d{2}-\d{2}", text, re.IGNORECASE), (
         "START_HERE.md must say 'as of <YYYY-MM-DD>' next to its figures")
+
+
+# ===========================================================================
+# Drift across the rest of the documentation
+# ===========================================================================
+
+#: Every document this file reads. A new document goes here, and then carries
+#: whatever directives it needs. Paths are repository-relative.
+DOCS = (
+    "README.md",
+    "START_HERE.md",
+    "LICENSE",
+    "SECURITY.md",
+    "Back-End/README.md",
+    "Front-End/README.md",
+    "docs/README.MD",
+    "docs/PROJECT_STRUCTURE.md",
+    "docs/REBUILD_NOTES.md",
+    "docs/ARCHITECTURE_PLAN.md",
+    "docs/COMPREHENSIVE_MODEL_APPROACH.md",
+    "docs/DATA-PROVENANCE.md",
+    "docs/QUICK_START.md",
+    "docs/NEXT_STEPS_AFTER_TRAINING.md",
+    "docs/FUTURE_IMPROVEMENTS.md",
+    "docs/INSTALL_NODEJS.md",
+    "docs/PYCHARM_SETUP.md",
+)
+
+#: The operator-facing scripts. These are read under pressure, by someone whose
+#: app will not start, so a false sentence in one costs more than the same
+#: sentence in a design document. They get no historical exemption: a .bat file
+#: has no business recording what used to be true.
+SCRIPTS = (
+    "scripts/start_backend.bat",
+    "scripts/start_frontend.bat",
+    "scripts/install_dependencies.bat",
+    "scripts/install_frontend_dependencies.bat",
+    "scripts/fix_npm_errors.bat",
+    "scripts/install_nodejs.bat",
+    "scripts/refresh_path.bat",
+)
+
+#: A build id exactly as `nba.train.run_training` mints it.
+BUILD_ID_RE = re.compile(r"\b20\d{6}T\d{6}Z_[0-9a-f]{7}\b")
+
+#: A figure at the precision metrics.json is printed to.
+FOUR_DP_RE = re.compile(r"(?<![\d.])0\.\d{4}(?!\d)")
+
+#: Words that mark a paragraph as talking about the past. A superseded build id,
+#: a superseded figure or a retired claim may appear in such a paragraph. This is
+#: the convention that lets a running log stay a running log: a paragraph about
+#: the past says so, in words a reader sees too.
+#: Deliberately specific. A bare "historical" was in this list once and silently
+#: exempted a paragraph that happened to call itself a historical plan while
+#: quoting a live build id, which is the failure this whole file exists to stop.
+#: A marker has to be a phrase someone would only write about the past.
+HISTORICAL_MARKERS = (
+    "superseded", "previously", "no longer", "used to", "had been", "pre-refit",
+    "pre-rebuild", "historical record", "what it was", "went stale",
+    "earlier version", "removed on", "retired because", "correction,",
+)
+
+#: Claims that were true once, are false now, and would send a reader to redo
+#: finished work or to distrust a document that is otherwise exact. Each row is
+#: (string, why it is wrong now).
+RETIRED_DOC_CLAIMS = (
+    ("31 tests pass",
+     "the suite is 537 collected, not 31; that was the September 2026 count"),
+    ("still the pre-rebuild list",
+     "Back-End/config/requirements.txt was pinned in commit 27584fc"),
+    ("pre-rebuild dependency list",
+     "Back-End/config/requirements.txt was pinned in commit 27584fc"),
+    ("artifact .pkl files are gitignored",
+     "no .pkl file is tracked and the bundle is checksummed JSON, so a fresh "
+     "clone serves without retraining"),
+    ("expect to replace those assets",
+     "no club or league artwork ships; the logos went in commit 0754e3d"),
+    ("flask-cors>=4.0.2",
+     "flask-cors is pinned at 6.0.5, so quoting the old floor as live is wrong"),
+    ("shipped thirty NBA team logos",
+     "Front-End/public/assets holds app-mark.svg alone"),
+)
+
+#: ("Still open" phrase, the file whose existence closes it). A list of open work
+#: that names something already built is the most expensive kind of stale
+#: document: a reader follows it and redoes the work.
+CLOSED_WORK = (
+    ("No 80% probability interval yet", "Back-End/nba/evaluate/intervals.py"),
+    ("must be built and validated before the UI draws one",
+     "Back-End/nba/evaluate/intervals.py"),
+    ("K, HFA, carryover were defaults, never tuned",
+     "Back-End/nba/experiments/sweeps.py"),
+    ("were chosen by inspection", "Back-End/nba/experiments/sweeps.py"),
+)
+
+#: Backticked paths a document may name although a checkout does not hold them.
+#: Each needs a reason, and the reason has to be about the tree, not about the
+#: document being inconvenient to fix.
+PATH_EXEMPT = {
+    # Deliberately absent, and the documents say so where they name them.
+    "saved_models", "saved_models/", "Back-End/saved_models",
+    # A directory the legacy tree might be moved to. Named as a proposal.
+    "legacy", "legacy/",
+}
+
+#: Prefixes of the same kind, for whole trees that arrive outside git.
+PATH_EXEMPT_PREFIXES = (
+    # The input data is about 346 MB and arrives outside git, so a fresh clone
+    # has none of it. docs/DATA-PROVENANCE.md is the record of what it is.
+    "data/", "Back-End/data/",
+    # Generated reports and analysis outputs are gitignored.
+    "reports/", "Back-End/reports",
+    # The virtual environment is per machine.
+    "Back-End/.venv", ".venv/",
+    # Git refs are not filesystem paths, and they contain a slash.
+    "origin/", "refs/",
+)
+
+#: Which documents must have their backticked paths checked. These are the ones
+#: that make present-tense claims about where things are. A design document that
+#: quotes a path from a plan is not asserting that the path exists today.
+STRUCTURAL_DOCS = (
+    "README.md", "START_HERE.md", "LICENSE", "SECURITY.md",
+    "Back-End/README.md", "docs/PROJECT_STRUCTURE.md",
+    "docs/DATA-PROVENANCE.md", "docs/QUICK_START.md",
+    "docs/NEXT_STEPS_AFTER_TRAINING.md",
+)
+
+
+# ----------------------------------------------------------------- reading docs
+
+
+def _doc(rel):
+    """(text, lines) for a repository-relative document, or None if absent."""
+    p = REPO / rel
+    if not p.is_file():
+        return None
+    text = p.read_text(encoding="utf-8")
+    return text, text.splitlines()
+
+
+def _paragraphs(lines):
+    """[(first_line_number, text)] for each blank-line separated block."""
+    out, start, buf = [], 1, []
+    for i, line in enumerate(lines, start=1):
+        if line.strip():
+            if not buf:
+                start = i
+            buf.append(line)
+        elif buf:
+            out.append((start, "\n".join(buf)))
+            buf = []
+    if buf:
+        out.append((start, "\n".join(buf)))
+    return out
+
+
+def _is_historical(paragraph):
+    low = paragraph.lower()
+    return any(m in low for m in HISTORICAL_MARKERS)
+
+
+DIRECTIVE_RE = re.compile(r"<!--\s*docs-truth:\s*(.+?)\s*-->")
+
+
+def _directives(lines):
+    """[(line_number, words)] for every docs-truth directive in a document."""
+    out = []
+    for i, line in enumerate(lines, start=1):
+        for m in DIRECTIVE_RE.finditer(line):
+            out.append((i, m.group(1).strip()))
+    return out
+
+
+def _metric_regions(rel, lines):
+    """[(first_line, last_line, blocks, keys)] for each metrics-begin region.
+
+    `blocks` is a tuple, because one region often quotes the holdout and the
+    validation block in the same breath. Regions do not nest.
+    """
+    regions, open_at = [], None
+    for num, body in _directives(lines):
+        words = body.split()
+        if words and words[0] == "metrics-begin":
+            assert open_at is None, (
+                "%s:%d opens a docs-truth metrics region while %s:%d is still "
+                "open. Regions do not nest." % (rel, num, rel, open_at[0]))
+            assert len(words) >= 3, (
+                "%s:%d: a metrics-begin directive needs at least one "
+                "metrics.json block and one key, e.g. "
+                "'metrics-begin holdout,validation log_loss'" % (rel, num))
+            blocks = tuple(b for b in words[1].split(",") if b)
+            open_at = (num, blocks, tuple(words[2:]))
+        elif words and words[0] == "metrics-end":
+            assert open_at is not None, (
+                "%s:%d closes a docs-truth metrics region that was never "
+                "opened" % (rel, num))
+            regions.append((open_at[0], num, open_at[1], open_at[2]))
+            open_at = None
+    assert open_at is None, (
+        "%s:%d opens a docs-truth metrics region that is never closed. Add "
+        "'<!-- docs-truth: metrics-end -->'." % (rel, open_at[0] if open_at else 0))
+    return regions
+
+
+def _superseded_figures(build_id, keys):
+    """4dp strings another build produced for `keys` that CURRENT did not.
+
+    Self maintaining on purpose. The repository retains one directory per build,
+    so the set of figures that belong to a superseded build is a fact about the
+    tree rather than a list somebody has to remember to update after a retrain.
+    """
+    live, stale = set(), set()
+    for d in sorted(ARTIFACTS.iterdir()):
+        p = d / "metrics.json" if d.is_dir() else None
+        if p is None or not p.is_file():
+            continue
+        blocks = json.loads(p.read_text(encoding="utf-8"))
+        target = live if d.name == build_id else stale
+        for block in blocks.values():
+            if not isinstance(block, dict):
+                continue
+            for k in keys:
+                v = block.get(k)
+                if isinstance(v, (int, float)):
+                    target.add("%.4f" % float(v))
+    return stale - live
+
+
+def _line_of(lines, needle, first=1):
+    for i in range(first - 1, len(lines)):
+        if needle in lines[i]:
+            return i + 1
+    return 0
+
+
+# ------------------------------------------------------------- the build id
+
+
+def test_no_document_presents_a_superseded_build_as_current():
+    """A document may record an old build id; it may not pass one off as live."""
+    build_id, _, _ = _bundle()
+    bad = []
+    for rel in DOCS:
+        doc = _doc(rel)
+        if doc is None:
+            continue
+        for start, para in _paragraphs(doc[1]):
+            others = {b for b in BUILD_ID_RE.findall(para) if b != build_id}
+            if not others or _is_historical(para):
+                continue
+            for b in sorted(others):
+                bad.append("%s:%d names build %s" % (
+                    rel, start + para[:para.index(b)].count("\n"), b))
+    assert not bad, (
+        "artifacts/CURRENT names build %s, but these documents present another "
+        "build's id without saying it is superseded:\n  %s\n"
+        "Either update the id, or say in that paragraph that it is superseded "
+        "(see HISTORICAL_MARKERS in this file)." % (build_id, "\n  ".join(bad)))
+
+
+def test_documents_that_quote_live_figures_name_the_current_build():
+    """A metrics region has to say which build its figures came from."""
+    build_id, _, _ = _bundle()
+    missing = []
+    for rel in DOCS:
+        doc = _doc(rel)
+        if doc is None:
+            continue
+        text, lines = doc
+        if not _metric_regions(rel, lines):
+            continue
+        if build_id not in text:
+            missing.append(rel)
+    assert not missing, (
+        "these documents declare a docs-truth metrics region but never name "
+        "build %s, so a reader cannot tell which bundle the figures came "
+        "from: %s" % (build_id, ", ".join(missing)))
+
+
+# --------------------------------------------------------------- the figures
+
+
+def test_declared_metric_regions_match_the_bundle():
+    """Every figure a region declares must appear, at metrics.json precision."""
+    _, metrics, _ = _bundle()
+    problems = []
+    for rel in DOCS:
+        doc = _doc(rel)
+        if doc is None:
+            continue
+        _, lines = doc
+        for begin, end, blocks, keys in _metric_regions(rel, lines):
+            region = "\n".join(lines[begin:end - 1])
+            for block in blocks:
+                if block not in metrics:
+                    problems.append(
+                        "%s:%d names metrics.json block %r, which does not "
+                        "exist (have: %s)"
+                        % (rel, begin, block, ", ".join(sorted(metrics))))
+                    continue
+                for k in keys:
+                    if k not in metrics[block]:
+                        problems.append(
+                            "%s:%d names key %r in block %r, which does not "
+                            "exist" % (rel, begin, k, block))
+                        continue
+                    want = "%.4f" % float(metrics[block][k])
+                    if want not in region:
+                        problems.append(
+                            "%s:%d-%d declares %s/%s but the region does not "
+                            "print %s" % (rel, begin, end, block, k, want))
+    assert not problems, (
+        "documentation figures disagree with the CURRENT bundle:\n  %s"
+        % "\n  ".join(problems))
+
+
+def test_no_metric_region_quotes_a_superseded_builds_figures():
+    """The exact drift of 2026-11-19: three files still printed 0.6176."""
+    build_id, _, _ = _bundle()
+    problems = []
+    for rel in DOCS:
+        doc = _doc(rel)
+        if doc is None:
+            continue
+        _, lines = doc
+        for begin, end, _blocks, keys in _metric_regions(rel, lines):
+            stale = _superseded_figures(build_id, keys)
+            if not stale:
+                continue
+            for n in range(begin, end - 1):
+                line = lines[n]
+                for found in FOUR_DP_RE.findall(line):
+                    if found in stale:
+                        problems.append(
+                            "%s:%d prints %s, which no block of build %s "
+                            "produced but an earlier build did"
+                            % (rel, n + 1, found, build_id))
+    assert not problems, (
+        "a metrics region is quoting a superseded build's figures:\n  %s\n"
+        "Re-read the figures from the CURRENT bundle, or move the sentence "
+        "outside the region if it is a record of what the number used to be."
+        % "\n  ".join(problems))
+
+
+def test_the_stated_gate_miss_is_the_arithmetic():
+    """0.0026 was the miss for the old build. It is 0.0023 for this one."""
+    _, metrics, _ = _bundle()
+    expected = round(float(metrics["holdout"]["log_loss"]) - 0.615, 4)
+    patterns = (re.compile(r"gate[^.\n]{0,40}?by \*{0,2}([0-9]*\.[0-9]+)"),
+                re.compile(r"landed \*{0,2}([0-9]*\.[0-9]+)\*{0,2} outside"))
+    problems = []
+    for rel in DOCS:
+        doc = _doc(rel)
+        if doc is None:
+            continue
+        _, lines = doc
+        for n, line in enumerate(lines, start=1):
+            for pat in patterns:
+                for found in pat.findall(line):
+                    if abs(float(found) - expected) > 5e-5:
+                        problems.append(
+                            "%s:%d says the pre-registered log loss gate is "
+                            "missed by %s; %0.4f - 0.615 = %.4f"
+                            % (rel, n, found,
+                               float(metrics["holdout"]["log_loss"]), expected))
+    assert not problems, "\n  ".join([""] + problems)
+
+
+# ------------------------------------------------------- listings and counts
+
+
+def test_declared_directory_listings_match_the_tree():
+    """F6's lesson: "verified by listing the files" has to be checkable."""
+    problems = []
+    for rel in DOCS:
+        doc = _doc(rel)
+        if doc is None:
+            continue
+        for num, body in _directives(doc[1]):
+            words = body.split()
+            if not words or words[0] != "dir":
+                continue
+            assert "=" in body, (
+                "%s:%d: a dir directive reads "
+                "'dir <path> = <name>, <name>'" % (rel, num))
+            target, _, listed = body.partition("=")
+            target = target.split(None, 1)[1].strip()
+            want = sorted(n.strip() for n in listed.split(",") if n.strip())
+            d = REPO / target
+            if not d.is_dir():
+                problems.append("%s:%d claims %s is a directory; it is not"
+                                % (rel, num, target))
+                continue
+            have = sorted(p.name for p in d.iterdir())
+            if have != want:
+                problems.append(
+                    "%s:%d lists %s as %s, but it holds %s"
+                    % (rel, num, target, ", ".join(want), ", ".join(have)))
+    assert not problems, (
+        "a document lists a directory's contents and the tree disagrees:\n  %s"
+        % "\n  ".join(problems))
+
+
+def test_declared_line_counts_match_the_tree():
+    """A document that quotes a size has to be able to be wrong about it."""
+    problems = []
+    for rel in DOCS:
+        doc = _doc(rel)
+        if doc is None:
+            continue
+        for num, body in _directives(doc[1]):
+            words = body.split()
+            if not words or words[0] != "lines":
+                continue
+            target, _, want = body.partition("=")
+            target = target.split(None, 1)[1].strip()
+            d = REPO / target
+            if not d.is_dir():
+                problems.append("%s:%d counts lines under %s, which is not a "
+                                "directory" % (rel, num, target))
+                continue
+            total = sum(len(p.read_text(encoding="utf-8").splitlines())
+                        for p in sorted(d.rglob("*.py")))
+            if total != int(want.strip()):
+                problems.append("%s:%d says %s is %s lines of Python; it is %d"
+                                % (rel, num, target, want.strip(), total))
+    assert not problems, "\n  ".join([""] + problems)
+
+
+def test_declared_test_module_count_matches_the_suite():
+    problems = []
+    actual = len(sorted((BACKEND / "tests").glob("test_*.py")))
+    for rel in DOCS:
+        doc = _doc(rel)
+        if doc is None:
+            continue
+        for num, body in _directives(doc[1]):
+            words = body.split()
+            if not words or words[0] != "testmodules":
+                continue
+            if int(words[1]) != actual:
+                problems.append("%s:%d says %s test modules; Back-End/tests "
+                                "holds %d" % (rel, num, words[1], actual))
+    assert not problems, "\n  ".join([""] + problems)
+
+
+def test_declared_paths_exist_or_are_declared_absent():
+    problems = []
+    for rel in DOCS + SCRIPTS:
+        doc = _doc(rel)
+        if doc is None:
+            continue
+        for num, body in _directives(doc[1]):
+            words = body.split()
+            if not words or words[0] not in ("path", "absent"):
+                continue
+            p = REPO / words[1]
+            if words[0] == "path" and not p.exists():
+                problems.append("%s:%d names %s, which does not exist"
+                                % (rel, num, words[1]))
+            if words[0] == "absent" and p.exists():
+                problems.append("%s:%d says %s is gone, but it exists"
+                                % (rel, num, words[1]))
+    assert not problems, "\n  ".join([""] + problems)
+
+
+#: A backticked token that is unambiguously a repository path: it carries a
+#: directory separator. A bare `metrics.json` is deliberately not matched, since
+#: it names a file inside a build directory rather than a path from the root,
+#: and guessing which would make this check noisy instead of useful. An optional
+#: `:12` or `:12-18` line reference and an optional `::symbol` suffix are
+#: stripped before the path is resolved.
+PATHISH_RE = re.compile(
+    r"`([A-Za-z0-9_.-]+/[A-Za-z0-9_./-]*"
+    r"(?::[0-9]+(?:-[0-9]+)?)?(?:::[A-Za-z0-9_]+)?)`")
+
+
+def test_backticked_paths_in_structural_documents_exist():
+    """A code map that names a file which is not there is worse than no map."""
+    problems = []
+    for rel in STRUCTURAL_DOCS:
+        doc = _doc(rel)
+        if doc is None:
+            continue
+        _, lines = doc
+        for start, para in _paragraphs(lines):
+            if _is_historical(para):
+                continue
+            for raw in PATHISH_RE.findall(para):
+                token = raw.split("::")[0]
+                token = re.sub(r":[0-9]+(?:-[0-9]+)?$", "", token)
+                token = token.rstrip("/")
+                if not token or token in PATH_EXEMPT:
+                    continue
+                if token.startswith(PATH_EXEMPT_PREFIXES):
+                    continue
+                if "<" in token or "*" in token:
+                    continue
+                candidates = [REPO / token, BACKEND / token,
+                              (REPO / rel).parent / token]
+                if any(c.exists() for c in candidates):
+                    continue
+                problems.append("%s:%d names `%s`, which does not exist"
+                                % (rel, start + para[:para.index(raw)].count("\n"),
+                                   raw))
+    assert not problems, (
+        "a document names a repository path that is not in the tree:\n  %s\n"
+        "Either fix the path, say in that paragraph that it was removed (see "
+        "HISTORICAL_MARKERS), or add it to PATH_EXEMPT with a reason."
+        % "\n  ".join(problems))
+
+
+# ------------------------------------------------- claims that went stale
+
+
+def test_retired_claims_do_not_come_back():
+    problems = []
+    for rel in DOCS:
+        doc = _doc(rel)
+        if doc is None:
+            continue
+        for start, para in _paragraphs(doc[1]):
+            if _is_historical(para):
+                continue
+            low = para.lower()
+            for claim, why in RETIRED_DOC_CLAIMS:
+                if claim.lower() in low:
+                    problems.append("%s:%d still says %r: %s"
+                                    % (rel, start, claim, why))
+    for rel in SCRIPTS:
+        doc = _doc(rel)
+        if doc is None:
+            continue
+        low = doc[0].lower()
+        for claim, why in RETIRED_DOC_CLAIMS:
+            if claim.lower() in low:
+                problems.append("%s says %r: %s"
+                                % (rel, claim, why))
+    assert not problems, (
+        "these claims were true once and are false now:\n  %s" % "\n  ".join(problems))
+
+
+def test_rebuild_notes_still_open_names_no_finished_work():
+    """A reader who follows a stale 'Still open' list redoes finished work."""
+    doc = _doc("docs/REBUILD_NOTES.md")
+    if doc is None:
+        pytest.skip("no docs/REBUILD_NOTES.md")
+    text, lines = doc
+    m = re.search(r"^#{2,4}\s*Still open\s*$", text, re.MULTILINE)
+    assert m, ("docs/REBUILD_NOTES.md has no 'Still open' heading. If it was "
+               "renamed, update this test: the list is the contract.")
+    after = text[m.end():]
+    nxt = re.search(r"^#{2,4}\s", after, re.MULTILINE)
+    section = after[:nxt.start()] if nxt else after
+    first = text[:m.start()].count("\n") + 1
+    problems = []
+    for phrase, proof in CLOSED_WORK:
+        if phrase in section and (REPO / proof).exists():
+            problems.append(
+                "the 'Still open' list below docs/REBUILD_NOTES.md:%d says %r, "
+                "but %s exists" % (first, phrase, proof))
+    assert not problems, (
+        "'Still open' names work the tree has already done:\n  %s\n"
+        "Move it to a 'Closed since this list was written' section and say "
+        "which file settles it." % "\n  ".join(problems))

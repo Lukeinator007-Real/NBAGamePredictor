@@ -79,3 +79,42 @@ describe('the backtest panel', () => {
     expect(screen.queryByText('This is a backtest, not a live record')).toBeNull();
   });
 });
+
+describe('when the bundle cannot produce the tables', () => {
+  const TIER_REASON = 'the tier bands cut the favoured side probability at 0.55, 0.60 and '
+    + '0.68, which the 0.1-wide reliability bins cannot partition';
+  const MISS_REASON = 'this segment was rebuilt from the aggregates in metrics.json, which '
+    + 'hold no per-game probability, outcome, team or date';
+  const DEGRADED = {
+    backtest: {
+      n: 4913,
+      accuracy: 0.6609,
+      end_date: '2025-12-07',
+      by_confidence_tier: { available: false, tiers: [], reason: TIER_REASON },
+      biggest_misses: { available: false, items: [], reason: MISS_REASON },
+    },
+  };
+
+  test('the strength-label section renders the reason instead of nothing', () => {
+    render(<TrackRecordPanel payload={DEGRADED} />);
+    expect(screen.getByRole('heading', { name: /how often was it right/i }))
+      .toBeInTheDocument();
+    expect(screen.getByText('This build cannot answer that question')).toBeInTheDocument();
+    expect(screen.getByText(TIER_REASON)).toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: /accuracy by strength label/i })).toBeNull();
+  });
+
+  test('the biggest-misses section renders its reason too', () => {
+    render(<TrackRecordPanel payload={DEGRADED} />);
+    expect(screen.getByRole('heading', { name: /games it got most wrong/i }))
+      .toBeInTheDocument();
+    expect(screen.getByText('This build does not carry the list')).toBeInTheDocument();
+    expect(screen.getByText(MISS_REASON)).toBeInTheDocument();
+  });
+
+  test('a bundle that does carry the tables shows no such notice', () => {
+    render(<TrackRecordPanel payload={PAYLOAD} />);
+    expect(screen.queryByText('This build cannot answer that question')).toBeNull();
+    expect(screen.queryByText('This build does not carry the list')).toBeNull();
+  });
+});
