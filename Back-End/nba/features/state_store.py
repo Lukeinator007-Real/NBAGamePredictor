@@ -352,6 +352,32 @@ def next_game_elo(ratings, last_season_by_team, team_id: int, next_season: int,
     return r, False
 
 
+#: datetime64 NaT as its int64 representation.
+_NAT_I8 = int(np.iinfo(np.int64).min)
+
+
+def _row_order_keys(dt_vals, gid_vals):
+    """Comparable sort keys reproducing `sort_values(["dt", "gameId"])`.
+
+    One tuple per row: (is_null, dt, gameId). The leading null flag reproduces
+    pandas' default `na_position="last"`, and nulls then fall through to the
+    gameId tie-break exactly as a two-key pandas sort does. Integers and
+    strings compare far faster than Timestamp objects, which is why the
+    datetime column is taken as int64 rather than iterated.
+    """
+    if getattr(dt_vals, "dtype", None) is not None and dt_vals.dtype.kind == "M":
+        raw = dt_vals.astype("int64")
+        nulls = raw == _NAT_I8
+        if nulls.any():
+            raw = np.where(nulls, 0, raw)
+        return list(zip(nulls.tolist(), raw.tolist(), gid_vals.tolist()))
+    # Object dtype, or anything else a future pandas hands back. Timestamps
+    # still compare, and a null still has to sort last.
+    nulls = pd.isna(dt_vals)
+    return [(bool(n), 0 if n else v, g)
+            for n, v, g in zip(nulls, dt_vals, gid_vals)]
+
+
 def _latest_roster(pg_team, cal_games, window, min_exp):
     """Projected roster for the team's NEXT game, from its last `window` games.
 
@@ -362,24 +388,79 @@ def _latest_roster(pg_team, cal_games, window, min_exp):
     vintage got in, so the parity sweep pins the two against each other.
     """
     recent = cal_games[-window:]
+    if not len(recent):
+        return RosterState(())
     sub = pg_team[pg_team.gameId.isin(set(recent))]
     if sub.empty:
         return RosterState(())
 
+    # WHY THIS IS NOT A GROUPBY ANY MORE (round 2, regression 27). The previous
+    # implementation called set_index twice per player and sort_values once per
+    # player, which is about eight pandas calls per player on a frame of at
+    # most `window` games. It cost 20 ms per call, and the train/serve parity
+    # sweep that makes 8,494 of them took 172 seconds of a test loop that used
+    # to take 8. This is also the serving path, so the same cost was being paid
+    # 60 times per prediction.
+    #
+    # The arithmetic is deliberately unchanged, down to the floating-point
+    # operations: each player still gets a length-`window` vector in CALENDAR
+    # order with absences as zeros, and the mean is still numpy's reduction
+    # over that vector, so the sums associate in exactly the same order as
+    # `reindex(recent).fillna(0.0).mean()` did. The sweep and the 210 golden
+    # serving vectors in tests/fixtures/serving_parity_golden.json are what
+    # prove it, and both are unmoved.
+    k = len(recent)
+    pos = {gid: i for i, gid in enumerate(recent)}
+    pids = sub["personId"].to_numpy()
+    gids = sub["gameId"].to_numpy()
+    mins_col = sub["minutes"].to_numpy(dtype="float64", copy=True)
+    played_col = sub["played"].to_numpy(dtype="float64", copy=True)
+    # fillna(0.0) ran AFTER the reindex, so a row that exists with a null in it
+    # is a zero exactly as a missing game is.
+    mins_col[np.isnan(mins_col)] = 0.0
+    played_col[np.isnan(played_col)] = 0.0
+
+    windows = {}
+    for r in range(len(pids)):
+        pid = pids[r]
+        pair = windows.get(pid)
+        if pair is None:
+            pair = windows[pid] = (np.zeros(k), np.zeros(k))
+        i = pos[gids[r]]
+        pair[0][i] = mins_col[r]
+        pair[1][i] = played_col[r]
+
+    # The identifying row is the player's latest appearance in the window, by
+    # (dt, gameId) with nulls last, which is what `sort_values(["dt",
+    # "gameId"]).iloc[-1]` selected. The ordering key is compared directly
+    # rather than by sorting the subframe once per player.
+    keys = _row_order_keys(sub["dt"].to_numpy(), gids)
+    best = {}
+    for r in range(len(pids)):
+        pid = pids[r]
+        prev = best.get(pid)
+        if prev is None or keys[r] > prev[0]:
+            best[pid] = (keys[r], r)
+
+    first = sub["firstName"].to_numpy()
+    last_name = sub["lastName"].to_numpy()
+    gs36 = sub["gs36_post"].to_numpy(dtype="float64")
+    pm36 = sub["pm36_post"].to_numpy(dtype="float64")
+
     slots = []
-    for pid, grp in sub.groupby("personId"):
-        # Absences count as zeros: reindex onto the team's calendar, not the
-        # player's own appearances. This is the whole availability signal.
-        mins = grp.set_index("gameId").minutes.reindex(recent).fillna(0.0)
-        played = grp.set_index("gameId").played.reindex(recent).fillna(0.0)
+    # groupby("personId") yielded players in personId order, and the sort below
+    # is stable, so iterating the keys sorted keeps the display order of two
+    # players on identical projected minutes exactly as it was.
+    for pid in sorted(windows):
+        mins, played = windows[pid]
         exp_min = float(mins.mean())
         if exp_min <= min_exp:
             continue
-        last = grp.sort_values(["dt", "gameId"]).iloc[-1]
-        name = f"{last.firstName} {last.lastName}".strip()
+        r = best[pid][1]
+        name = f"{first[r]} {last_name[r]}".strip()
         slots.append(PlayerSlot(person_id=int(pid), name=name,
                                 exp_min=exp_min, part=float(played.mean()),
-                                gs36=float(last.gs36_post), pm36=float(last.pm36_post)))
+                                gs36=float(gs36[r]), pm36=float(pm36[r])))
     slots.sort(key=lambda s: -s.exp_min)
     return RosterState(tuple(slots))
 

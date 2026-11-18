@@ -172,10 +172,17 @@ MAX_UNAVAILABLE_PER_SIDE = 40
 
 #: Batch cap. Two reviewers asked for a batch route and both named roughly this
 #: number: 32 covers any single night's slate (the league never plays more than
-#: 15 games in a day) with headroom, and at the measured 1.9ms per prediction a
-#: full batch is about 60ms of work, so the cap is about bounding the RESPONSE
-#: and the worst-case request rather than about protecting the model. The byte
-#: cap in MAX_CONTENT_BYTES still applies on top of this and is checked first.
+#: 15 games in a day) with headroom, and at the measured p50 of 1.0 ms per
+#: prediction a full batch is about 32 ms of work, so the cap is about bounding
+#: the RESPONSE and the worst-case request rather than about protecting the
+#: model. The byte cap in MAX_CONTENT_BYTES still applies and is checked first.
+#:
+#: The 1.0 ms figure is measured, not asserted: it is the p50 over 300 requests
+#: after warmup on the development machine, and tests/test_performance_budget.py
+#: is what keeps it from drifting. An earlier version of this comment said
+#: "1.9ms per prediction" while docs/REBUILD_NOTES.md said "p50 0.9 ms", two
+#: figures for the same quantity in one repository with nothing measuring
+#: either.
 MAX_BATCH_MATCHUPS = 32
 
 #: Tolerance for the explanation identity, passed explicitly rather than left
@@ -377,35 +384,110 @@ def _num(x, nd=None):
     return round(v, nd) if nd is not None else v
 
 
+#: Bounds for the finiteness test in _coerce_node. The chained comparison
+#: `-_INF < v < _INF` is false for NaN, inf and -inf alike and costs no
+#: function call, which math.isfinite does at every one of the 483 nodes.
+_INF = float("inf")
+
+
+def _trail_path(trail):
+    """A dotted field path from a descent trail. Called only on a real null.
+
+    Segments are dict keys as strings and list indices as integers, so the
+    walk itself allocates nothing but a list append and a pop per node. The
+    f-string this replaces was built at EVERY node, 483 of them per request,
+    to name a field list that is empty on every healthy response: measured at
+    221 microseconds a request, 31 percent of the route, for 0 bytes of output.
+    """
+    parts = []
+    for seg in trail:
+        if isinstance(seg, int):
+            parts.append("[" + str(seg) + "]")
+        elif parts:
+            parts.append("." + seg)
+        else:
+            parts.append(seg)
+    return "".join(parts) or "<root>"
+
+
+def _coerce_node(obj, trail, nulled):
+    """One node of _coerce_json. `trail` is pushed and popped, never formatted.
+
+    The dispatch is on exact type first, because the overwhelming majority of
+    nodes in a response are builtin str, float, int, bool, None, dict and list,
+    and the isinstance chain underneath it existed only for the numpy scalars
+    and tuples that a few of them really are.
+    """
+    t = type(obj)
+    if t is str or obj is None:
+        return obj
+    if t is float:
+        if not -_INF < obj < _INF:                     # NaN, inf, -inf
+            nulled.append(_trail_path(trail))
+            return None
+        return obj
+    if t is bool or t is int:
+        return obj
+    if t is dict:
+        clean = {}
+        push, pop = trail.append, trail.pop
+        for k, v in obj.items():
+            push(k)
+            clean[k] = _coerce_node(v, trail, nulled)
+            pop()
+        return clean
+    if t is list:
+        clean = []
+        push, pop = trail.append, trail.pop
+        for i, v in enumerate(obj):
+            push(i)
+            clean.append(_coerce_node(v, trail, nulled))
+            pop()
+        return clean
+
+    # Everything that is not an exact builtin: numpy scalars, tuples, dict and
+    # list subclasses, Decimal, enums.
+    if isinstance(obj, dict):
+        clean = {}
+        for k, v in obj.items():
+            trail.append(str(k))
+            clean[k] = _coerce_node(v, trail, nulled)
+            trail.pop()
+        return clean
+    if isinstance(obj, (list, tuple)):
+        clean = []
+        for i, v in enumerate(obj):
+            trail.append(i)
+            clean.append(_coerce_node(v, trail, nulled))
+            trail.pop()
+        return clean
+    if isinstance(obj, (bool, np.bool_)):
+        return bool(obj)
+    if isinstance(obj, (int, np.integer)):
+        return int(obj)
+    if isinstance(obj, (float, np.floating)):
+        v = float(obj)
+        if not math.isfinite(v):
+            nulled.append(_trail_path(trail))
+            return None
+        return v
+    return obj
+
+
 def _coerce_json(obj, path="", nulled=None):
     """Deep copy of `obj` with every non-finite number replaced by None.
 
     Returns (clean, nulled_field_paths). numpy scalars are normalised too:
     np.float64("nan") is a float subclass, so json.dumps would write it as a
     bare NaN exactly like a builtin float.
+
+    The field paths are built LAZILY, only for a value that is actually nulled.
+    See _trail_path.
     """
     if nulled is None:
         nulled = []
-    if isinstance(obj, dict):
-        clean = {}
-        for k, v in obj.items():
-            child = f"{path}.{k}" if path else str(k)
-            clean[k] = _coerce_json(v, child, nulled)[0]
-        return clean, nulled
-    if isinstance(obj, (list, tuple)):
-        return ([_coerce_json(v, f"{path}[{i}]", nulled)[0]
-                 for i, v in enumerate(obj)], nulled)
-    if isinstance(obj, (bool, np.bool_)):
-        return bool(obj), nulled
-    if isinstance(obj, (int, np.integer)):
-        return int(obj), nulled
-    if isinstance(obj, (float, np.floating)):
-        v = float(obj)
-        if not math.isfinite(v):
-            nulled.append(path or "<root>")
-            return None, nulled
-        return v, nulled
-    return obj, nulled
+    trail = [path] if path else []
+    return _coerce_node(obj, trail, nulled), nulled
 
 
 def _emit(payload, status=200, annotate=True):
@@ -556,20 +638,29 @@ def _baseline_distance(p_home, base):
     }
 
 
-def _sigma_rows(x, spec, meta):
-    """Per-feature standardised distance from the TRAINING mean.
+def _sigma_scan(x, spec, meta):
+    """Per-feature standardised distance from the TRAINING mean, cheaply.
 
     sigma_j = (x_j - scaler_mean_j) / scaler_scale_j, which is literally the
     number the fitted pipeline feeds its logistic, so "how far outside the
     fitted range is this input" needs no new artifact: both statistics are
-    already in metadata.json. Returns (rows, unscored_feature_names).
+    already in metadata.json.
+
+    This half computes only the arithmetic: (name, value, mean, sd, z) per
+    scored feature, plus the names of the features no scaler statistic covers.
+    _sigma_row() below turns one of those into the published twelve-field row.
+    The split is the point: the route used to build all nine rows, nested
+    `in_support_range` dicts and all, on every request in order to publish an
+    empty `features` list and two scalars, which is 614 bytes of output for
+    nine dictionary constructions. Rows are now built only for the features
+    that are actually out of support, which on a healthy request is none.
     """
-    thr = float(EXTRAPOLATION_SIGMA_THRESHOLD)
     mean = meta.get("scaler_mean") or {}
     scale = meta.get("scaler_scale") or {}
-    rows, unscored = [], []
+    scan, unscored = [], []
+    n = len(x)
     for i, name in enumerate(spec.names):
-        v = _num(x[i]) if i < len(x) else None
+        v = _num(x[i]) if i < n else None
         m = _num(mean.get(name))
         sd = _num(scale.get(name))
         if v is None or m is None or sd is None or sd <= 0.0:
@@ -577,27 +668,32 @@ def _sigma_rows(x, spec, meta):
             # distance. Say so by name rather than quietly scoring it 0.
             unscored.append(name)
             continue
-        z = (v - m) / sd
-        try:
-            feat = spec.by_name(name)
-            group, desc = feat.group, feat.description
-        except KeyError:                       # pragma: no cover - spec drift
-            group, desc = None, ""
-        rows.append({
-            "name": name,
-            "group": group,
-            "description": desc,
-            "value": _num(v, 4),
-            "training_mean": _num(m, 4),
-            "training_sd": _num(sd, 4),
-            "sigma": _num(z, 2),
-            "abs_sigma": _num(abs(z), 2),
-            "sigma_past_threshold": _num(max(abs(z) - thr, 0.0), 2),
-            "direction": "above" if z >= 0 else "below",
-            "in_support_range": {"low": _num(m - thr * sd, 4),
-                                 "high": _num(m + thr * sd, 4)},
-        })
-    return rows, unscored
+        scan.append((name, v, m, sd, (v - m) / sd))
+    return scan, unscored
+
+
+def _sigma_row(entry, spec, thr):
+    """One published out-of-support row. Built only when it is going to ship."""
+    name, v, m, sd, z = entry
+    try:
+        feat = spec.by_name(name)
+        group, desc = feat.group, feat.description
+    except KeyError:                           # pragma: no cover - spec drift
+        group, desc = None, ""
+    return {
+        "name": name,
+        "group": group,
+        "description": desc,
+        "value": _num(v, 4),
+        "training_mean": _num(m, 4),
+        "training_sd": _num(sd, 4),
+        "sigma": _num(z, 2),
+        "abs_sigma": _num(abs(z), 2),
+        "sigma_past_threshold": _num(max(abs(z) - thr, 0.0), 2),
+        "direction": "above" if z >= 0 else "below",
+        "in_support_range": {"low": _num(m - thr * sd, 4),
+                             "high": _num(m + thr * sd, 4)},
+    }
 
 
 def _extrapolation(x, spec, meta):
@@ -616,11 +712,18 @@ def _extrapolation(x, spec, meta):
     threshold. See spec.EXTRAPOLATION_SIGMA_THRESHOLD for why 4.0.
     """
     thr = float(EXTRAPOLATION_SIGMA_THRESHOLD)
-    rows, unscored = _sigma_rows(x, spec, meta)
-    scored = [r for r in rows if r["abs_sigma"] is not None]
-    out = sorted([r for r in scored if r["abs_sigma"] > thr],
-                 key=lambda r: -r["abs_sigma"])
-    worst = max(scored, key=lambda r: r["abs_sigma"]) if scored else None
+    scan, unscored = _sigma_scan(x, spec, meta)
+
+    # The published `abs_sigma` is rounded to two decimals and the threshold
+    # test has always been made against the rounded value, so a raw 4.001 is
+    # inside support. That boundary is kept exactly, which is why the sort key
+    # below is the rounded figure rather than the raw one.
+    graded = [(round(abs(e[4]), 2), e) for e in scan]
+    out_entries = sorted([g for g in graded if g[0] > thr], key=lambda g: -g[0])
+    out = [_sigma_row(e, spec, thr) for _, e in out_entries]
+    worst_abs, worst_entry = max(graded, key=lambda g: g[0]) if graded else (None, None)
+    worst = ({"name": worst_entry[0], "abs_sigma": worst_abs}
+             if worst_entry is not None else None)
     if out:
         phrases = [r["name"] + " is " + str(r["abs_sigma"])
                    + " training standard deviations "
@@ -1203,11 +1306,8 @@ def _player_rows(side, st, tid, totals):
         "not_listed_minute_share": _num(unlisted_share, 4),
         "not_listed_contribution": _num(unlisted_contribution, 3),
         "replacement_gs36": _num(config.REPLACEMENT_GS36, 2),
-        "basis": ("minute_share is the slot's share of the whole roster's "
-                  "projected minutes and contribution is that share times the "
-                  "rating of whoever plays those minutes, which are the two "
-                  "vectors the model's talent figure is built from, so the "
-                  "rows sum to talent"),
+        "basis": ("contribution is minute_share times the rating of whoever "
+                  "plays those minutes, so the rows sum to talent"),
     }
     return rows
 

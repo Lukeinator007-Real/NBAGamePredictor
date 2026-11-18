@@ -182,12 +182,25 @@ def _assert_swept_clean(result, min_compared):
         + "\nworst absolute deltas: " + repr(result["worst"]))
 
 
+@pytest.mark.slow
 @pytest.mark.skipif(not INTERIM_READY, reason="interim artifacts not built")
 def test_serving_rollup_reproduces_training_rollup_exhaustively():
     """EVERY team-game from SWEEP_FROM_SEASON, all six aggregates.
 
-    About 8,494 comparisons, seconds to run. This replaced a sample of 4 to 16
-    team-games on 4 of the 6 aggregates at a 1e-6 tolerance.
+    About 8,494 comparisons. This replaced a sample of 4 to 16 team-games on 4
+    of the 6 aggregates at a 1e-6 tolerance.
+
+    WHAT IT COSTS, honestly, because the docstring used to say "seconds to run"
+    and that stopped being true without anyone editing it. Measured on the
+    development machine with the interim pickles present: 171.7 s at commit
+    704e372, and 10.5 s now that `state_store._latest_roster` no longer
+    calls `set_index` twice and `sort_values` once per player. It is the
+    slowest test in the suite either way, it is gated on the interim pickles so
+    CI skips it, and the whole cost therefore falls on the one machine that can
+    run it. The `slow` marker is there so somebody iterating can say
+    `-m "not slow"` and get the rest of the file; it is NOT a suggestion to
+    leave it out of a run that is about to be committed, because this is the
+    train/serve parity guarantee and it is the reason D1 cannot come back.
     """
     from nba.features.gameframe import load_spine
 

@@ -1,0 +1,324 @@
+"""A latency and response-size budget for /api/predict.
+
+WHY THIS FILE EXISTS. Round 1 asked for it and nobody built it. Between the
+rounds the only published speed number in the project regressed by about 2x,
+p50 0.95 ms to 2.01 ms on the reviewer's machine, and 537 tests noticed
+nothing, because not one of them contained a timing assertion. The body grew
+from 9.4 KB to 13.4 KB over the same window with no ceiling anywhere. The cause
+of both was the same: nothing in the repository had an opinion about either
+quantity, so neither had to be argued for.
+
+HOW A TIMING TEST HERE AVOIDS BEING FLAKY. Three things, in order of how much
+they matter.
+
+1. The assertion is on the MINIMUM of many requests, not the mean or a high
+   percentile. Load, a noisy neighbour on a shared runner and a garbage
+   collection pause can only push a measurement UP, so the floor over a few
+   hundred requests is the quantity that moves when the code gets slower and
+   stays put when the machine is busy. A p50 budget is also asserted, three
+   times looser, as a net for a regression that is slow on every request.
+2. The budget is scaled by a measured MACHINE FACTOR rather than being an
+   absolute number of milliseconds. `_reference_seconds()` times a fixed
+   interpreter-bound loop; the budget is multiplied by how much slower that
+   loop is here than on the machine the budgets were set on. This is not
+   theoretical: during development this file's own reference loop measured
+   0.0091 s on an idle machine and 0.0193 s on the same machine under load,
+   and the route's floor moved 0.90 ms to 1.85 ms with it, which is 1.9x
+   against the factor's 2.1x.
+3. The warmup is explicit and generous, so the first-request bundle load,
+   the import of the JSON encoder and the CPU's own ramp are all outside the
+   measurement.
+
+WHAT THE BUDGETS ARE WORTH. The floor budget is twice the figure measured when
+it was set, so it catches a 2x regression, which is the size of the one that
+happened. It does not catch a 20 percent regression, and it is not meant to:
+a budget that tight on a laptop and a shared CI runner at once does not exist.
+The two deterministic tests at the bottom of this file are the precise half of
+this pair, and they cost no timing at all.
+"""
+from __future__ import annotations
+
+import json
+import statistics
+import time
+
+import pytest
+
+app_module = None
+IMPORT_PROBLEM = None
+try:
+    from api import app as app_module          # noqa: F401  (namespace package)
+except Exception as exc:                        # pragma: no cover - env dependent
+    IMPORT_PROBLEM = f"{type(exc).__name__}: {exc}"
+
+BUNDLE_PROBLEM = None
+if app_module is None:
+    BUNDLE_PROBLEM = IMPORT_PROBLEM
+else:
+    try:
+        app_module.get_bundle()
+    except Exception as exc:
+        BUNDLE_PROBLEM = f"{type(exc).__name__}: {exc}"
+
+needs_app = pytest.mark.skipif(
+    app_module is None,
+    reason=f"api.app could not be imported ({IMPORT_PROBLEM})")
+
+needs_bundle = pytest.mark.skipif(
+    BUNDLE_PROBLEM is not None,
+    reason=f"artifact bundle unavailable, so the API cannot serve ({BUNDLE_PROBLEM})")
+
+# --------------------------------------------------------------------------
+# The budgets, and the measurements they were set from.
+# --------------------------------------------------------------------------
+
+#: `_reference_seconds()` on the development machine, idle, 2026-11-18.
+#: Python 3.14, Windows. Re-measure this when the budgets are next revised,
+#: and say on what.
+REFERENCE_SECONDS = 0.0091
+
+#: Never scale the budget DOWN on a faster machine: a fast machine gets a
+#: tighter effective budget than the one the numbers were set on, which would
+#: turn a hardware upgrade into a test failure. And do not let an absurdly
+#: slow reading disable the test altogether.
+MACHINE_FACTOR_CAP = 6.0
+
+#: Measured floor over 300 requests after warmup, on the machine above: 0.89 to
+#: 1.00 ms across runs. The budget is 2x the top of that, so it catches a
+#: doubling and tolerates ordinary variation.
+PREDICT_FLOOR_BUDGET_MS = 2.0
+
+#: Measured p50 over the same runs: 0.99 to 1.54 ms. Three times the top of
+#: that, because a percentile on a shared runner is a noisy statistic and this
+#: assertion exists only to catch a regression that is slow on EVERY request.
+PREDICT_P50_BUDGET_MS = 4.5
+
+#: Measured body, compact JSON, DEN at home to BOS with no overrides:
+#: 13,929 bytes. The reviewer measured 9.4 KB at 4be4a16 and 13.4 KB at
+#: e7412c2, a 43 percent growth nothing had an opinion about. 15,000 is about
+#: 8 percent of headroom: a new field is fine, another 40 percent is not, and
+#: raising this number is meant to be a decision somebody writes down.
+PREDICT_BODY_BUDGET_BYTES = 15000
+
+#: Requests timed, and requests thrown away first.
+SAMPLES = 300
+WARMUP = 60
+
+
+def _reference_work():
+    """A fixed interpreter-bound loop. No imports, no allocation to speak of."""
+    total = 0
+    for i in range(200000):
+        total += i * i % 7
+    return total
+
+
+def _reference_seconds(reps=7):
+    """The best of `reps` runs of the reference loop. Best, not mean: the same
+    argument as for the latency floor."""
+    best = None
+    for _ in range(reps):
+        t0 = time.perf_counter()
+        _reference_work()
+        dt = time.perf_counter() - t0
+        if best is None or dt < best:
+            best = dt
+    return best
+
+
+def _machine_factor():
+    return min(MACHINE_FACTOR_CAP,
+               max(1.0, _reference_seconds() / REFERENCE_SECONDS))
+
+
+@pytest.fixture()
+def client():
+    app_module.app.config.update(TESTING=True)
+    return app_module.app.test_client()
+
+
+def _timed_predict(client, body, n=SAMPLES, warmup=WARMUP):
+    """(sorted millisecond timings, last response body) for n POSTs."""
+    for _ in range(warmup):
+        client.post("/api/predict", json=body)
+    times = []
+    payload = b""
+    for _ in range(n):
+        t0 = time.perf_counter()
+        resp = client.post("/api/predict", json=body)
+        times.append((time.perf_counter() - t0) * 1000.0)
+        assert resp.status_code == 200, resp.get_data(as_text=True)[:300]
+        payload = resp.get_data()
+    times.sort()
+    return times, payload
+
+
+# --------------------------------------------------------------------------
+# The budgets.
+# --------------------------------------------------------------------------
+
+@needs_app
+@needs_bundle
+def test_predict_stays_inside_its_latency_budget(client):
+    factor = _machine_factor()
+    times, _ = _timed_predict(client, {"homeTeam": "DEN", "awayTeam": "BOS"})
+    floor = times[0]
+    p50 = times[len(times) // 2]
+    p95 = times[int(0.95 * len(times))]
+    detail = ("floor %.3f ms, p50 %.3f ms, p95 %.3f ms, mean %.3f ms over %d "
+              "requests; machine factor %.2f against a reference of %.4f s"
+              % (floor, p50, p95, statistics.mean(times), len(times), factor,
+                 REFERENCE_SECONDS))
+
+    assert floor <= PREDICT_FLOOR_BUDGET_MS * factor, (
+        "POST /api/predict is over its floor budget of %.2f ms: %s. The floor "
+        "is the statistic load cannot inflate, so this is the route getting "
+        "slower, not the machine getting busier. If the slowdown is wanted, "
+        "raise PREDICT_FLOOR_BUDGET_MS and say in the commit what was bought "
+        "with it." % (PREDICT_FLOOR_BUDGET_MS * factor, detail))
+
+    assert p50 <= PREDICT_P50_BUDGET_MS * factor, (
+        "POST /api/predict is over its p50 budget of %.2f ms: %s"
+        % (PREDICT_P50_BUDGET_MS * factor, detail))
+
+
+@needs_app
+@needs_bundle
+def test_predict_stays_inside_its_response_size_budget(client):
+    resp = client.post("/api/predict",
+                       json={"homeTeam": "DEN", "awayTeam": "BOS"})
+    assert resp.status_code == 200
+    size = len(resp.get_data())
+    assert size <= PREDICT_BODY_BUDGET_BYTES, (
+        "the /api/predict body is %d bytes against a budget of %d. The body "
+        "grew 43 percent between review rounds with no ceiling anywhere, "
+        "which is what this number is for. Raise it deliberately or send less."
+        % (size, PREDICT_BODY_BUDGET_BYTES))
+
+
+@needs_app
+@needs_bundle
+def test_a_marked_out_roster_does_not_blow_the_budget(client):
+    """The expensive path: overrides, and the extrapolation block populated."""
+    factor = _machine_factor()
+    body = client.post("/api/predict",
+                       json={"homeTeam": "DEN", "awayTeam": "BOS"}).get_json()
+    ids = [p["person_id"] for p in body["players"]
+           if p["side"] == "home" and p["person_id"] is not None][:4]
+    times, payload = _timed_predict(
+        client, {"homeTeam": "DEN", "awayTeam": "BOS",
+                 "overrides": {"homeUnavailable": ids}},
+        n=120, warmup=30)
+    # Four players out populates `extrapolation.features`, so this path really
+    # does build the rows the healthy path no longer builds.
+    assert times[0] <= PREDICT_FLOOR_BUDGET_MS * 1.5 * factor, (
+        "four mark-outs cost %.3f ms at the floor against a budget of %.2f"
+        % (times[0], PREDICT_FLOOR_BUDGET_MS * 1.5 * factor))
+    assert len(payload) <= PREDICT_BODY_BUDGET_BYTES * 1.4, (
+        "the marked-out body is %d bytes" % len(payload))
+
+
+# --------------------------------------------------------------------------
+# The deterministic half. No timing, so these cannot flake, and they pin the
+# two specific fixes rather than their consequence.
+# --------------------------------------------------------------------------
+
+@needs_app
+def test_coerce_json_builds_no_field_path_on_a_healthy_payload(monkeypatch):
+    """_coerce_json used to build an f-string path at EVERY node.
+
+    483 nodes a request, measured at 221 microseconds and 31 percent of the
+    route, to name a field list that is empty on every healthy response. The
+    path is now built only for a value that is actually nulled.
+    """
+    calls = []
+    real = app_module._trail_path
+    monkeypatch.setattr(app_module, "_trail_path",
+                        lambda trail: calls.append(list(trail)) or real(trail))
+
+    clean, nulled = app_module._coerce_json(
+        {"a": 1.5, "b": {"c": [1, 2.0, "x", True, None]}, "d": [{"e": 0.25}]})
+    assert nulled == []
+    assert calls == [], (
+        "a path was built for a payload with nothing to null: " + repr(calls))
+
+    # And it is still built, correctly, when there is something to name.
+    clean, nulled = app_module._coerce_json(
+        {"a": 1.5, "b": {"c": [1.0, float("nan")]}})
+    assert nulled == ["b.c[1]"]
+    assert clean["b"]["c"] == [1.0, None]
+    assert len(calls) == 1
+
+
+@needs_app
+def test_coerce_json_still_names_every_shape_of_nulled_field():
+    """The laziness must not cost the paths their accuracy."""
+    clean, nulled = app_module._coerce_json({
+        "top": float("inf"),
+        "nest": {"deep": {"x": float("-inf")}},
+        "arr": [1.0, {"y": float("nan")}, [float("nan")]],
+    })
+    assert sorted(nulled) == ["arr[1].y", "arr[2][0]", "nest.deep.x", "top"]
+    assert clean["top"] is None
+    assert clean["nest"]["deep"]["x"] is None
+
+    # A bare scalar at the root, and an explicit prefix, both still work.
+    assert app_module._coerce_json(float("nan"))[1] == ["<root>"]
+    assert app_module._coerce_json(float("nan"), "prefix")[1] == ["prefix"]
+
+
+@needs_app
+@needs_bundle
+def test_the_extrapolation_block_builds_no_rows_when_nothing_is_out_of_support():
+    """_sigma_rows built nine twelve-field rows on every request to publish an
+    empty `features` list and two scalars."""
+    b = app_module.get_bundle()
+    calls = []
+    real = app_module._sigma_row
+
+    def counting(entry, spec, thr):
+        calls.append(entry[0])
+        return real(entry, spec, thr)
+
+    app_module._sigma_row = counting
+    try:
+        with app_module.app.test_client() as client:
+            body = client.post("/api/predict",
+                               json={"homeTeam": "DEN", "awayTeam": "BOS"}).get_json()
+    finally:
+        app_module._sigma_row = real
+
+    ext = body["extrapolation"]
+    assert ext["is_extrapolated"] is False
+    assert ext["features"] == []
+    assert calls == [], (
+        "rows were built for features that are not out of support: " + repr(calls))
+    # The two scalars the healthy response does publish are still there.
+    assert ext["max_abs_sigma"] is not None
+    assert ext["max_abs_sigma_feature"] in b.spec.names
+
+
+@needs_app
+@needs_bundle
+def test_the_extrapolation_block_still_describes_a_real_excursion():
+    """The gating must not cost an out-of-support request its report."""
+    with app_module.app.test_client() as client:
+        body = client.post("/api/predict",
+                           json={"homeTeam": "DEN", "awayTeam": "BOS"}).get_json()
+        ids = [p["person_id"] for p in body["players"]
+               if p["side"] == "home" and p["person_id"] is not None][:4]
+        out = client.post("/api/predict",
+                          json={"homeTeam": "DEN", "awayTeam": "BOS",
+                                "overrides": {"homeUnavailable": ids}}).get_json()
+
+    ext = out["extrapolation"]
+    assert ext["is_extrapolated"] is True, json.dumps(ext)[:400]
+    assert ext["features"], "an extrapolating request published no rows"
+    for row in ext["features"]:
+        assert row["abs_sigma"] > ext["threshold_sigma"]
+        for key in ("name", "group", "description", "value", "training_mean",
+                    "training_sd", "sigma", "sigma_past_threshold",
+                    "direction", "in_support_range"):
+            assert key in row, "a published row lost the field " + key
+    # The worst feature is one of the published ones, as it was before.
+    assert ext["max_abs_sigma_feature"] == ext["features"][0]["name"]
