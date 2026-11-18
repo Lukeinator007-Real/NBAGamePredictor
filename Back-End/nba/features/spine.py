@@ -66,6 +66,30 @@ def build_spine(min_season: int = config.MIN_SEASON_TEAM, verbose: bool = True) 
     n1 = len(ts)
 
     # --- Gate 2: drop placeholder games with no real result ---
+    #
+    # THE SEVEN MISSING 2024 GAMES, measured rather than assumed. Season 2024
+    # ends up with 1,223 regular-season games against 1,230 for 2021, 2022 and
+    # 2023. All seven are accounted for, and only two of them are this gate:
+    #
+    #   FIVE ARE ABSENT FROM THE SOURCE. Games.csv holds 1,225 regular-season
+    #   rows for season_start 2024 and their sequence numbers run 1..1230 with
+    #   exactly five gaps: 0022400524, 0022400532, 0022400537, 0022400538 and
+    #   0022400617. The games bracketing each gap are dated between 2025-01-09
+    #   and 2025-01-22, and the per-team deficits fall on the Lakers and the
+    #   Hornets (two each) and on the Clippers, Spurs, Rockets, Hawks, Bucks
+    #   and Pelicans (one each), so eight teams finish on 80 or 81 games. The
+    #   rows are not in the file, so no gate here can be responsible for them.
+    #
+    #   TWO ARE DROPPED HERE. 0022400627 (Washington at Utah, 2025-03-19) and
+    #   0022400988 (Orlando at San Antonio, 2025-04-01) are present in
+    #   Games.csv with homeScore 0 and awayScore 0, carry a populated `winner`
+    #   and a null attendance, have TeamStatistics rows whose numMinutes and
+    #   every box-score column are null, and have zero PlayerStatistics rows.
+    #   There is no result to model, so this gate is right to drop them.
+    #
+    # WHY the five are absent from the source is a question about the upstream
+    # dataset, not about this code, and nothing in the data establishes it, so
+    # it is not asserted here. See the report accompanying this change.
     scores = g[["gameId", "homeScore", "awayScore", "attendance", "arenaId",
                 "hometeamId", "awayteamId"]]
     ts = ts.merge(scores, on="gameId", how="inner", validate="many_to_one")

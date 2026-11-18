@@ -132,10 +132,120 @@ HOLDOUT_IN_SAMPLE_LIMITATION = (
 #:
 #: Lower (3 sigma) would fire on inputs with real support; higher (5 sigma)
 #: would pass the two-players-out case, which is the one users reach in two
-#: clicks. A tighter test is possible once the build writes each feature's
-#: observed training min, max and percentiles into `feature_spec.json`, which
-#: this threshold is a stand-in for until then.
+#: clicks.
+#:
+#: IT IS A STAND-IN, AND IT MISSES IN BOTH DIRECTIONS. Measured on the 30,371
+#: fitted rows, the four-sigma band is WIDER than the data for D_elo (by
+#: 25.684), D_pm (0.478) and D_b2b (0.967), so the published in-support range
+#: admits values no training row ever took, and D_b2b's band runs -2.236 to
+#: 1.967 on a feature whose only values are -1, 0 and +1, which makes the guard
+#: structurally blind to it. It is NARROWER than the data on the other six, so
+#: it labels real training rows out of support. The build now persists the
+#: actual observed min and max per feature (see OBSERVED_RANGE_KEY below) and
+#: `support_range` prefers it; the sigma band remains the fallback for a bundle
+#: built before that key existed.
 EXTRAPOLATION_SIGMA_THRESHOLD = 4.0
+
+#: ---------------------------------------------------------------------------
+#: The observed training range, persisted per build
+#: ---------------------------------------------------------------------------
+#:
+#: Written by the build into `feature_spec.json` and into `metadata.json` under
+#: this key. ADDITIVE AND OPTIONAL: an older spec or metadata without it still
+#: loads, `support_range` falls back to the sigma band, and nothing on the
+#: serving side requires it. The duplication is deliberate: feature_spec.json
+#: is where the spec's own facts belong, and metadata.json is the file the
+#: serving loader already reads, so the out-of-support check can use the range
+#: without a loader change.
+OBSERVED_RANGE_KEY = "observed_training_range"
+
+#: Top-level key carrying this build's per-feature imputation rate, NaN share
+#: and distinct-value count. Same contract as OBSERVED_RANGE_KEY: additive,
+#: optional, and absent from every bundle built before it existed.
+IMPUTATION_KEY = "imputation"
+
+#: Which rule produced an in-support band, named in the payload so a reader can
+#: tell a measured range from a stand-in.
+SUPPORT_BASIS_OBSERVED = "observed_training_range"
+SUPPORT_BASIS_SIGMA = "sigma_band_stand_in"
+
+
+def observed_range_record(ranges: dict, n_rows: int, basis: str,
+                          measured_by: str = "nba.features.assemble.MatrixBuild.observed_range") -> dict:
+    """The payload written under OBSERVED_RANGE_KEY.
+
+    `ranges` maps feature name to {"min", "max"}; `basis` says in words which
+    rows were measured, because a range is meaningless without that.
+    """
+    return {
+        "measured_by": measured_by,
+        "rows_basis": basis,
+        "n_rows": int(n_rows),
+        "features": {name: {"min": None if r.get("min") is None else float(r["min"]),
+                            "max": None if r.get("max") is None else float(r["max"])}
+                     for name, r in ranges.items()},
+    }
+
+
+def observed_features(observed) -> dict:
+    """The per-feature mapping out of an OBSERVED_RANGE_KEY payload.
+
+    Accepts the whole record, the bare ``{name: {min, max}}`` mapping, or None,
+    so a caller never has to know which shape it was handed.
+    """
+    if not observed:
+        return {}
+    if isinstance(observed, dict) and "features" in observed:
+        feats = observed.get("features") or {}
+        return feats if isinstance(feats, dict) else {}
+    return observed if isinstance(observed, dict) else {}
+
+
+def support_range(name: str, mean=None, sd=None, observed=None,
+                  threshold: float = EXTRAPOLATION_SIGMA_THRESHOLD) -> dict:
+    """The in-support band for one feature: ``{"low", "high", "basis"}``.
+
+    The observed training range when the build persisted one for this feature,
+    because "no training row took this value" is a fact rather than a Gaussian
+    assumption. Otherwise the four-sigma band around the training mean, which
+    is what every bundle built before OBSERVED_RANGE_KEY existed carries.
+    Returns low and high as None when neither is available.
+    """
+    rec = observed_features(observed).get(name) or {}
+    lo, hi = rec.get("min"), rec.get("max")
+    if lo is not None and hi is not None:
+        return {"low": float(lo), "high": float(hi),
+                "basis": SUPPORT_BASIS_OBSERVED}
+    try:
+        m, s = float(mean), float(sd)
+    except (TypeError, ValueError):
+        return {"low": None, "high": None, "basis": SUPPORT_BASIS_SIGMA}
+    if not (s > 0):
+        return {"low": None, "high": None, "basis": SUPPORT_BASIS_SIGMA}
+    thr = float(threshold)
+    return {"low": m - thr * s, "high": m + thr * s,
+            "basis": SUPPORT_BASIS_SIGMA}
+
+
+def is_out_of_support(value, band) -> bool:
+    """True when `value` lies strictly outside the band from `support_range`.
+
+    An absent bound cannot exclude anything, so it answers False rather than
+    guessing. Strictly outside: a value equal to the observed minimum WAS
+    observed and is in support.
+    """
+    if band is None:
+        return False
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        return False
+    if v != v:                                  # NaN is a different problem
+        return False
+    lo, hi = band.get("low"), band.get("high")
+    if lo is not None and v < float(lo):
+        return True
+    return hi is not None and v > float(hi)
 
 #: The confidence tier that replaces the probability-derived adjective when the
 #: inputs leave the fitted range. It is deliberately NOT a band on the
@@ -211,8 +321,17 @@ class FeatureSpec:
                 return f
         raise KeyError(name)
 
-    def to_json(self):
-        return {
+    def to_json(self, observed=None, imputation=None):
+        """The spec as JSON, optionally with this build's measurements.
+
+        `observed` and `imputation` are ADDED under their own top-level keys
+        and nothing already in the payload moves, so a reader of an older
+        feature_spec.json and a reader of a new one see the same `names` and
+        `features`. `nba.features.state_store.feature_spec_mismatches`
+        compares only the per-feature semantic fields, so neither key can make
+        a bundle refuse to load.
+        """
+        out = {
             "names": list(self.names),
             "features": [
                 {"name": f.name, "group": f.group, "null_policy": f.null_policy,
@@ -220,6 +339,11 @@ class FeatureSpec:
                 for f in self.features
             ],
         }
+        if observed is not None:
+            out[OBSERVED_RANGE_KEY] = observed
+        if imputation is not None:
+            out[IMPUTATION_KEY] = imputation
+        return out
 
 
 def default_spec(with_continuity: bool = False) -> FeatureSpec:
