@@ -116,3 +116,60 @@ def test_shuffled_label_control(frame):
     floor = log_loss(y, np.full_like(p, base))
     assert log_loss(y, p) > floor - 0.005, "model extracted signal from shuffled labels"
     assert float(((p > 0.5).astype(int) == y).mean()) < base + 0.02
+
+
+def test_the_as_of_gate_runs_over_the_whole_frame_and_is_clean(frame):
+    """`leakcheck.as_of_violations` was dead code for two review rounds.
+
+    `docs/ARCHITECTURE_PLAN.md` step 9 specified the invariant it implements,
+    "every TeamState carries as_of and the builder asserts every contributing
+    source record is strictly earlier", the helper was written for it, and
+    nothing called it. The trainer calls it now, before a single fold is
+    fitted, and raises SystemExit on a non-zero count. This is the same call
+    over the same frame, so the gate cannot pass in the trainer and fail here.
+
+    `rows` is asserted as well as the counts: zero violations over zero rows is
+    the answer a silently emptied frame gives, and it is not the same answer.
+    Measured on the full frame: 49,524 rows, 0 violations on both sides.
+    """
+    from nba.train.leakcheck import (TRAINING_AS_OF_PAIRS,
+                                     training_frame_as_of_report)
+
+    report = training_frame_as_of_report(frame)
+    assert report["rows"] > 20000, (
+        "the training frame has " + str(report["rows"]) + " rows, so a clean "
+        "as_of report says much less than it looks like it does")
+    for as_of_col, _ in TRAINING_AS_OF_PAIRS:
+        assert report["violations"][as_of_col] == 0, (
+            as_of_col + " is dated at or after the tipoff it informs in "
+            + str(report["violations"][as_of_col]) + " rows, which means the "
+            "feature saw the game it is predicting")
+    assert report["clean"] is True
+
+
+def test_the_as_of_gate_catches_a_planted_violation(frame):
+    """A control on the gate: it must fail when there is something to find.
+
+    One row's home state is backdated to the day AFTER its own tipoff. If the
+    gate cannot see that, a clean report from it means nothing.
+    """
+    from nba.train.leakcheck import training_frame_as_of_report
+
+    planted = frame.copy()
+    first = planted.index[0]
+    planted.loc[first, "h_dt"] = (pd.to_datetime(planted.loc[first, "dt"])
+                                  + pd.Timedelta(days=1))
+    report = training_frame_as_of_report(planted)
+    assert report["violations"]["h_dt"] == 1, report
+    assert report["violations"]["a_dt"] == 0, report
+    assert report["clean"] is False
+
+
+def test_the_as_of_gate_does_not_call_an_empty_frame_clean():
+    """Zero violations over zero rows is not a pass."""
+    from nba.train.leakcheck import training_frame_as_of_report
+
+    empty = pd.DataFrame({"dt": [], "h_dt": [], "a_dt": []})
+    report = training_frame_as_of_report(empty)
+    assert report["rows"] == 0
+    assert report["clean"] is False

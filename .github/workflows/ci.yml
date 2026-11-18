@@ -15,9 +15,12 @@ name: CI
 # those inputs skip. That is expected, and it is reported rather than implied:
 # the suite prints a grouped end of run report naming every skip and its
 # reason, and Back-End/tests/conftest.py appends that report to this run's
-# summary page. NBA_MIN_EXECUTED below then fails the job if the number of
-# tests that actually executed collapses, so a change that quietly puts more
-# of the suite behind a data gate cannot pass here as green.
+# summary page. Back-End/tests/suite_ratchet.json then fails the job if the
+# number of tests collected falls, if the number skipped rises, or if the suite
+# grows past the ratchet without the ratchet being raised, so neither a change
+# that quietly puts more of the suite behind a data gate nor one that lets the
+# floor fall behind the truth can pass here as green. NBA_MIN_EXECUTED below is
+# a second, blunter floor on top of it.
 #
 # The artifact bundle is a separate case. It is committed, so the runner does
 # hold a complete bundle and does exercise every bundle gated test. It is now
@@ -50,26 +53,37 @@ jobs:
     # the one thing that used to make Linux awkward is gone.
     runs-on: windows-latest
     env:
-      # The floor on tests that must actually run their body. The run fails
-      # below it whatever the pass count says, so a change that quietly puts
-      # part of the suite behind a data gate cannot pass here as green.
+      # The floor on tests that must actually run their body, as a belt over
+      # the braces in Back-End/tests/suite_ratchet.json. The run fails below it
+      # whatever the pass count says, so a change that quietly puts part of the
+      # suite behind a data gate cannot pass here as green.
       #
-      # How this number was chosen, 2026-11-18. Measured on a checkout shaped
+      # WHY THE REAL MECHANISM MOVED OUT OF THIS FILE (round 2, regression 28).
+      # This variable read "415", chosen when 444 tests were collected, and the
+      # comment it carried called itself a ratchet whose gap was "eleven below
+      # measured". By round 2 the suite collected 537, a runner-shaped checkout
+      # executed 512, and the real slack was about 97 tests: test_api_batch.py
+      # (50) and test_bundle_format.py (47) could both have vanished entirely
+      # and this job would still have passed. The number had stopped being a
+      # floor and nothing noticed, because nothing was watching the GAP.
+      #
+      # suite_ratchet.json fixes that in the one way a number in a workflow
+      # file cannot: it fails in BOTH directions. Below `collected` means tests
+      # disappeared; more than `collected_slack` above it means the suite grew
+      # and nobody moved the ratchet, which is exactly how 415 came to sit 97
+      # low. Its two quantities are also environment independent, so the same
+      # file binds here and on the one machine that holds the data, and
+      # `NBA_RATCHET_WRITE=1 python -m pytest Back-End/tests` raises it, so the
+      # ratchet moves with a command and a commit instead of an edit somebody
+      # has to think to make.
+      #
+      # This figure is now just the executed floor the ratchet implies:
+      # collected 605 minus max_skipped 23. Measured on a checkout shaped
       # exactly like this runner (bundle present, no raw data, no interim
-      # pickles): 426 of 444 collected tests executed; the 18 skips are 10
-      # gated on the interim pickles, 5 on a pickled bundle that is no longer
-      # shipped, and 3 on the raw CSVs. The floor is 415, which is eleven below
-      # measured. The gap is deliberate on both sides: it tolerates a reviewer
-      # deleting a handful of redundant tests without a workflow edit, and it
-      # is smaller than every module in the suite that is gated on the bundle
-      # (the smallest is 14 tests), so any one of them falling behind a gate
-      # fails the job rather than quietly shrinking the evidence.
-      #
-      # It was 100 against a measured 127, set when the suite was 136 tests.
-      # The suite has since more than tripled, so 100 had stopped being a floor
-      # at all: the whole bundle gated half could have vanished and still
-      # passed. Raise this with the suite; it is a ratchet, not a constant.
-      NBA_MIN_EXECUTED: "415"
+      # pickles): 582 of 605 collected tests executed, with 13 skips gated on
+      # the interim pickles, 7 on the experiments' interim path and 3 on the
+      # raw CSVs. It was 415 against 512 before this batch.
+      NBA_MIN_EXECUTED: "582"
     steps:
       - uses: actions/checkout@v4
 

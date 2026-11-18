@@ -10,6 +10,7 @@ import pandas as pd
 
 from .. import bundle_format, config, paths
 from ..features.spec import default_spec
+from ..features.state_store import verify_bundled_feature_spec
 # The fingerprint VOCABULARY lives in `nba/provenance.py`, one level below both
 # this loader and the trainer that writes a fingerprint. It used to live here,
 # which made `nba/train/run_training.py` import the serving loader for five
@@ -18,9 +19,11 @@ from ..features.spec import default_spec
 # re-exported, so a caller that reads them off this module still works.
 from ..provenance import (BUILD_ONLY_FINGERPRINT_FIELDS,  # noqa: F401
                           CHEAP_FINGERPRINT_FIELDS, DELTA_POINTER_KEY,
+                          FP_ABSENT, FP_DRIFTED, FP_UNVERIFIABLE, FP_VERIFIED,
                           FINGERPRINT_KEY, FINGERPRINT_ROOTS,
                           FINGERPRINT_SCHEMA, KNOWN_FINGERPRINT_SCHEMAS,
-                          read_delta_build, stat_fields, utc_stamp)
+                          fingerprint_state, read_delta_build, stat_fields,
+                          utc_stamp)
 
 
 class BundleError(RuntimeError):
@@ -33,8 +36,12 @@ class BundleError(RuntimeError):
 #: written and no longer tracked in git. Back-End/tests/test_suite_honesty.py
 #: reads this tuple out of the source, so the suite's completeness check cannot
 #: drift away from what the loader actually opens.
+#:
+#: feature_spec.json joined the list when the loader started READING it. Until
+#: then the build wrote it, the offline replay harness verified against it, and
+#: the one process that answers users did not look at it (round 2, section 8B).
 REQUIRED_FILES = ("model.json", "team_state.json", "metadata.json",
-                  "metrics.json")
+                  "metrics.json", "feature_spec.json")
 
 #: The superseded pickle bundle. NEVER READ. This tuple exists so the names are
 #: declared in one place and can be refused by name, and so the suite can assert
@@ -333,12 +340,19 @@ class StateBundle:
         self.meta = json.loads((d / "metadata.json").read_text(encoding="utf-8"))
         self.metrics = json.loads((d / "metrics.json").read_text(encoding="utf-8"))
 
-        # Is the data on disk still the data this model was built from? Cheap,
-        # non-fatal, and silent for a build that carries no fingerprint.
+        # Is the data on disk still the data this model was built from? Cheap
+        # and non-fatal. It used to be SILENT for a build that carries no
+        # fingerprint, which made "no record exists" and "the record verifies"
+        # byte-identical (round 2, regression 6). `data_provenance` is the
+        # typed verdict that tells them apart, and an absent record now says so
+        # out loud at load and on every route that reports the running process.
         self.data_fingerprint = self.meta.get(FINGERPRINT_KEY)
         self.data_warnings = check_data_fingerprint(self.meta)
+        self.data_provenance = fingerprint_state(self.meta, self.data_warnings)
         for line in self.data_warnings:
             print("WARNING: " + line)
+        if self.data_provenance["state"] == FP_ABSENT:
+            print("WARNING: " + self.data_provenance["note"])
         self.spec = default_spec()
         self.teams = serving["teams"]
         self.latest_season = serving["latest_season"]
@@ -354,6 +368,31 @@ class StateBundle:
         if list(self.meta["feature_names"]) != list(self.spec.names):
             raise BundleError("feature_names in metadata do not match the live "
                               "spec, so this bundle refuses to start")
+
+        # The FULL spec comparison, not just the names (round 2, section 8B).
+        #
+        # Everything above this line checks the feature COUNT and the ordered
+        # NAMES. `feature_spec.json` also carries each feature's null_policy,
+        # prior, lo and hi, and `features/assemble.py` applies all four when it
+        # builds a vector. So changing D_talent's prior from 0.0 to 5.0 in a
+        # bundle passed every assertion this loader made while the deployed
+        # model received different inputs from the ones it was fitted on, which
+        # is the D1 defect class with a different cause. Reproduced before this
+        # change on a scratch copy: the loader loaded it happily with an empty
+        # `format_warnings`, and `verify_bundled_feature_spec` named the exact
+        # field, "D_talent.prior: bundle 5.0, live spec 0.0".
+        #
+        # The comparison function was written, documented and tested, and
+        # `nba/replay/harness.py` used it. This is the call that was missing.
+        # It fails CLOSED, like the two checks above it and for the same
+        # reason: a spec disagreement is not a degraded mode, it means the
+        # feature builder and the model are not the same deployment.
+        try:
+            verify_bundled_feature_spec(d, self.spec)
+        except ValueError as exc:
+            raise BundleError(
+                "the bundled feature spec does not match the live spec, so "
+                "this bundle refuses to start: " + str(exc)) from exc
 
         # The routes and the explanation layer index these by feature name
         # outside any try, and the out-of-support check reads the same two

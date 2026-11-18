@@ -17,6 +17,10 @@ bundle or a client.
                  training mean, and what the response is allowed to claim.
     roster.py    the player table, and the gate that refuses a degenerate
                  rotation rather than serving a confident all-zero differential.
+    matchup.py   request validation, and the whole single-matchup serving path
+                 as a dict, shared by /api/predict and /api/predict/batch.
+    errors.py    the two typed exceptions the serving path raises.
+    staleness.py how old the served state is, as a number both routes report.
 
 WHAT IS NOT IN HERE, stated so the next reader does not have to measure it.
 The route functions themselves, the bundle cache and the startup validation are
@@ -36,11 +40,12 @@ from .roster import (PLAYERS_PER_SIDE, ROSTER_NUMERIC_FIELDS, UNLISTED_STATUS,
                      _player_rows, _rotation_problem)
 from .shaping import (_coerce_json, _coerce_node, _emit, _err, _num,
                       _trail_path)
+from .staleness import state_age_days
 from .support import _extrapolation, _sigma_row, _sigma_scan
 
 __all__ = [
     "PLAYERS_PER_SIDE", "ROSTER_NUMERIC_FIELDS", "UNLISTED_STATUS",
     "_coerce_json", "_coerce_node", "_emit", "_err", "_extrapolation",
     "_num", "_player_rows", "_rotation_problem", "_sigma_row", "_sigma_scan",
-    "_trail_path",
+    "_trail_path", "state_age_days",
 ]

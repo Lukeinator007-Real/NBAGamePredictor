@@ -314,8 +314,13 @@ def pytest_collection_modifyitems(session, config, items):
     _FULL_RUN = (not narrowed) and _COLLECTED_MODULES == on_disk
 
 
-def _ratchet_lines():
-    """The ratchet verdict as report lines, plus whether the run must fail."""
+def _ratchet_lines(acct=None):
+    """The ratchet verdict as report lines, plus whether the run must fail.
+
+    `acct` exists so a test can pass its own counts. Mutating the live
+    ACCOUNTING to exercise this would corrupt the tally of the very run doing
+    the exercising, which is a funny way to test an honesty mechanism.
+    """
     if not _FULL_RUN:
         return [], False
     ratchet = _read_ratchet()
@@ -323,8 +328,9 @@ def _ratchet_lines():
         return ["", f"RATCHET UNREADABLE: {RATCHET_FILE.name} ({_RATCHET_PROBLEM}).",
                 "The suite size is therefore unguarded. Fix the file."], True
 
-    collected = ACCOUNTING["attempted"]
-    skipped = ACCOUNTING["skipped"]
+    a = ACCOUNTING if acct is None else acct
+    collected = a["attempted"]
+    skipped = a["skipped"]
     lines, bad = [], False
     ceiling = ratchet["collected"] + ratchet["collected_slack"]
 

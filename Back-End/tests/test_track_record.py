@@ -134,16 +134,32 @@ def test_tier_of_is_symmetric_about_a_half_and_monotone():
 
 
 def test_tier_bands_still_match_the_ones_the_api_prints():
-    """A drift guard, read out of api/app.py's source rather than by importing
+    """A drift guard, read out of the serving source rather than by importing
     it (importing the app pulls in flask and the bundle). If this fails, one of
     the two band tables changed: make them agree again, because a realized
     accuracy cut on different boundaries from the displayed label is a
     misleading number, not a mismatched constant.
+
+    The table moved from api/app.py to nba/api/routes/matchup.py when the
+    serving layer was decomposed, and this guard SKIPPED for one run because of
+    it. A skip is not a pass, so the source is a list of candidates and a
+    failure to find the table anywhere is a failure rather than a skip: a drift
+    guard that quietly stops running is worse than not having one.
     """
-    src = (BACKEND / "api" / "app.py").read_text(encoding="utf-8")
-    block = re.search(r"PICK_STRENGTH_BANDS\s*=\s*\((.*?)\)\n", src, re.S)
-    if not block:
-        pytest.skip("api/app.py no longer spells PICK_STRENGTH_BANDS as a literal")
+    candidates = (BACKEND / "nba" / "api" / "routes" / "matchup.py",
+                  BACKEND / "api" / "app.py")
+    block = None
+    for path in candidates:
+        if not path.is_file():
+            continue
+        src = path.read_text(encoding="utf-8")
+        block = re.search(r"PICK_STRENGTH_BANDS\s*=\s*\((.*?)\)\n", src, re.S)
+        if block:
+            break
+    assert block is not None, (
+        "none of " + repr([p.name for p in candidates]) + " spells "
+        "PICK_STRENGTH_BANDS as a literal any more, so this guard cannot read "
+        "the table the API prints. Point it at wherever the table went.")
     found = re.findall(r"\(\s*([0-9.]+|float\(\"inf\"\))\s*,\s*\"([a-z_]+)\"",
                        block.group(1))
     in_app = [(float("inf") if a.startswith("float") else float(a), b)

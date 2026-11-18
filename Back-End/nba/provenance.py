@@ -55,6 +55,86 @@ FINGERPRINT_ROOTS = {
 DELTA_POINTER_KEY = "delta_build"
 
 
+#: The four states a bundle's data provenance can be in. Two of them used to be
+#: indistinguishable (round 2, regression 6): `check_data_fingerprint` returns
+#: an empty list both when a bundle records no fingerprint at all and when the
+#: fingerprint it records verifies against the data on disk, so "we have no
+#: idea what this model was trained on" and "we checked, it matches" produced
+#: byte-identical silence. Those two are the states that most need telling
+#: apart, because the whole point of the fingerprint is to answer the question
+#: the first one cannot.
+FP_ABSENT = "absent"
+FP_VERIFIED = "verified"
+FP_DRIFTED = "drifted"
+FP_UNVERIFIABLE = "unverifiable"
+
+#: Said out loud at load and published on /api/health. It names what is not
+#: known, which is the only honest thing to say about a bundle that carries no
+#: record of its own inputs.
+#:
+#: Kept to one sentence on purpose. A response body is fetched on every user
+#: action and is not the place for a paragraph; the argument lives in this
+#: module's comments, where a reader who needs it will be.
+FP_ABSENT_NOTE = (
+    "this bundle records no fingerprint of its inputs, so nothing can tell "
+    "whether the files on disk are the ones it was trained on")
+
+
+def fingerprint_state(meta, problems=None) -> dict:
+    """A typed verdict on one bundle's data provenance. Never raises.
+
+    `problems` is whatever `nba.api.bundle.check_data_fingerprint` returned for
+    the same metadata, passed in rather than recomputed so this stays free of
+    the filesystem and of the loader.
+
+    The return value is the whole point: `state` distinguishes absent from
+    verified, which a list of problems cannot, because both are empty.
+    """
+    fp = meta.get(FINGERPRINT_KEY) if isinstance(meta, dict) else None
+    problems = [str(p) for p in (problems or [])]
+
+    if not isinstance(fp, dict) or not fp:
+        return {
+            "state": FP_ABSENT,
+            "present": False,
+            "schema": None,
+            "files_recorded": 0,
+            "delta_build": None,
+            "problems": [],
+            "note": FP_ABSENT_NOTE,
+        }
+
+    schema = fp.get("schema")
+    files = fp.get("files") if isinstance(fp.get("files"), dict) else {}
+    if schema not in KNOWN_FINGERPRINT_SCHEMAS:
+        state = FP_UNVERIFIABLE
+        note = ("this build recorded its inputs under schema " + repr(schema)
+                + ", which this loader cannot compare, so they were not "
+                  "checked")
+    elif problems:
+        state = FP_DRIFTED
+        note = ("the input files on disk do not match what this build "
+                "recorded; the differences are listed in `problems`")
+    else:
+        state = FP_VERIFIED
+        # Only the cheap fields are compared at load; sha256 and rows are
+        # recorded at build time and settle a disagreement on content without
+        # being rehashed on every process start. Said here rather than in the
+        # body, which would carry the same 180 characters on every request.
+        note = ("every recorded input file is present with the "
+                + " and ".join(CHEAP_FINGERPRINT_FIELDS) + " this build "
+                "recorded")
+    return {
+        "state": state,
+        "present": True,
+        "schema": schema,
+        "files_recorded": len(files),
+        "delta_build": fp.get(DELTA_POINTER_KEY),
+        "problems": problems,
+        "note": note,
+    }
+
+
 def utc_stamp(ts: float) -> str:
     """A filesystem timestamp in the exact form the data manifest writes."""
     return datetime.fromtimestamp(ts, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")

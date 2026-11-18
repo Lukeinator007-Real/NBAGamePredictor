@@ -42,6 +42,7 @@ from .errors import ApiError, RequestInvalid
 from .roster import _player_rows, _rotation_problem
 from .shaping import _num
 from .support import _extrapolation
+from .staleness import state_age_days
 
 #: A roster cannot plausibly exceed this, so a longer list is a client defect.
 MAX_UNAVAILABLE_PER_SIDE = 40
@@ -462,6 +463,16 @@ def _predict_payload(b, data):
             "baseline_always_home": _num(fold_base),
             "feature_count": len(b.spec.names),
             "regular_season_only": True,
+            # What the RUNNING PROCESS knows about itself (round 2, section 8B).
+            # The loader computed all four of these at startup and printed two
+            # of them to a console nobody keeps, and no route carried any of
+            # them. The prediction payload is where they are needed, because it
+            # is the only response a user's client actually fetches.
+            "state_age_days": _num(state_age_days(b), 1),
+            "bundle_format": getattr(b, "bundle_format_used", None),
+            "format_warnings": list(getattr(b, "format_warnings", ()) or ()),
+            "data_warnings": list(getattr(b, "data_warnings", ()) or ()),
+            "data_provenance": getattr(b, "data_provenance", None),
         },
         "matchup": {
             "home": _side_block(hc, h_id, hn, ht, home, schedule_assumed),

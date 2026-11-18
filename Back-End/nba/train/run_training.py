@@ -26,6 +26,7 @@ from ..features.assemble import build_training_frame, matrix_from_frame
 from ..features.spec import default_spec
 from ..features.state_store import build_serving_state
 from .evaluate import evaluate, log_loss
+from .leakcheck import training_frame_as_of_report
 from .train import apply_model, fit_fold, walk_forward
 
 
@@ -226,6 +227,22 @@ def main(open_holdout: bool = True):
 
     df = build_training_frame()
     print(f"Games: {len(df):,}  seasons {df.season_start.min()}-{df.season_start.max()}")
+
+    # The as_of gate, once, over the WHOLE frame (round 2, section 8B).
+    # `leakcheck.as_of_violations` was written for the check
+    # docs/ARCHITECTURE_PLAN.md step 9 specified and then called from nowhere
+    # for two review rounds. It is called here, before a single fold is fitted,
+    # and it is a SystemExit rather than a warning: a state row dated at or
+    # after the tipoff it informs is the D1 defect class itself, and there is
+    # no version of "train anyway" that is worth having.
+    as_of = training_frame_as_of_report(df)
+    print("  as_of gate             " + repr(as_of["violations"])
+          + " over " + f"{as_of['rows']:,}" + " rows")
+    if not as_of["clean"]:
+        raise SystemExit(
+            "LEAKAGE GATE: the training frame carries " + repr(as_of)
+            + ". A state row dated at or after the tipoff it informs means the "
+              "feature saw the game it is predicting. Refusing to train.")
 
     # ---------- Validation block (all decisions were made here) ----------
     print(f"\nVALIDATION {config.VALIDATION_SEASONS[0]}-{config.VALIDATION_SEASONS[-1]}")

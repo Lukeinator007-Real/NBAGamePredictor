@@ -40,3 +40,37 @@ def as_of_violations(df, as_of_col, tipoff_col):
     a = pd.to_datetime(df[as_of_col])
     t = pd.to_datetime(df[tipoff_col])
     return int((a > t).sum())
+
+
+#: (state date column, tipoff column) per side of a wide training frame.
+#: `assemble._side_frame` carries the team-game date through as `h_dt` and
+#: `a_dt`, and `assemble._state_from_row` sets each `TeamState.as_of` to it, so
+#: these two columns ARE the as_of the architecture plan's step 9 invariant
+#: talks about: "every TeamState carries as_of and the builder asserts every
+#: contributing source record is strictly earlier".
+TRAINING_AS_OF_PAIRS = (("h_dt", "dt"), ("a_dt", "dt"))
+
+
+def training_frame_as_of_report(df, pairs=TRAINING_AS_OF_PAIRS):
+    """Per-side as_of violation counts for a wide training frame, plus n.
+
+    WHY THIS WRAPPER EXISTS. `as_of_violations` above was written for the check
+    `docs/ARCHITECTURE_PLAN.md` step 9 specified and then called from nowhere
+    for two review rounds. A detector nothing calls is not a control, it is a
+    comment with a test. This is the one-call form, so the trainer and
+    `tests/test_no_leakage.py` run the same thing rather than each assembling
+    the column names for themselves.
+
+    `rows` is in the report on purpose: zero violations over zero rows is the
+    answer a silently emptied frame gives, and it is not the same answer.
+    """
+    report = {"rows": int(len(df)), "violations": {}}
+    for as_of_col, tipoff_col in pairs:
+        if as_of_col not in df.columns or tipoff_col not in df.columns:
+            report["violations"][as_of_col] = None   # the column is not there
+            continue
+        report["violations"][as_of_col] = as_of_violations(df, as_of_col,
+                                                           tipoff_col)
+    report["clean"] = (report["rows"] > 0
+                       and all(v == 0 for v in report["violations"].values()))
+    return report

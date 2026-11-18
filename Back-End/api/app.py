@@ -112,7 +112,10 @@ from nba.api.routes import (PLAYERS_PER_SIDE,  # noqa: F401  (re-exported)
                             _coerce_json, _coerce_node, _emit, _err,
                             _extrapolation, _num, _player_rows,
                             _rotation_problem, _sigma_row, _sigma_scan,
-                            _trail_path)
+                            _trail_path, state_age_days)
+
+#: Kept under its old private name because this module used to own it.
+_state_age_days = state_age_days
 from nba.api.routes.errors import ApiError, RequestInvalid  # noqa: F401
 from nba.api.routes.matchup import (MAX_UNAVAILABLE_PER_SIDE,  # noqa: F401
                                     PICK_STRENGTH_BANDS,
@@ -608,27 +611,6 @@ def health_probe(b, refresh=False):
     return rec
 
 
-def _state_age_days(b):
-    """Age of the served state in days, or None if the date cannot be read.
-
-    Reported because a monitor cannot act on a date embedded in a sentence,
-    and because the snapshot can be a long way behind today. It is deliberately
-    NOT part of the status: staleness is a property of the DATA, while healthy
-    and unhealthy here are claims about whether the model can answer at all.
-    Mixing them would make the endpoint read unhealthy on a machine whose model
-    is working perfectly.
-    """
-    try:
-        as_of = pd.Timestamp(b.meta.get("state_as_of"))
-        if as_of is pd.NaT or pd.isna(as_of):
-            return None
-        now = (pd.Timestamp.now(tz=as_of.tz) if as_of.tz is not None
-               else pd.Timestamp.now())
-        return float((now - as_of).total_seconds()) / 86400.0
-    except Exception:                         # noqa: BLE001 - never break health
-        return None
-
-
 @api.route("/api/health", methods=["GET"])
 def health():
     try:
@@ -655,7 +637,16 @@ def health():
         "build_id": b.build_id,
         "teams": len(b.teams),
         "state_as_of": b.meta.get("state_as_of"),
-        "state_age_days": _num(_state_age_days(b), 1),
+        "state_age_days": _num(state_age_days(b), 1),
+        # What the loader knows about the running process, which until now it
+        # printed to stdout at startup and no route carried (round 2, section
+        # 8B). `data_provenance.state` is the field that distinguishes a bundle
+        # with no record of its inputs from one whose record verifies; those
+        # two used to be the same silence.
+        "bundle_format": getattr(b, "bundle_format_used", None),
+        "format_warnings": list(getattr(b, "format_warnings", ()) or ()),
+        "data_warnings": list(getattr(b, "data_warnings", ()) or ()),
+        "data_provenance": getattr(b, "data_provenance", None),
         "reason": probe.get("reason"),
         "probe": probe,
         "statuses": [HEALTH_HEALTHY, HEALTH_DEGRADED, HEALTH_UNHEALTHY],
