@@ -49,3 +49,21 @@ LOGIT_C = 0.05
 # --- Acceptance gates (the model must clear these to ship) ---
 MAX_HOLDOUT_LOGLOSS = 0.615
 MIN_HOLDOUT_ACCURACY = 0.655
+
+# --- Replacement level (UNSWEPT: judgement values, not measured here) ---
+# When a player is marked out his minutes do not vanish, they are played by the
+# next body on the bench. These are that body's ratings, used only by
+# RosterState.aggregates (Back-End/nba/features/state.py); nothing in the
+# training pipeline reads them, so they cannot move a trained feature.
+#: Replacement-level Game Score per 36. The 0.5-to-10 projected-minute band was
+#: estimated at roughly 7 to 8 by two independent reviewers, so this is the
+#: midpoint. It must sit well below the minute-weighted league mean (measured at
+#: 11.9 pooled, 13.8 for 2020-2025) and below shipped team talent (11.8 to 14.0),
+#: otherwise sitting a rotation player would flatter his team.
+REPLACEMENT_GS36 = 7.5
+#: Replacement-level raw plus-minus per 36. The minute-weighted league mean of
+#: this quantity is ~0 by construction (margins cancel across the two sides of
+#: every game) and rotation.py already fills an unknown player with 0.0, so a
+#: replacement body belongs modestly below that. Capped by the player's own
+#: pm36 at use, so it can never read as an upgrade.
+REPLACEMENT_PM36 = -2.0
