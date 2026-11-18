@@ -505,18 +505,28 @@ def acceptance_lines(report) -> list:
 def _import_app():
     """``api.app``, with the import-time bundle validation downgraded.
 
-    Two things are deliberate. The env var is set BEFORE the import because
-    ``api/app.py`` validates the bundle at import and raises when strict, which
-    would mean a broken CURRENT made it impossible to verify the replacement
-    that fixes it: precisely backwards. And ``Back-End`` is put on the path
-    because ``api`` is a namespace package next to ``nba`` rather than inside
-    it, so importing it from a module under ``nba`` needs the parent directory.
+    Three things are deliberate. The env var is FORCED, not defaulted, and
+    forced before the import: ``api/app.py`` validates the bundle at import
+    and raises when strict, so a broken ``CURRENT`` would otherwise make it
+    impossible to verify the replacement that fixes it, which is precisely
+    backwards. It only ever downgrades a startup failure to a warning, never
+    the reverse, and it is restored afterwards so nothing else in the process
+    inherits the change. And ``Back-End`` is put on the path because ``api`` is
+    a namespace package beside ``nba`` rather than inside it, so importing it
+    from a module under ``nba`` needs the parent directory.
     """
-    os.environ.setdefault("NBA_API_EAGER_BUNDLE", "0")
+    previous = os.environ.get("NBA_API_EAGER_BUNDLE")
+    os.environ["NBA_API_EAGER_BUNDLE"] = "0"
     backend = str(paths.BACKEND)
     if backend not in sys.path:
         sys.path.insert(0, backend)
-    from api import app as app_module          # noqa: PLC0415 - see docstring
+    try:
+        from api import app as app_module      # noqa: PLC0415 - see docstring
+    finally:
+        if previous is None:
+            os.environ.pop("NBA_API_EAGER_BUNDLE", None)
+        else:
+            os.environ["NBA_API_EAGER_BUNDLE"] = previous
     return app_module
 
 
