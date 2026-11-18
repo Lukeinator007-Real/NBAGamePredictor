@@ -102,11 +102,15 @@ describe('the model panel against the service as it is today', () => {
     global.fetch = jest.fn(() => Promise.reject(new TypeError('Failed to fetch')));
     render(<Panel prediction={sample} />);
     await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(5));
-    ['accuracy', 'log loss', 'brier score', 'average calibration gap', 'auc']
-      .forEach((term) => {
-        expect(screen.getByRole('button', { name: new RegExp(`what ${term}`, 'i') }))
-          .toBeInTheDocument();
-      });
+    // Named by the label the reader sees, not by a "What X means" aria-label.
+    // That label is right for a standalone glossary chip and wrong when the
+    // button IS the text of a heading or a column header, because the
+    // accessible name computation then substitutes it for that text: the
+    // GS/36 column header was renamed "What Game Score per 36 minutes (GS/36)
+    // means" and every cell under it announced with that sentence first.
+    ['Accuracy', 'Log loss', 'Brier', 'Calibration gap', 'AUC'].forEach((term) => {
+      expect(screen.getByRole('button', { name: term })).toBeInTheDocument();
+    });
   });
 });
 

@@ -1,8 +1,9 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import BucketCheck from '../BucketCheck';
 import { bucketFor, readCoverage } from '../../lib/coverage';
 import sample from '../../lib/samplePrediction';
+import { withProbability } from '../../testUtils/prediction';
 
 const clone = (x) => JSON.parse(JSON.stringify(x));
 
@@ -83,7 +84,9 @@ describe('reading the coverage artifact', () => {
 
 describe('what the reader is told about the number on screen', () => {
   test('the bucket for this prediction is stated as a count of past games', () => {
-    renderCheck(); // sample is 58.3 percent, which lands in the 50 to 60 bucket
+    // The captured matchup is 48 percent, which falls outside the two buckets
+    // this fixture carries, so the probability is moved into the first one.
+    renderCheck(withProbability(0.55));
     expect(screen.getByText(/of the 1,003 past games this model put between 50% and 60%/i))
       .toBeInTheDocument();
     expect(screen.getByText(/the home team won 58% of them/i)).toBeInTheDocument();
@@ -91,8 +94,15 @@ describe('what the reader is told about the number on screen', () => {
       .toBeInTheDocument();
   });
 
-  test('it is explicitly not a range for this game', () => {
-    renderCheck();
+  test('it is explicitly not a range for this game, one keystroke away', () => {
+    // The careful paragraph is behind a disclosure now. It was the fifth
+    // consecutive block of body text on a card readers had started skimming,
+    // and the thing they were skipping on the way past was the staleness line.
+    renderCheck(withProbability(0.55));
+    const button = screen.getByRole('button', { name: /what this count is/i });
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(button);
+    expect(button).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByText(/not a range for tonight/i)).toBeInTheDocument();
     expect(screen.getByText(/already been played/i)).toBeInTheDocument();
   });
@@ -100,13 +110,13 @@ describe('what the reader is told about the number on screen', () => {
   test('no interval from the artifact is ever printed', () => {
     // The artifact carries lo, hi and an interval sentence. The build measured
     // that construction and refused to ship it, so neither may appear.
-    renderCheck();
+    renderCheck(withProbability(0.55));
     expect(screen.queryByText(/95 percent interval/i)).toBeNull();
     expect(screen.queryByText(/47/)).toBeNull();
   });
 
   test('an extrapolated prediction gets no historical comparison at all', () => {
-    renderCheck((p) => { p.probability.calibrated = false; });
+    renderCheck((p) => { withProbability(0.55)(p); p.probability.calibrated = false; });
     expect(screen.queryByText(/past games this model put/i)).toBeNull();
   });
 

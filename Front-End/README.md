@@ -87,5 +87,22 @@ to add a number, check what the model actually knows first.
 `npm test` runs 18 suites. The ones worth knowing about: `App.test.js` drives the whole app
 against a mocked service, `src/__tests__/theme.test.js` is the contrast proof, and
 `lib/__tests__/teamColors.test.js` walks all 870 matchups to prove no pair of teams renders as
-one undifferentiated bar. `lib/samplePrediction.js` is a frozen trimmed copy of a real
-`/api/predict` response and is imported by tests only, never by a component.
+one undifferentiated bar.
+
+**The fixture is generated, not written.** `lib/samplePrediction.js` is a real captured
+`POST /api/predict` body, rendered from `Back-End/tests/fixtures/predict_bos_den.json` by
+`Back-End/scripts/gen_sample_prediction.py`, and imported by tests only, never by a component.
+It used to be maintained by hand and drifted from the server in at least six fields, and
+because every reader in `lib/` is deliberately defensive the drift was silent: a field of the
+wrong type takes the fallback branch, so the whole suite rendered the app in its fallback
+configuration while production took the untested primary branches. The team record was the
+visible cost, a shipped feature that rendered for nobody on any of the 870 ordered pairs.
+`Back-End/tests/test_frontend_contract.py` now asserts that a freshly served body still has
+the captured shape, that every path the UI reads resolves in it, and that the checked-in
+JavaScript is exactly what the generator renders. To refresh it, run the generator and commit
+both files; do not edit either by hand.
+
+A test that needs a different split uses `src/testUtils/prediction.js`, which derives
+everything the server derives from a probability (the verdict string, the tier, the toss-up
+flag, the baseline distance). Setting `probability.home` on its own produces a body no server
+could send, which is how the drift started.

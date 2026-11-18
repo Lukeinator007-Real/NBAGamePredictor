@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
-  Alert, Box, Button, Checkbox, Chip, Table, TableBody, TableCell,
-  TableHead, TableRow, Typography,
+  Alert, Box, Button, Checkbox, Chip, FormControlLabel, Table, TableBody, TableCell,
+  TableHead, TableRow, Typography, useMediaQuery,
 } from '@mui/material';
+import { useTheme } from '@mui/material/styles';
 import Explain from './Explain';
 import {
   rotationTalent, formatDay, formatNumber, participationWindow,
@@ -25,7 +26,9 @@ import { atCap, CAP_MESSAGE, MAX_OUT_PER_SIDE } from '../lib/overrides';
  * checkbox) disappears on the 24 of 30 teams with more than 12 projected
  * players. Every marked-out player therefore also appears as a removable chip
  * above the table, driven by the local override list rather than by the
- * payload, plus a reset for the whole side.
+ * payload, plus a reset for the whole side. Since the control the reader just
+ * used is the thing that vanishes, focus is moved to that chip, see
+ * `useFocusRescue` below.
  *
  * It must not let the user build a line-up the model cannot speak about. Mark
  * out eleven of twelve and the availability and minute-concentration inputs
@@ -37,15 +40,70 @@ import { atCap, CAP_MESSAGE, MAX_OUT_PER_SIDE } from '../lib/overrides';
  *
  * The checkbox is a user override, not a data feed. There is no injury source in
  * this dataset, so the only way to model "he sits tonight" is for a human to say so.
+ *
+ * WHY THE TWO SIDES STACK SO LATE
+ *
+ * The Out column was clipped off both tables between roughly 824 and 1091 CSS
+ * px, which is an ordinary non-maximised laptop window: measured in a browser
+ * at 1024, each side box was 440px against a table that wants 474, so the
+ * header rendered as one clipped glyph and 34 of the checkbox's 38px were off
+ * screen, while the copy below tells the reader to use it. Two tables of this
+ * width need about 1100px of container before they fit side by side, so they
+ * stack below `lg` rather than below `md`: stacking at `md` would have left
+ * the whole 900 to 1091 band clipped, which is most of the band the defect was
+ * measured in. Below `sm` the table itself is the wrong shape for the width,
+ * so each player becomes a card with a labelled Out control.
  */
+
+/**
+ * Keep the keyboard somewhere real when the control the reader used unmounts.
+ *
+ * Marking a player out zeroes his weight, so the API drops his row from the
+ * top twelve, so the checkbox that was just activated is removed from the
+ * document and focus falls to the body. A keyboard reader is then at the top
+ * of the page with no idea what happened, every single time they use the only
+ * interactive control in the product.
+ *
+ * The rescue is deliberately narrow. `pending` is set only by a real
+ * activation, the effect does nothing unless focus has actually been lost, and
+ * it moves focus to that player's own chip, which is the control that replaces
+ * the checkbox and undoes the same action.
+ */
+function useFocusRescue(forcedOut, rows) {
+  const pending = useRef(null);
+  const chips = useRef({});
+
+  useEffect(() => {
+    const id = pending.current;
+    if (id == null) return;
+    // Put back rather than taken out: the row stays, so does the focus.
+    if (!forcedOut.includes(id)) { pending.current = null; return; }
+    // The row is still listed, so the checkbox the reader used is still there.
+    if (rows.some((p) => p.person_id === id)) return;
+    const active = document.activeElement;
+    const lost = !active || active === document.body
+      || !document.body.contains(active);
+    if (!lost) { pending.current = null; return; }
+    const node = chips.current[id];
+    if (node && typeof node.focus === 'function') node.focus();
+    pending.current = null;
+  });
+
+  return {
+    chips,
+    arm: (personId) => { pending.current = personId; },
+  };
+}
+
 function Side({
   players, side, color, teamName, onToggleOut, onResetSide, forcedOut, outNames,
-  talent, otherTalent, otherTeamName, windowText,
+  talent, otherTalent, otherTeamName, windowText, compact, fromLink,
 }) {
   const rows = players.filter((p) => p.side === side);
+  const { chips, arm } = useFocusRescue(forcedOut, rows);
   if (rows.length === 0 && forcedOut.length === 0) {
     return (
-      <Box sx={{ flex: '1 1 340px', minWidth: 0 }}>
+      <Box sx={{ flexBasis: { xs: '100%', lg: 'calc(50% - 16px)' }, flexGrow: 1, minWidth: 0 }}>
         <Typography variant="subtitle1" component="h3" gutterBottom>{teamName}</Typography>
         <Alert severity="info">
           No projected rotation came back for this team, so there is nothing to list. That
@@ -61,10 +119,41 @@ function Side({
   const full = atCap(forcedOut);
   const capId = `out-cap-${side}`;
 
+  /** The out state, the disabled state and the callbacks for one player. */
+  const controlFor = (p) => {
+    const out = forcedOut.includes(p.person_id) || p.status === 'user_marked_out';
+    return {
+      out,
+      // A ticked box always stays usable, or the override would be a one-way
+      // door. Only the untickable rest go disabled.
+      blocked: full && !out,
+      toggle: () => { arm(p.person_id); onToggleOut(side, p.person_id, p.name); },
+      inputProps: {
+        'aria-label': `mark ${p.name}, ${teamName}, out`,
+        'aria-describedby': full && !out ? capId : undefined,
+      },
+    };
+  };
+
+  /* A share, not a games count. The chip used to read "played 3/5", where the
+     5 was the server's rolling window hardcoded here and the 3 was a rounded
+     reconstruction from a rate: a rate of 0.5 printed as 3 of 5 when the truth
+     was 2 or 3 and the UI could not tell which. The share is what the payload
+     actually carries. */
+  const participationChip = (p) => (p.participation_rate < 0.8 ? (
+    <Chip
+      size="small"
+      variant="outlined"
+      sx={{ ml: 0.75, height: 18 }}
+      label={`played ${Math.round(p.participation_rate * 100)}% of ${windowText}`}
+    />
+  ) : null);
+
   return (
-    <Box sx={{ flex: '1 1 340px', minWidth: 0 }}>
+    <Box sx={{ flexBasis: { xs: '100%', lg: 'calc(50% - 16px)' }, flexGrow: 1, minWidth: 0 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1, flexWrap: 'wrap' }}>
-        <Box sx={{ width: 12, height: 12, borderRadius: '2px', bgcolor: color }} />
+        <Box sx={{ width: 12, height: 12, borderRadius: '2px', bgcolor: color,
+                   border: '1px solid', borderColor: 'divider' }} />
         <Typography variant="subtitle1" component="h3">{teamName}</Typography>
         {/* A bare "rating 12.34" has no units and no scale, so the opponent's
             figure is shown beside it: the comparison is the only thing that
@@ -85,19 +174,29 @@ function Side({
       {forcedOut.length > 0 && (
         <Box sx={{ mb: 1.5, display: 'flex', gap: 0.75, alignItems: 'center', flexWrap: 'wrap' }}>
           <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-            Marked out by you ({forcedOut.length} of {MAX_OUT_PER_SIDE}):
+            {/* A shared link carries the out-list in the query string, so the
+                recipient was being told that THEY marked these players out,
+                about a scenario someone else built. */}
+            {fromLink ? 'Marked out in this link' : 'Marked out by you'}
+            {' '}({forcedOut.length} of {MAX_OUT_PER_SIDE}):
           </Typography>
           {forcedOut.map((id) => (
             <Chip
               key={id}
               size="small"
+              // Outlined, because this chip plus the reset button are the only
+              // way back from an override whose row has vanished, and a filled
+              // MUI chip composites at 1.19:1 on the light card and 1.64:1 on
+              // the dark one, which looks like plain text at rest.
+              variant="outlined"
+              ref={(node) => { chips.current[id] = node; }}
               label={nameOf(id)}
               onClick={() => onToggleOut(side, id, nameOf(id))}
               onDelete={() => onToggleOut(side, id, nameOf(id))}
               aria-label={`put ${nameOf(id)} back in the ${teamName} rotation`}
             />
           ))}
-          <Button size="small" onClick={() => onResetSide(side)}>
+          <Button size="small" variant="outlined" onClick={() => onResetSide(side)}>
             Reset {teamName} availability
           </Button>
         </Box>
@@ -107,71 +206,103 @@ function Side({
         <Alert severity="info" id={capId} sx={{ mb: 1.5 }}>{CAP_MESSAGE}</Alert>
       )}
 
-      <Box sx={{ overflowX: 'auto' }} tabIndex={0} role="group"
-           aria-label={`${teamName} rotation table, scrollable`}>
-        <Table size="small" aria-label={`${teamName} rotation and rating contributions`}>
-          <TableHead>
-            <TableRow>
-              <TableCell>Player</TableCell>
-              <TableCell align="right">Proj min</TableCell>
-              <TableCell align="right">
-                <Explain term="gamescore">GS/36</Explain>
-              </TableCell>
-              <TableCell align="right">Rating points</TableCell>
-              <TableCell align="center">Out</TableCell>
-            </TableRow>
-          </TableHead>
-          <TableBody>
+      {compact ? (
+        <>
+          <Typography variant="caption" component="p" sx={{ color: 'text.secondary', mb: 0.5 }}>
+            <Explain term="gamescore" />
+          </Typography>
+          <Box component="ul" aria-label={`${teamName} rotation and rating contributions`}
+               sx={{ listStyle: 'none', m: 0, p: 0 }}>
             {rows.map((p) => {
-              const out = forcedOut.includes(p.person_id) || p.status === 'user_marked_out';
-              // A ticked box always stays usable, or the override would be a
-              // one-way door. Only the untickable rest go disabled.
-              const blocked = full && !out;
+              const c = controlFor(p);
               return (
-                <TableRow key={p.person_id}
-                          sx={{ bgcolor: out ? 'action.hover' : 'transparent' }}>
-                  <TableCell component="th" scope="row"
-                             sx={{ textDecoration: out ? 'line-through' : 'none' }}>
-                    {p.name}
-                    {/* A share, not a games count. The chip used to read
-                        "played 3/5", where the 5 was the server's rolling
-                        window hardcoded here and the 3 was a rounded
-                        reconstruction from a rate: a rate of 0.5 printed as 3
-                        of 5 when the truth was 2 or 3 and the UI could not
-                        tell which. The share is what the payload actually
-                        carries. */}
-                    {p.participation_rate < 0.8 && (
-                      <Chip
-                        size="small"
-                        variant="outlined"
-                        sx={{ ml: 0.75, height: 18 }}
-                        label={`played ${Math.round(p.participation_rate * 100)}% of ${windowText}`}
-                      />
-                    )}
-                  </TableCell>
-                  <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
-                    {formatNumber(p.exp_minutes, 1, '')}
-                  </TableCell>
-                  <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
-                    {formatNumber(p.gs36, 1, '')}
-                  </TableCell>
-                  <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
-                    {formatNumber(p.contribution, 2, '')}
-                  </TableCell>
-                  <TableCell align="center" padding="none">
-                    <Checkbox size="small" checked={out} disabled={blocked}
-                              onChange={() => onToggleOut(side, p.person_id, p.name)}
-                              inputProps={{
-                                'aria-label': `mark ${p.name}, ${teamName}, out`,
-                                'aria-describedby': blocked ? capId : undefined,
-                              }} />
-                  </TableCell>
-                </TableRow>
+                <Box
+                  component="li"
+                  key={p.person_id}
+                  sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1,
+                        p: 1.5, mb: 1, bgcolor: c.out ? 'action.hover' : 'transparent' }}
+                >
+                  <Box sx={{ display: 'flex', justifyContent: 'space-between',
+                             alignItems: 'flex-start', gap: 1 }}>
+                    {/* A div, not a p: the participation chip beside the name
+                        is a div itself, and a div inside a p is invalid HTML
+                        that the browser silently reparents. */}
+                    <Typography variant="subtitle2" component="div"
+                                sx={{ textDecoration: c.out ? 'line-through' : 'none' }}>
+                      {p.name}
+                      {participationChip(p)}
+                    </Typography>
+                    <FormControlLabel
+                      sx={{ mr: 0 }}
+                      label="Out"
+                      control={(
+                        <Checkbox size="small" checked={c.out} disabled={c.blocked}
+                                  onChange={c.toggle} inputProps={c.inputProps} />
+                      )}
+                    />
+                  </Box>
+                  <Typography variant="body2" sx={{ color: 'text.secondary',
+                                                    fontVariantNumeric: 'tabular-nums' }}>
+                    {`Proj min ${formatNumber(p.exp_minutes, 1, 'not reported')}, `}
+                    {`GS/36 ${formatNumber(p.gs36, 1, 'not reported')}, `}
+                    {`rating points ${formatNumber(p.contribution, 2, 'not reported')}`}
+                  </Typography>
+                </Box>
               );
             })}
-          </TableBody>
-        </Table>
-      </Box>
+          </Box>
+        </>
+      ) : (
+        <Box sx={{ overflowX: 'auto' }} tabIndex={0} role="group"
+             aria-label={`${teamName} rotation table, scrollable`}>
+          <Table size="small" aria-label={`${teamName} rotation and rating contributions`}>
+            <TableHead>
+              <TableRow>
+                <TableCell>Player</TableCell>
+                <TableCell align="right">Proj min</TableCell>
+                {/* The header's own text, with the glossary control named by
+                    it rather than replacing it. While the button carried an
+                    aria-label, the column header's accessible name became
+                    "What Game Score per 36 minutes (GS/36) means" and every
+                    cell under it was announced with that sentence first. */}
+                <TableCell align="right">
+                  <Explain term="gamescore">GS/36</Explain>
+                </TableCell>
+                <TableCell align="right">Rating points</TableCell>
+                <TableCell align="center">Out</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {rows.map((p) => {
+                const c = controlFor(p);
+                return (
+                  <TableRow key={p.person_id}
+                            sx={{ bgcolor: c.out ? 'action.hover' : 'transparent' }}>
+                    <TableCell component="th" scope="row"
+                               sx={{ textDecoration: c.out ? 'line-through' : 'none' }}>
+                      {p.name}
+                      {participationChip(p)}
+                    </TableCell>
+                    <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                      {formatNumber(p.exp_minutes, 1, '')}
+                    </TableCell>
+                    <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                      {formatNumber(p.gs36, 1, '')}
+                    </TableCell>
+                    <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                      {formatNumber(p.contribution, 2, '')}
+                    </TableCell>
+                    <TableCell align="center" padding="none">
+                      <Checkbox size="small" checked={c.out} disabled={c.blocked}
+                                onChange={c.toggle} inputProps={c.inputProps} />
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        </Box>
+      )}
 
       <Typography variant="caption" component="p" sx={{ mt: 0.75, color: 'text.secondary' }}>
         Partial: the {rows.length} players listed account for {rowSum.toFixed(2)} of the{' '}
@@ -185,8 +316,13 @@ function Side({
 }
 
 export default function PlayerImpactPanel({
-  prediction, colors, forcedOut, outNames, onToggleOut, onResetSide,
+  prediction, colors, forcedOut, outNames, onToggleOut, onResetSide, fromLink,
 }) {
+  const theme = useTheme();
+  // Below sm the table is the wrong shape for the width, so each player
+  // becomes a card. The markup differs rather than the CSS, because a table
+  // that reflows into cards has to stop being a table.
+  const compact = useMediaQuery(theme.breakpoints.down('sm'));
   if (!prediction) return null;
   const { players, matchup, meta } = prediction;
   const stateDay = formatDay(meta && meta.state_as_of);
@@ -210,17 +346,19 @@ export default function PlayerImpactPanel({
         the line-up is too far from anything the model was trained on for the answer to mean
         much.
       </Typography>
-      <Box sx={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+      <Box sx={{ display: 'flex', gap: 4, flexWrap: 'wrap', alignItems: 'flex-start' }}>
         <Side players={players} side="home" color={colors.home}
               teamName={matchup.home.full_name} onToggleOut={onToggleOut}
               onResetSide={onResetSide} forcedOut={forcedOut.home} outNames={outNames}
               talent={homeTalent} otherTalent={awayTalent}
-              otherTeamName={matchup.away.full_name} windowText={windowText} />
+              otherTeamName={matchup.away.full_name} windowText={windowText}
+              compact={compact} fromLink={fromLink} />
         <Side players={players} side="away" color={colors.away}
               teamName={matchup.away.full_name} onToggleOut={onToggleOut}
               onResetSide={onResetSide} forcedOut={forcedOut.away} outNames={outNames}
               talent={awayTalent} otherTalent={homeTalent}
-              otherTeamName={matchup.home.full_name} windowText={windowText} />
+              otherTeamName={matchup.home.full_name} windowText={windowText}
+              compact={compact} fromLink={fromLink} />
       </Box>
     </Box>
   );

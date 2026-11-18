@@ -72,6 +72,12 @@ export default function App() {
   const [gameDate, setGameDate] = useState(initial.gameDate || '');
   const [tab, setTab] = useState(0);
   const [forcedOut, setForcedOut] = useState(initial.forcedOut);
+  // Did these absences come out of the URL rather than out of this reader's
+  // clicks? A shared what-if link carries the out-list in its query string,
+  // and the page told the recipient that THEY had marked those players out,
+  // about a scenario somebody else built. Cleared by the first action that
+  // changes the scenario, after which the page really is describing their own.
+  const [fromLink, setFromLink] = useState(overrideCount(initial.forcedOut) > 0);
   // Names of marked-out players, remembered locally: once a player is marked
   // out the API stops returning his row, so his name is no longer in the
   // payload and the only place left to read it is here.
@@ -117,7 +123,17 @@ export default function App() {
   );
   const reduceMotion = prefersReducedMotion();
 
+  // The fill a picker should draw, which is the fill the charts are drawing
+  // with whenever the payload on screen is this team's. Before a payload
+  // arrives, and during a refetch that has changed the teams, the picker falls
+  // back to the same single-team resolution inside TeamPicker.
+  const pickerFill = (side, code) => (
+    code && codeOf(data, side) && String(codeOf(data, side)).toLowerCase()
+      === String(code).toLowerCase()
+      ? colors[side] : undefined);
+
   const toggleOut = useCallback((side, personId, name) => {
+    setFromLink(false);
     const list = forcedOut[side] || [];
     if (list.includes(personId)) {
       setForcedOut({ ...forcedOut, [side]: list.filter((p) => p !== personId) });
@@ -137,6 +153,7 @@ export default function App() {
   }, [forcedOut]);
 
   const resetSide = useCallback((side) => {
+    setFromLink(false);
     setForcedOut((prev) => ({ ...prev, [side]: [] }));
     setNotice('');
   }, []);
@@ -146,6 +163,7 @@ export default function App() {
   // user had done on the team they did not touch. Clearing is still a change
   // the user did not ask for, so it is announced rather than silent.
   const pick = (side, setter) => (code) => {
+    setFromLink(false);
     const had = (forcedOut[side] || []).length > 0;
     setter(code);
     setForcedOut((prev) => ({ ...prev, [side]: [] }));
@@ -158,6 +176,7 @@ export default function App() {
   // there is, and without this it took two dropdown operations and lost both
   // out-lists on the way. The out-lists travel with their teams.
   const swapSides = useCallback(() => {
+    setFromLink(false);
     setHomeCode(awayCode);
     setAwayCode(homeCode);
     setForcedOut((prev) => ({ home: prev.away || [], away: prev.home || [] }));
@@ -201,7 +220,8 @@ export default function App() {
       parts.push(v.favouredName ? `Leans ${v.favouredName}.` : '');
       parts.push('This figure is an extrapolation, not a calibrated probability.');
     } else {
-      parts.push(v.favouredName ? `${v.word}: ${v.favouredName}.` : `${v.word}.`);
+      // The server's composed verdict, which names no favourite on a toss-up.
+      parts.push(v.text ? `${v.text}.` : '');
     }
     return parts.filter(Boolean).join(' ');
   }, [data, loading]);
@@ -235,7 +255,8 @@ export default function App() {
           <Paper variant="outlined" sx={{ p: 3, mb: 3 }}>
             <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center',
                        gap: { xs: 2, sm: 4 }, flexWrap: 'wrap' }}>
-              <TeamPicker label="Home team" value={homeCode} exclude={awayCode} onChange={pickHome} />
+              <TeamPicker label="Home team" value={homeCode} exclude={awayCode}
+                          onChange={pickHome} fill={pickerFill('home', homeCode)} />
               <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1 }}>
                 <Typography variant="h6" component="p" sx={{ color: 'text.secondary' }}>vs</Typography>
                 <Button size="small" variant="outlined" onClick={swapSides}
@@ -243,7 +264,8 @@ export default function App() {
                   Swap sides
                 </Button>
               </Box>
-              <TeamPicker label="Away team" value={awayCode} exclude={homeCode} onChange={pickAway} />
+              <TeamPicker label="Away team" value={awayCode} exclude={homeCode}
+                          onChange={pickAway} fill={pickerFill('away', awayCode)} />
               <TipoffDatePicker value={gameDate} min={earliestDate} onChange={pickDate} />
             </Box>
             {notice && (
@@ -303,7 +325,9 @@ export default function App() {
                 <Box sx={{ opacity: loading ? 0.7 : 1,
                            transition: reduceMotion ? 'none' : 'opacity 120ms' }}>
                   {outCount > 0 && (
-                    <Alert severity="info" sx={{ mb: 2 }}>{whatIfSentence(outCount)}</Alert>
+                    <Alert severity="info" sx={{ mb: 2 }}>
+                      {whatIfSentence(outCount, fromLink)}
+                    </Alert>
                   )}
 
                   {/* The honesty half of the date control. A date the state
@@ -338,7 +362,14 @@ export default function App() {
                          id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
                       {/* Per-panel, so a malformed explanation cannot take the
                           probability bar down with it. */}
-                      <ErrorBoundary label={`The ${TAB_LABELS[tab]} panel`}>
+                      {/* Keyed by tab. Without a key this is the same element
+                          across a tab change, so React keeps its state, and a
+                          boundary that had caught an error on one tab went on
+                          showing the error on a healthy tab, under a label
+                          interpolated from the tab now selected. The key makes
+                          a tab change a remount, which is also the only way to
+                          clear a caught error at all. */}
+                      <ErrorBoundary key={tab} label={`The ${TAB_LABELS[tab]} panel`}>
                         {tab === 0 && (
                           <KeyFactorsPanel
                             explanation={data.explanation}
@@ -351,7 +382,8 @@ export default function App() {
                         {tab === 1 && (
                           <PlayerImpactPanel prediction={data} colors={colors}
                                              forcedOut={forcedOut} outNames={outNames}
-                                             onToggleOut={toggleOut} onResetSide={resetSide} />
+                                             onToggleOut={toggleOut} onResetSide={resetSide}
+                                             fromLink={fromLink} />
                         )}
                         {tab === 2 && (
                           <ModelHonestyPanel prediction={data} payloads={payloads} />

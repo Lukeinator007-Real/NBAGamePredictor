@@ -178,6 +178,28 @@ def test_even_split_is_a_toss_up_and_a_58_42_split_is_not():
 
 
 @needs_app
+def test_two_probabilities_that_print_the_same_percentage_get_the_same_word():
+    """The band is cut where the reader can see the cut, not a decimal earlier.
+
+    The UI prints whole percentages, deliberately: a tenth of a point is not
+    something this model resolves. So 0.5995 and 0.6004 both reach the page as
+    "60%", and while the bands were cut on the unrounded figure they read
+    "Slight lean" and "Clear" respectively. Two readers comparing screens
+    showing the same number would have seen different words for it.
+    """
+    for lo, hi in ((0.5995, 0.6004), (0.5495, 0.5504), (0.6795, 0.6804)):
+        a = app_module._pick_strength(lo, "H", "A")
+        b = app_module._pick_strength(hi, "H", "A")
+        assert round(lo * 100) == round(hi * 100)
+        assert a["tier"] == b["tier"], f"{lo} and {hi} both print as one number"
+        assert a["label"] == b["label"]
+    # And the same for the toss-up sentence, which is the same kind of band.
+    for lo, hi in ((0.5295, 0.5304), (0.4695, 0.4704)):
+        assert round(lo * 100) == round(hi * 100)
+        assert app_module._is_toss_up(lo) == app_module._is_toss_up(hi)
+
+
+@needs_app
 def test_no_toss_up_state_is_paired_with_a_split_wider_than_52_48():
     for i in range(0, 1001):
         p = i / 1000.0
@@ -433,13 +455,16 @@ def test_well_formed_prediction_has_the_documented_shape(client):
     assert isinstance(prob["is_toss_up"], bool)
     assert "signed_points" in prob["baseline_distance"]
 
-    # The adjective must agree with the number shown.
+    # The adjective must agree with the number shown, and "shown" is a whole
+    # percentage: the UI rounds the pair together, so the band is cut on the
+    # rounded figure and this assertion is made against the same one.
     p_fav = max(prob["home"], prob["away"])
+    p_shown = round(p_fav * 100.0) / 100.0
     assert prob["favored_probability"] == pytest.approx(p_fav, abs=1e-4)
     if prob["pick_strength"]["tier"] == "toss_up":
-        assert p_fav < 0.55
+        assert p_shown < 0.55
     else:
-        assert p_fav >= 0.55
+        assert p_shown >= 0.55
 
     assert body["data_quality"]["has_non_finite"] is False
     # Honesty line for out-of-distribution postseason games.
