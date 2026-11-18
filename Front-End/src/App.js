@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert, Box, Container, Divider, Fade, LinearProgress, Paper, Tab, Tabs, Typography,
 } from '@mui/material';
@@ -8,10 +8,12 @@ import KeyFactorsPanel from './components/KeyFactorsPanel';
 import PlayerImpactPanel from './components/PlayerImpactPanel';
 import ModelHonestyPanel from './components/ModelHonestyPanel';
 import ErrorBoundary from './components/ErrorBoundary';
+import CopySummaryButton from './components/CopySummaryButton';
 import usePrediction from './hooks/usePrediction';
 import { matchupColors } from './lib/teamColors';
 import { isScheduleAssumed, readExtrapolation, readVerdict } from './lib/predictionFields';
 import { atCap, CAP_MESSAGE, overrideCount, whatIfSentence } from './lib/overrides';
+import { readUrlState, writeUrlState } from './lib/urlState';
 import './App.css';
 
 const TAB_LABELS = ['Why', 'Players', 'Model'];
@@ -37,10 +39,18 @@ function codeOf(data, side) {
 }
 
 export default function App() {
-  const [homeCode, setHomeCode] = useState('');
-  const [awayCode, setAwayCode] = useState('');
+  // The URL is the app's only shareable unit, so it is also where the state
+  // starts: a pasted link, a bookmark or a reload all reproduce the matchup and
+  // the what-if line-up instead of landing on an empty picker. Read once, on
+  // mount, because after that this component owns the state and writes to the
+  // bar rather than reading from it.
+  const initial = useMemo(() => readUrlState(
+    typeof window !== 'undefined' && window.location ? window.location.search : '',
+  ), []);
+  const [homeCode, setHomeCode] = useState(initial.homeCode);
+  const [awayCode, setAwayCode] = useState(initial.awayCode);
   const [tab, setTab] = useState(0);
-  const [forcedOut, setForcedOut] = useState({ home: [], away: [] });
+  const [forcedOut, setForcedOut] = useState(initial.forcedOut);
   // Names of marked-out players, remembered locally: once a player is marked
   // out the API stops returning his row, so his name is no longer in the
   // payload and the only place left to read it is here.
@@ -48,6 +58,12 @@ export default function App() {
   // One short sentence about what just happened to the controls, announced to
   // assistive tech and, where it explains a disabled control, shown on screen.
   const [notice, setNotice] = useState('');
+
+  // replaceState, not pushState: ticking four players should not bury the page
+  // under four back-button presses.
+  useEffect(() => {
+    writeUrlState(homeCode, awayCode, forcedOut);
+  }, [homeCode, awayCode, forcedOut]);
 
   const overrides = useMemo(() => ({
     homeUnavailable: forcedOut.home,
@@ -193,6 +209,7 @@ export default function App() {
 
                 <Paper variant="outlined" sx={{ p: 3, mb: 3 }}>
                   <ProbabilitySplitBar prediction={data} colors={colors} />
+                  <CopySummaryButton prediction={data} forcedOut={forcedOut} />
                 </Paper>
 
                 <Paper variant="outlined">

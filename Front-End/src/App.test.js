@@ -13,6 +13,11 @@ function mockFetchOnce(body, ok = true) {
 
 afterEach(() => { delete global.fetch; });
 
+// The app mirrors the matchup and the overrides into the address bar, and jsdom
+// keeps one URL for the whole file, so without this each test would inherit the
+// previous test's matchup and marked-out players through the query string.
+beforeEach(() => { window.history.replaceState(null, '', '/'); });
+
 test('the empty state asks for two teams and fires no request', () => {
   mockFetchOnce(sample);
   render(<App />);
@@ -226,5 +231,55 @@ describe('changing a team says so rather than silently discarding the overrides'
       const spoken = screen.getAllByRole('status').map((r) => r.textContent).join(' | ');
       expect(spoken).toMatch(/players you had marked out for that side are back in/);
     });
+  });
+});
+
+describe('the matchup and the overrides live in the URL', () => {
+  test('a pasted link reproduces the prediction with no picker interaction', async () => {
+    window.history.replaceState(null, '', '/?home=bos&away=den');
+    mockFetchOnce(sample);
+    render(<App />);
+    await waitFor(() => expect(global.fetch).toHaveBeenCalled());
+    const body = JSON.parse(global.fetch.mock.calls[0][1].body);
+    expect(body.homeTeam).toBe('bos');
+    expect(body.awayTeam).toBe('den');
+    expect(await screen.findByText('58.3%')).toBeInTheDocument();
+  });
+
+  test('a what-if line-up in the link is restored and sent to the API', async () => {
+    window.history.replaceState(null, '', '/?home=bos&away=den&out_home=101');
+    mockFetchOnce(withDeepBench());
+    render(<App />);
+    await waitFor(() => expect(global.fetch).toHaveBeenCalled());
+    const body = JSON.parse(global.fetch.mock.calls[0][1].body);
+    expect(body.overrides).toEqual({ homeUnavailable: [101], awayUnavailable: [] });
+    expect(await screen.findByText(/What-if scenario: 1 player marked out by you/))
+      .toBeInTheDocument();
+  });
+
+  test('picking two teams writes them into the address bar', async () => {
+    mockFetchOnce(sample);
+    render(<App />);
+    pickBosDen();
+    await screen.findByText('58.3%');
+    expect(window.location.search).toBe('?home=bos&away=den');
+  });
+
+  test('a marked-out player reaches the address bar too', async () => {
+    mockFetchOnce(withDeepBench());
+    render(<App />);
+    pickBosDen();
+    await screen.findByText('58.3%');
+    fireEvent.click(screen.getByRole('tab', { name: 'Players' }));
+    fireEvent.click(await screen.findByRole('checkbox', { name: /mark Jayson Tatum/ }));
+    await waitFor(() => expect(window.location.search).toBe('?home=bos&away=den&out_home=101'));
+  });
+
+  test('a link naming a team this build does not know lands on the empty state', () => {
+    window.history.replaceState(null, '', '/?home=zzz&away=den');
+    mockFetchOnce(sample);
+    render(<App />);
+    expect(screen.getByText(/Pick a home and an away team/)).toBeInTheDocument();
+    expect(global.fetch).not.toHaveBeenCalled();
   });
 });

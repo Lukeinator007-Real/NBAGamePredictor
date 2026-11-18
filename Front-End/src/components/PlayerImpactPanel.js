@@ -3,6 +3,7 @@ import {
   Alert, Box, Button, Checkbox, Chip, Table, TableBody, TableCell,
   TableHead, TableRow, Typography,
 } from '@mui/material';
+import Explain from './Explain';
 import { rotationTalent, formatDay, formatNumber } from '../lib/predictionFields';
 import { atCap, CAP_MESSAGE, MAX_OUT_PER_SIDE } from '../lib/overrides';
 
@@ -87,7 +88,9 @@ function Side({
             <TableRow>
               <TableCell>Player</TableCell>
               <TableCell align="right">Proj min</TableCell>
-              <TableCell align="right">GS/36</TableCell>
+              <TableCell align="right">
+                <Explain term="gamescore">GS/36</Explain>
+              </TableCell>
               <TableCell align="right">Rating points</TableCell>
               <TableCell align="center">Out</TableCell>
             </TableRow>
