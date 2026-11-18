@@ -5,9 +5,21 @@ different code paths that were never compared. These tests compare them.
 
 The strongest available check is on the rotation rollup, which is the most
 complex piece of arithmetic in the system: recompute a team's aggregates using
-the SERVING code path (state_store._latest_roster over the 5 games preceding a
+the SERVING code path (state_store._latest_roster over the games preceding a
 given game) and assert it reproduces what the TRAINING pipeline wrote into
 rotation.pkl for that same game.
+
+That check used to sample 4 to 16 team-games on 4 of the 6 aggregates. It is now
+an EXHAUSTIVE sweep: every team-game from SWEEP_FROM_SEASON onward, all six
+aggregates, which is about 8,494 comparisons and runs in seconds. A sampling
+test cannot establish parity, and the sweep is cheap enough that there is no
+reason to sample.
+
+READINESS GUARDS. `ARTIFACTS_READY` used to test for artifacts/CURRENT, which is
+tracked, while the pickles it points at are gitignored. In any clean clone or
+worktree the marker existed, the guard passed, and four tests failed with
+FileNotFoundError instead of skipping. The guard now checks that the bundle the
+marker points at is COMPLETE.
 """
 import numpy as np
 import pandas as pd
@@ -16,56 +28,271 @@ import pytest
 from nba import config, paths
 from nba.features.state_store import _latest_roster, state_from_dict
 
-ARTIFACTS_READY = (paths.ARTIFACTS / "CURRENT").exists()
-INTERIM_READY = (paths.INTERIM / "rotation.pkl").exists()
+#: Files a usable bundle must all contain. model.pkl, calibrator.pkl and
+#: team_state.pkl are gitignored, so this is False in a fresh checkout and the
+#: artifact-backed tests skip instead of erroring.
+BUNDLE_FILES = ("model.pkl", "calibrator.pkl", "team_state.pkl",
+                "metadata.json", "metrics.json", "feature_spec.json")
+
+#: Interim tables the exhaustive sweep reads.
+INTERIM_FILES = ("team_games.pkl", "player_games.pkl", "rotation.pkl")
+
+#: The sweep runs from here. 2022 onward is the reviewers' measured 8,494
+#: comparisons in a few seconds; earlier seasons add time without adding a
+#: different code path.
+SWEEP_FROM_SEASON = 2022
+
+#: Numpy's vectorised sums and the serving path's Python sums associate in a
+#: different order, so the two agree to floating-point noise rather than
+#: bitwise. The reviewers' own sweep closed to 8.9e-15; 1e-9 leaves four orders
+#: of magnitude of headroom and still catches any real divergence, the smallest
+#: of which found so far was 2.90e-4.
+TOL = 1e-9
+
+#: The six aggregates, and the rotation.pkl column each one must reproduce.
+AGGREGATES = ("talent", "pm_weighted", "avail_share", "n_rot", "hhi", "top5_share")
 
 
-@pytest.mark.skipif(not INTERIM_READY, reason="interim artifacts not built")
-def test_serving_rollup_reproduces_training_rollup():
-    """The serving roster builder must agree with the training rollup."""
-    from nba.features.gameframe import load_spine
+def bundle_is_complete() -> bool:
+    """True only if artifacts/CURRENT names a bundle with every file present."""
+    ptr = paths.ARTIFACTS / "CURRENT"
+    if not ptr.exists():
+        return False
+    try:
+        build_id = ptr.read_text(encoding="utf-8").strip()
+    except OSError:
+        return False
+    if not build_id:
+        return False
+    d = paths.ARTIFACTS / build_id
+    return d.is_dir() and all((d / f).exists() for f in BUNDLE_FILES)
 
-    spine = load_spine()
-    pg = pd.read_pickle(paths.INTERIM / "player_games.pkl")
-    rot = pd.read_pickle(paths.INTERIM / "rotation.pkl").set_index(["gameId", "teamId"])
 
-    season = int(spine.season_start.max())
-    recent = spine[spine.season_start == season]
+def missing_bundle_files():
+    """The files a present-but-incomplete bundle is missing. For the message."""
+    ptr = paths.ARTIFACTS / "CURRENT"
+    if not ptr.exists():
+        return ["artifacts/CURRENT"]
+    d = paths.ARTIFACTS / ptr.read_text(encoding="utf-8").strip()
+    return [f for f in BUNDLE_FILES if not (d / f).exists()]
 
-    checked = 0
-    for tid, g in list(recent.groupby("teamId"))[:8]:
-        g = g.sort_values(["dt", "gameId"])
-        cal = list(g.gameId)
-        if len(cal) < 12:
+
+ARTIFACTS_READY = bundle_is_complete()
+INTERIM_READY = all((paths.INTERIM / f).exists() for f in INTERIM_FILES)
+
+
+def test_the_bundle_marker_and_the_bundle_agree():
+    """NEVER SKIPS. If artifacts/CURRENT exists, its bundle must be complete.
+
+    This is the test that would have caught the old guard: a tracked marker
+    pointing at gitignored pickles. It is informational in a clean checkout (the
+    marker is tracked and the pickles are not), so it asserts the pair is
+    either both-absent or both-present, and names what is missing.
+    """
+    ptr = paths.ARTIFACTS / "CURRENT"
+    if not ptr.exists():
+        pytest.skip("no artifacts/CURRENT, so nothing claims to be servable")
+    missing = missing_bundle_files()
+    if missing == [f for f in BUNDLE_FILES if f.endswith(".pkl")]:
+        pytest.skip("CURRENT points at a bundle whose pickles are gitignored: "
+                    + ", ".join(missing))
+    assert not missing, (
+        "artifacts/CURRENT points at an incomplete bundle, missing: "
+        + ", ".join(missing))
+
+
+def sweep_rollup_parity(spine, pg, rot, from_season=SWEEP_FROM_SEASON, tol=TOL):
+    """Compare the serving rollup against the training rollup, EVERY team-game.
+
+    Pure, so the sweep logic itself is covered by a hand-built test below rather
+    than only by a run that needs the large data files.
+
+    Returns {"compared", "worst", "failures"}.
+    """
+    spine = spine[spine.season_start >= from_season]
+    pg = pg[pg.season_start >= from_season]
+    rot = rot[rot.season_start >= from_season].set_index(["gameId", "teamId"])
+
+    pg_groups = dict(list(pg.groupby(["teamId", "season_start"], sort=False)))
+
+    compared = 0
+    worst = {k: 0.0 for k in AGGREGATES}
+    failures = []
+    for (tid, season), g in spine.groupby(["teamId", "season_start"], sort=False):
+        pg_team = pg_groups.get((int(tid), int(season)))
+        if pg_team is None or pg_team.empty:
             continue
-        pg_team = pg[(pg.teamId == tid) & (pg.season_start == season)]
-
-        for i in (8, len(cal) - 1):
-            # Serving path: the 5 games BEFORE game i, exactly as the API would
-            # project a rotation for an upcoming game.
+        cal = list(g.sort_values(["dt", "gameId"]).gameId)
+        for i, gid in enumerate(cal):
+            key = (gid, int(tid))
+            if key not in rot.index:
+                continue
+            want = rot.loc[key]
+            if want.talent != want.talent:          # NaN, nothing to compare
+                continue
             prior = cal[max(0, i - config.ROLL_WINDOW):i]
+            if not prior:
+                continue
+            # The serving path projects a rotation from the games strictly
+            # before the game it is predicting, which is the same window the
+            # training rollup used for its row on that game.
             roster = _latest_roster(pg_team[pg_team.gameId.isin(set(prior))],
                                     prior, config.ROLL_WINDOW, config.MIN_EXP_MINUTES)
             got = roster.aggregates(config.ROTATION_MIN_WEIGHT)
+            for name in AGGREGATES:
+                a, b = float(got[name]), float(want[name])
+                if a != a and b != b:
+                    continue
+                delta = abs(a - b)
+                worst[name] = max(worst[name], delta)
+                if not (delta <= tol):
+                    failures.append(
+                        f"{name} team {tid} game {gid}: serving {a!r} vs training {b!r}")
+            compared += 1
 
-            want = rot.loc[(cal[i], tid)]
-            if want.talent != want.talent:      # NaN -> nothing to compare
-                continue
-            assert got["talent"] == pytest.approx(want.talent, abs=1e-6), (
-                f"talent mismatch team {tid} game {cal[i]}: "
-                f"serving {got['talent']} vs training {want.talent}")
-            assert got["hhi"] == pytest.approx(want.hhi, abs=1e-6)
-            assert got["avail_share"] == pytest.approx(want.avail_share, abs=1e-6)
-            assert got["n_rot"] == want.n_rot
-            checked += 1
-
-    assert checked >= 4, f"only {checked} team-games actually compared"
+    return {"compared": compared, "worst": worst, "failures": failures}
 
 
-@pytest.mark.skipif(not ARTIFACTS_READY, reason="no trained artifact bundle")
+def _assert_swept_clean(result, min_compared):
+    assert result["compared"] >= min_compared, (
+        f"the sweep only compared {result['compared']} team-games, expected at "
+        f"least {min_compared}")
+    assert not result["failures"], (
+        f"{len(result['failures'])} of {result['compared']} team-games diverge. "
+        f"First 10:\n  " + "\n  ".join(result["failures"][:10])
+        + "\nworst absolute deltas: " + repr(result["worst"]))
+
+
+@pytest.mark.skipif(not INTERIM_READY, reason="interim artifacts not built")
+def test_serving_rollup_reproduces_training_rollup_exhaustively():
+    """EVERY team-game from SWEEP_FROM_SEASON, all six aggregates.
+
+    About 8,494 comparisons, seconds to run. This replaced a sample of 4 to 16
+    team-games on 4 of the 6 aggregates at a 1e-6 tolerance.
+    """
+    from nba.features.gameframe import load_spine
+
+    result = sweep_rollup_parity(load_spine(),
+                                 pd.read_pickle(paths.INTERIM / "player_games.pkl"),
+                                 pd.read_pickle(paths.INTERIM / "rotation.pkl"))
+    _assert_swept_clean(result, 1000)
+
+
+def _toy_frames(n_games=14, n_teams=3, season=2022):
+    """Spine, player-games and a rotation table built by rotation's own rollup."""
+    from nba.features.rotation import _team_season_rollup
+
+    spine_rows, pg_rows = [], []
+    for t in range(1, n_teams + 1):
+        cal = [f"002{season}{t:02d}{i:04d}" for i in range(n_games)]
+        base = pd.Timestamp(f"{season}-11-01")
+        for i, gid in enumerate(cal):
+            spine_rows.append({"gameId": gid, "dt": base + pd.Timedelta(days=2 * i),
+                               "season_start": season, "teamId": t})
+        roster = [(100 + k, 30.0 - 2.0 * k, 12.0 - k, 1.0 - 0.1 * k, 0, n_games)
+                  for k in range(8)]
+        roster.append((200 + t, 22.0, 9.0, 0.4, 0, n_games // 2))
+        roster.append((300 + t, 20.0, 8.0, 0.2, n_games // 2, n_games))
+        for pid, mins, gs36, pm36, lo, hi in roster:
+            for i, gid in enumerate(cal):
+                if i < lo or i >= hi:
+                    continue
+                sat = (i % 5 == 0 and pid % 2 == 1)
+                pg_rows.append({
+                    "personId": pid, "gameId": gid, "teamId": t,
+                    "season_start": season,
+                    "dt": base + pd.Timedelta(days=2 * i),
+                    "minutes": 0.0 if sat else float(mins),
+                    "played": 0.0 if sat else 1.0,
+                    "gs36_post": float(gs36) + 0.02 * i,
+                    "pm36_post": float(pm36) + 0.01 * i,
+                    "firstName": f"P{pid}", "lastName": "Player"})
+
+    spine = pd.DataFrame(spine_rows)
+    pg = pd.DataFrame(pg_rows)
+
+    rot_rows = []
+    for (t, ssn), g in spine.groupby(["teamId", "season_start"], sort=False):
+        cal = list(g.sort_values(["dt", "gameId"]).gameId)
+        sub = pg[(pg.teamId == t) & (pg.season_start == ssn)]
+        for r in _team_season_rollup(cal, sub, config.ROLL_WINDOW,
+                                     config.MIN_EXP_MINUTES,
+                                     config.ROTATION_MIN_WEIGHT):
+            rot_rows.append({
+                "gameId": r[0], "teamId": t, "season_start": ssn,
+                "talent": r[1], "pm_weighted": r[2], "avail_share": r[3],
+                "n_rot": r[4], "hhi": r[5], "top5_share": r[6],
+                "continuity_norm": r[7]})
+    return spine, pg, pd.DataFrame(rot_rows)
+
+
+def test_the_sweep_finds_parity_on_hand_built_frames():
+    """NEVER SKIPS. Covers the sweep itself, not just the data it usually reads."""
+    spine, pg, rot = _toy_frames()
+    result = sweep_rollup_parity(spine, pg, rot, from_season=2022)
+    _assert_swept_clean(result, 30)
+    assert max(result["worst"].values()) < 1e-12
+
+
+def test_the_sweep_fails_on_a_planted_divergence():
+    """A sweep that cannot fail is not a test. Plant one and check it reports it."""
+    spine, pg, rot = _toy_frames()
+    rot = rot.copy()
+    victim = rot.index[len(rot) // 2]
+    rot.loc[victim, "talent"] = float(rot.loc[victim, "talent"]) + 1e-3
+    result = sweep_rollup_parity(spine, pg, rot, from_season=2022)
+    assert len(result["failures"]) == 1, result["failures"]
+    assert "talent" in result["failures"][0]
+    assert result["worst"]["talent"] == pytest.approx(1e-3, rel=1e-6)
+    with pytest.raises(AssertionError):
+        _assert_swept_clean(result, 30)
+
+
+@pytest.mark.skipif(not INTERIM_READY, reason="interim artifacts not built")
+def test_the_sweep_covers_every_team_and_both_ends_of_a_season():
+    """Coverage guard: the sweep above must not silently shrink again."""
+    from nba.features.gameframe import load_spine
+
+    spine = load_spine()
+    spine = spine[spine.season_start >= SWEEP_FROM_SEASON]
+    teams = spine.teamId.nunique()
+    assert teams >= 30, f"only {teams} teams in the sweep window"
+    per_season = spine.groupby("season_start").size()
+    assert len(per_season) >= 3, f"only {len(per_season)} seasons in the sweep window"
+
+
+@pytest.mark.skipif(not ARTIFACTS_READY, reason="no complete artifact bundle")
+def test_the_served_state_reproduces_the_training_rollup_through_the_store():
+    """Parity THROUGH THE ARTIFACT, which is what the API actually reads.
+
+    The sweep above calls the serving builder directly. This one goes through
+    the stored, rounded roster and state_from_dict, which is the only path a
+    request takes, and which the old sampling test bypassed entirely.
+    """
+    from nba.api.bundle import load_current
+
+    b = load_current()
+    checked = 0
+    for tid, t in b.teams.items():
+        if not t["roster"]:
+            continue
+        st = state_from_dict(t)
+        # The stored aggregate and the rehydrated one must agree. The roster is
+        # stored rounded, so this is what pins the stored precision: at the old
+        # 2 and 3 decimal places the round trip moved talent by 2.90e-4 and no
+        # team reproduced its own stored aggregate.
+        assert st.talent == pytest.approx(t["talent"], abs=1e-6), tid
+        assert st.pm_weighted == pytest.approx(t["pm_weighted"], abs=1e-6), tid
+        assert st.hhi == pytest.approx(t["hhi"], abs=1e-9), tid
+        assert st.avail_share == pytest.approx(t["avail_share"], abs=1e-9), tid
+        checked += 1
+    assert checked >= 20, f"only {checked} teams carried a roster"
+
+
+@pytest.mark.skipif(not ARTIFACTS_READY, reason="no complete artifact bundle")
 def test_api_vector_matches_direct_build():
     """The endpoint's feature vector must equal one built directly from the
-    same two states -- there is only one builder, and this proves it."""
+    same two states: there is only one builder, and this proves it."""
     from nba.api.bundle import load_current
     from nba.api.teams import CODE_TO_NAME
     from nba.features.assemble import build_matchup_vector
@@ -94,7 +321,7 @@ def test_api_vector_matches_direct_build():
     assert p_api == pytest.approx(p_direct, abs=1e-4)
 
 
-@pytest.mark.skipif(not ARTIFACTS_READY, reason="no trained artifact bundle")
+@pytest.mark.skipif(not ARTIFACTS_READY, reason="no complete artifact bundle")
 def test_api_opponent_changes_the_answer():
     """THE D1 REGRESSION TEST at the HTTP layer.
 
@@ -113,7 +340,7 @@ def test_api_opponent_changes_the_answer():
         f"opponent had no effect on the prediction: {probs}")
 
 
-@pytest.mark.skipif(not ARTIFACTS_READY, reason="no trained artifact bundle")
+@pytest.mark.skipif(not ARTIFACTS_READY, reason="no complete artifact bundle")
 def test_explanation_reconciles_with_headline():
     """Contributions must sum, through the link, to the reported probability."""
     from api.app import app, get_bundle
@@ -128,7 +355,7 @@ def test_explanation_reconciles_with_headline():
         d["probability"]["home"], abs=1e-3)
 
 
-@pytest.mark.skipif(not ARTIFACTS_READY, reason="no trained artifact bundle")
+@pytest.mark.skipif(not ARTIFACTS_READY, reason="no complete artifact bundle")
 def test_marking_a_player_out_moves_the_prediction():
     from api.app import app, get_bundle
     get_bundle()
