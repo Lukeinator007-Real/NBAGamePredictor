@@ -77,6 +77,42 @@ NO_BAND_ON_ESTIMATE = (
 )
 
 
+#: The quantile this module applies, and the honest name for what the
+#: measurement therefore establishes.
+#:
+#: Every widened interval here combines a Wilson half width with `z * tau`,
+#: where tau is the between-season standard deviation of a bucket's rate. In
+#: the leave-one-season-out measurement tau is estimated from three seasons,
+#: which is TWO degrees of freedom, and `z` is a standard normal quantile. A
+#: normal quantile on a two-degree-of-freedom scale estimate is too small, and
+#: the measured coverage is sensitive to exactly that choice: recomputed from
+#: the shipped artifact's own `season_rates`, the 0.8571 figure reproduces at
+#: z = 1.960, rises to 0.9286 when the dispersion term alone is taken at
+#: t(3) = 3.182, and to 1.0000 at t(2) = 4.303. The 0.90 accept floor sits
+#: inside that range.
+#:
+#: So the measurement does not establish that the construction undercovers. It
+#: establishes that at 28 pairs, with a dispersion estimate this thin, the
+#: question is not resolved. Refusing to ship is still the right call, for the
+#: reason it always was: a band labelled 95 percent must have demonstrated 95
+#: percent, and this one has not. The wording is what changes, because
+#: "measured below nominal" claims a result the data does not support either.
+#:
+#: The fix is not a bigger quantile chosen to pass. It is more seasons, or a
+#: construction whose width does not rest on a three-point standard deviation.
+QUANTILE_CAVEAT = (
+    "The widening term is z times a between-season standard deviation "
+    "estimated from 3 seasons, which is 2 degrees of freedom, and z here is a "
+    "standard normal quantile. Taking the dispersion term at a t quantile "
+    "instead raises the measured coverage above the accept floor (0.9286 at "
+    "t(3) = 3.182, 1.0000 at t(2) = 4.303, against 0.8571 at z = 1.960), so "
+    "the measurement is sensitive to a choice this module does not argue for. "
+    "Read a failing coverage number here as NOT RESOLVED at this many pairs "
+    "and this many degrees of freedom, not as a demonstration that the "
+    "construction undercovers. Either way nothing ships: an interval labelled "
+    "95 percent has to have demonstrated 95 percent.")
+
+
 #: The limit of the coverage measurement, recorded in the artifact because it
 #: is the reason the verdict is what it is.
 WHAT_COVERAGE_VALIDATES = (
@@ -330,6 +366,13 @@ def leave_one_season_out(y, p, season, edges, z=Z95,
         "nominal": NOMINAL,
         "min_season_bucket_n": int(min_season_n),
         "skipped_pairs": skipped,
+        # Each pair's dispersion term is estimated from the seasons OTHER than
+        # the held one, so the degrees of freedom are two below the season
+        # count. Recorded because the quantile applied to it is a normal one:
+        # see QUANTILE_CAVEAT.
+        "dispersion_df": max(len(seasons) - 2, 0),
+        "quantile": "standard normal",
+        "quantile_caveat": QUANTILE_CAVEAT,
         "wilson_only": coverage_of(wilson_pairs, truths),
         "season_widened": coverage_of(wide_pairs, truths),
         "realization_widened": coverage_of(real_pairs, truths),
@@ -475,19 +518,32 @@ def verdict(loso, min_coverage=MIN_MEASURED_COVERAGE,
                   "draw it.")
     else:
         real = loso.get("realization_widened", {}).get("coverage")
-        reason = (f"measured leave-one-season-out coverage {measured:.4f} "
-                  f"against a {NOMINAL:.2f} nominal level over {pairs} "
-                  f"(bucket, season) pairs, below the {min_coverage:.2f} floor. "
-                  "A band labelled 95 percent that covers less often than that "
-                  "is an overstatement, and this product's value is not "
-                  "overstating itself, so no interval ships. The construction "
-                  f"that does cover at its nominal level here (measured {real}) "
-                  "is realization_widened, which is a band on the share one "
+        df = loso.get("dispersion_df")
+        df_phrase = (f"a {df}-degree-of-freedom dispersion estimate"
+                     if isinstance(df, int) and df > 0
+                     else "a dispersion estimate this thin")
+        # NOT "measured below nominal". The leave-one-season-out figure
+        # reproduces at a normal quantile and clears the floor at a t quantile
+        # on the same dispersion term, so the data does not establish
+        # undercoverage either: see QUANTILE_CAVEAT.
+        reason = ("NOT RESOLVED at " + str(pairs) + " (bucket, season) pairs "
+                  "with " + df_phrase + f": leave-one-season-out coverage came "
+                  f"out at {measured:.4f} against a {NOMINAL:.2f} nominal "
+                  f"level, under the {min_coverage:.2f} floor, but the figure "
+                  "moves above that floor if the dispersion term is taken at a "
+                  "t quantile rather than the standard normal one this module "
+                  "applies, and nothing here argues for either. Nothing ships, "
+                  "because a band labelled 95 percent has to have demonstrated "
+                  "95 percent and this one has not. The construction that does "
+                  f"cover at its nominal level here (measured {real}) is "
+                  "realization_widened, which is a band on the share one "
                   "season of games in the bucket will realize rather than on "
                   "this bucket's rate, and it is wide enough that a reader "
                   "would take it for a range of plausible probabilities for "
                   "the game in front of them. The descriptive statement in "
-                  "`fallback` is what ships instead.")
+                  "`fallback` is what ships instead. What would resolve it is "
+                  "more seasons, or a width that does not rest on a "
+                  "three-point standard deviation.")
     return {
         "decision": "bucket_coverage" if ok else "neither",
         "render_interval_in_ui": ok,
@@ -498,6 +554,9 @@ def verdict(loso, min_coverage=MIN_MEASURED_COVERAGE,
         "pairs": pairs,
         "accept_floor": min_coverage,
         "min_pairs": int(min_pairs),
+        "dispersion_df": loso.get("dispersion_df"),
+        "quantile": loso.get("quantile", "standard normal"),
+        "quantile_caveat": QUANTILE_CAVEAT,
         "ship_band_on_estimate": False,
         "no_band_on_estimate": NO_BAND_ON_ESTIMATE,
         "per_bucket_rule": _per_bucket_rule(loso),

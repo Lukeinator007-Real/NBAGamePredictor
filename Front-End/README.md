@@ -74,10 +74,13 @@ spellings, never require a field, and return null rather than a half-built objec
 no data renders an explanation, not a blank.
 
 **The interface may not be more confident than the model.** The headline is whole percentages
-because the model's calibration gap is bigger than a tenth of a point. An extrapolated
-prediction loses its percentage framing entirely. No band is drawn around the probability,
-because the bundle's own coverage artifact measured one and concluded it could not be drawn
-honestly. If you are about to add a number, check what the model actually knows first.
+because the model's calibration gap is bigger than a tenth of a point. Every holdout figure is
+printed at the precision its own standard error supports, with that interval beside it, and the
+calibration gap is shown as the range the four holdout seasons actually spanned rather than as
+the pooled point. An extrapolated prediction loses its percentage framing entirely. No band is
+drawn around the probability: the bundle's own coverage artifact tried to validate one and
+could not resolve the question at 28 (bucket, season) pairs, so nothing ships. If you are about
+to add a number, check what the model actually knows first.
 
 ## Testing
 

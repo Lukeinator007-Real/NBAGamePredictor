@@ -451,3 +451,116 @@ def test_scale_scan_is_marked_unshippable():
     assert scan["in_sample"] is True and scan["shippable"] is False
     coverages = [r["coverage"] for r in scan["rows"]]
     assert coverages == sorted(coverages)        # wider never covers less
+
+
+# --------------------------------------------------------------------------
+# 4. The refusal is worded for what the measurement actually establishes.
+# --------------------------------------------------------------------------
+#
+# Review round 2, section 8A. The artifact's 0.8571 leave-one-season-out
+# coverage reproduces only at a standard normal quantile. The widening term is
+# z times a between-season standard deviation estimated from three seasons,
+# which is two degrees of freedom, and taking that term at a t quantile instead
+# puts the coverage above the 0.90 accept floor. Refusing to ship is still the
+# right call, and nothing user-facing was wrong, but "measured below nominal"
+# claims a result the data does not support either way.
+#
+# T3 and T2 below are the two-sided 95 percent Student t quantiles at 3 and 2
+# degrees of freedom. Spelled out for the same reason Z95 is: no scipy.
+T3 = 3.182446305284261
+T2 = 4.302652729911275
+
+
+def _shipped_artifact():
+    """The promoted bundle's probability_intervals.json, or skip."""
+    from pathlib import Path
+
+    artifacts = Path(__file__).resolve().parents[1] / "artifacts"
+    ptr = artifacts / "CURRENT"
+    if not ptr.is_file():
+        pytest.skip("no Back-End/artifacts/CURRENT to read the verdict from")
+    f = artifacts / ptr.read_text(encoding="utf-8").strip() / intervals.FILENAME
+    if not f.is_file():
+        pytest.skip("the CURRENT bundle carries no %s" % intervals.FILENAME)
+    return json.loads(f.read_text(encoding="utf-8"))
+
+
+def _loso_coverage_from_season_rates(buckets, z_wilson, z_tau):
+    """Rebuild the leave-one-season-out coverage from the artifact's own rates.
+
+    This is the recomputation the review did, written out so the claim can be
+    re-run rather than taken on trust. Only the dispersion term's quantile is
+    varied: a Wilson interval is a large-sample binomial construction and has
+    no degrees of freedom to spend, while tau does.
+    """
+    pairs = covered = 0
+    for b in buckets:
+        rates = b.get("season_rates") or []
+        for held in rates:
+            rest = [r for r in rates if r["season"] != held["season"]]
+            n_rest = sum(r["n"] for r in rest)
+            if (held["n"] < intervals.MIN_SEASON_BUCKET_N
+                    or n_rest < intervals.MIN_SEASON_BUCKET_N):
+                continue
+            k_rest = sum(round(r["rate"] * r["n"]) for r in rest)
+            centre = k_rest / n_rest
+            lo, hi = wilson_interval(int(k_rest), int(n_rest), z_wilson)
+            vals = [r["rate"] for r in rest if r["usable"]]
+            tau = (float(np.std(np.asarray(vals, float), ddof=1))
+                   if len(vals) > 1 else 0.0)
+            half = combine_half_widths(max(centre - lo, hi - centre), z_tau * tau)
+            pairs += 1
+            covered += int(max(0.0, centre - half) <= held["rate"]
+                           <= min(1.0, centre + half))
+    return pairs, (covered / pairs if pairs else None)
+
+
+def test_the_shipped_coverage_figure_reproduces_only_at_the_normal_quantile():
+    art = _shipped_artifact()
+    measured = art["verdict"]["measured_coverage"]
+    pairs, at_z = _loso_coverage_from_season_rates(art["buckets"], Z95, Z95)
+    assert pairs == art["verdict"]["pairs"]
+    assert at_z == pytest.approx(measured, abs=5e-4), (
+        "the recomputation from the artifact's own season_rates must land on "
+        "the figure the artifact published, or this test is measuring "
+        "something else")
+
+    _, at_t3 = _loso_coverage_from_season_rates(art["buckets"], Z95, T3)
+    _, at_t2 = _loso_coverage_from_season_rates(art["buckets"], Z95, T2)
+    floor = art["verdict"]["accept_floor"]
+    assert at_z < floor <= at_t3 <= at_t2, (
+        "the whole point of the reworded verdict is that the accept floor sits "
+        "inside the range this one quantile choice spans: measured %r at z, "
+        "%r at t(3), %r at t(2), floor %r"
+        % (at_z, at_t3, at_t2, floor))
+
+
+def test_a_failing_verdict_says_not_resolved_rather_than_below_nominal():
+    loso = {"wilson_only": {"pairs": 28, "covered": 15, "coverage": 0.5357},
+            "season_widened": {"pairs": 28, "covered": 24, "coverage": 0.8571},
+            "realization_widened": {"pairs": 28, "covered": 28, "coverage": 1.0},
+            "dispersion_df": 2,
+            "quantile": "standard normal",
+            "by_bucket": [{"index": 0, "seasons": 4, "covered_widened": 3,
+                           "covered_wilson": 2, "covered_realization": 4,
+                           "skipped": 0}]}
+    v = intervals.verdict(loso)
+    assert v["decision"] == "neither"
+    reason = v["reason"]
+    assert "NOT RESOLVED" in reason
+    assert "2-degree-of-freedom dispersion estimate" in reason
+    assert "t quantile" in reason
+    # The old wording, which asserted a measurement the data does not support.
+    assert "below the 0.90 floor. A band labelled" not in reason
+    assert v["dispersion_df"] == 2
+    assert "t(2) = 4.303" in v["quantile_caveat"]
+
+
+def test_the_loso_measurement_records_its_own_degrees_of_freedom():
+    report = _report()
+    loso = report["coverage"]["measurements"][0]
+    assert loso["name"] == "leave_one_season_out"
+    # _report builds five seasons, so each pair's tau rests on four of them.
+    assert loso["dispersion_df"] == 3
+    assert loso["quantile"] == "standard normal"
+    assert "NOT RESOLVED" in loso["quantile_caveat"]

@@ -94,10 +94,15 @@ const GLOSSARY = {
   holdout: {
     label: 'holdout',
     title: 'Holdout seasons',
-    what: 'Seasons kept completely out of the model’s learning and tuning, then used once '
-      + 'at the end to score it.',
+    what: 'Seasons kept out of every decision about the model, then scored once at the end, '
+      + 'one season at a time by a version that had only seen earlier seasons.',
+    // The second half matters and used to be missing here as well as in the
+    // panel. Scoring on games a model learned from flatters it; so does
+    // claiming a shipped model has never seen them when it has.
     example: 'Scoring on games a model has already learned from flatters it, the way marking '
-      + 'your own homework does. A holdout is the fix for that.',
+      + 'your own homework does. A holdout is the fix for that. The version that answers you '
+      + 'is then refitted on those seasons too, so the figures score the method rather than '
+      + 'that final fit.',
   },
 };
 

@@ -104,7 +104,12 @@ export function shareSummary(prediction, options = {}) {
     const base = typeof h.always_home === 'number' && Number.isFinite(h.always_home)
       ? ` Always picking the home team gets ${pct(h.always_home)}.`
       : '';
-    lines.push(`The model called ${pct(h.accuracy)} of games it had never seen correctly.${base}`);
+    // Not "games it had never seen". Those games were scored one season at a
+    // time by a fit that had only seen earlier seasons, and the shipped
+    // weights were then refitted on them, so the pasted summary carried the
+    // same false claim the honesty panel did. Review round 2, finding F1.
+    lines.push(`Backtest: the model called ${pct(h.accuracy)} of games correctly, scored one `
+      + `season at a time before the shipped version was refitted on them.${base}`);
   }
 
   if (url) lines.push(url);
