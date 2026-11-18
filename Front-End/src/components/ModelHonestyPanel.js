@@ -1,6 +1,12 @@
 import React from 'react';
 import { Box, Chip, Divider, List, ListItem, ListItemText, Typography } from '@mui/material';
+import Explain from './Explain';
+import ReliabilityCurve from './ReliabilityCurve';
+import TrackRecordPanel from './TrackRecordPanel';
 import { readExtrapolation } from '../lib/predictionFields';
+import { readReliabilityRows, reliabilityHighlights, THIN_BIN } from '../lib/reliability';
+import { readTrackRecord } from '../lib/trackRecord';
+import useModelInfo from '../hooks/useModelInfo';
 
 /**
  * What the model is, how well it actually does, and what it cannot see.
@@ -16,19 +22,43 @@ import { readExtrapolation } from '../lib/predictionFields';
  * defensively, including `train_window`, which used to be dereferenced two
  * levels deep immediately after a block that null-guards each metric one by
  * one: a payload without it white-screened the app.
+ *
+ * Two blocks here need data the prediction response does not carry: the
+ * calibration curve, which only GET /api/model returns, and the backtest
+ * record, which the backend is adding as this is written. Both come in through
+ * `useModelInfo`, both are read defensively, and both render nothing when the
+ * data is not there, so this panel works against the service exactly as it is
+ * today.
  */
 export default function ModelHonestyPanel({ prediction }) {
+  const { payloads } = useModelInfo();
   if (!prediction) return null;
   const { meta, limitations } = prediction;
   const m = meta || {};
   const h = m.holdout || {};
   const trained = m.train_window || {};
   const x = readExtrapolation(prediction);
-  const stat = (label, value, note) => (
+
+  // The prediction payload is checked first in both cases, so that if either
+  // block is ever folded into /api/predict this panel picks it up without a
+  // change here.
+  const sources = [prediction].concat(payloads);
+  const curveSource = sources.find((p) => readReliabilityRows(p).length > 0) || null;
+  const recordSource = sources.find((p) => readTrackRecord(p)) || null;
+
+  // The ECE is an average, and an average hides the thing a reader needs: how
+  // far off the model has been in one particular range. When the bins are
+  // available, the note beside the number says what the worst of them was.
+  const worst = curveSource ? reliabilityHighlights(readReliabilityRows(curveSource)).worst : null;
+  const eceNote = worst
+    ? `average gap. In its worst range it was off by ${Math.abs(worst.gap * 100).toFixed(1)} points`
+    : 'ECE, lower is better';
+
+  const stat = (label, value, note, term) => (
     <Box sx={{ minWidth: 132, mb: 1.5 }}>
       <Typography variant="overline" component="p"
                   sx={{ color: 'text.secondary', lineHeight: 1 }}>
-        {label}
+        {term ? <Explain term={term}>{label}</Explain> : label}
       </Typography>
       <Typography variant="h6" component="p"
                   sx={{ lineHeight: 1.2, fontVariantNumeric: 'tabular-nums' }}>
@@ -43,7 +73,8 @@ export default function ModelHonestyPanel({ prediction }) {
       <Typography variant="h6" component="h2" gutterBottom>How good is this model?</Typography>
       <Typography variant="body2" sx={{ color: 'text.secondary', mb: 2 }}>
         Measured on {h.n ? h.n.toLocaleString() : 'not reported'} games from seasons the model never
-        saw during training or tuning, scored once.
+        saw during training or tuning, scored once. Any word below with a dotted underline can be
+        clicked, or reached with the Tab key, for what it means in plain language.
       </Typography>
 
       {x.extrapolated && (
@@ -56,11 +87,16 @@ export default function ModelHonestyPanel({ prediction }) {
 
       <Box sx={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
         {stat('Accuracy', h.accuracy != null ? `${(h.accuracy * 100).toFixed(1)}%` : 'not reported',
-          h.always_home != null ? `always-home: ${(h.always_home * 100).toFixed(1)}%` : null)}
-        {stat('Log loss', h.log_loss != null ? h.log_loss.toFixed(4) : 'not reported', 'lower is better')}
-        {stat('Brier', h.brier != null ? h.brier.toFixed(4) : 'not reported', 'lower is better')}
-        {stat('Calibration err', h.ece != null ? h.ece.toFixed(4) : 'not reported', 'ECE, lower is better')}
-        {stat('AUC', h.auc != null ? h.auc.toFixed(4) : 'not reported', 'ranking quality')}
+          h.always_home != null ? `always-home: ${(h.always_home * 100).toFixed(1)}%` : null,
+          'accuracy')}
+        {stat('Log loss', h.log_loss != null ? h.log_loss.toFixed(4) : 'not reported',
+          'lower is better', 'logloss')}
+        {stat('Brier', h.brier != null ? h.brier.toFixed(4) : 'not reported',
+          'lower is better', 'brier')}
+        {stat('Calibration gap', h.ece != null ? h.ece.toFixed(4) : 'not reported',
+          eceNote, 'ece')}
+        {stat('AUC', h.auc != null ? h.auc.toFixed(4) : 'not reported',
+          'ranking quality', 'auc')}
       </Box>
 
       <Typography variant="body2" sx={{ mt: 1, mb: 2 }}>
@@ -69,6 +105,25 @@ export default function ModelHonestyPanel({ prediction }) {
         professional betting markets land in the high 60s. This model is in a realistic
         band, so treat anything claiming much more as broken rather than brilliant.
       </Typography>
+
+      {curveSource && (
+        <>
+          <Divider sx={{ my: 2 }} />
+          <ReliabilityCurve payload={curveSource} />
+          <Typography variant="body2" sx={{ mt: 1, color: 'text.secondary' }}>
+            A group holding fewer than {THIN_BIN.toLocaleString()} games is marked as thin,
+            because a handful of results can move it a long way. These are the same{' '}
+            <Explain term="holdout">holdout</Explain> games as the numbers above.
+          </Typography>
+        </>
+      )}
+
+      {recordSource && (
+        <>
+          <Divider sx={{ my: 2 }} />
+          <TrackRecordPanel payload={recordSource} />
+        </>
+      )}
 
       <Divider sx={{ my: 2 }} />
       <Typography variant="subtitle2" component="h3" gutterBottom>

@@ -3,6 +3,7 @@ import {
   Alert, Box, Button, Chip, Divider, Table, TableBody, TableCell,
   TableHead, TableRow, Typography,
 } from '@mui/material';
+import Explain from './Explain';
 
 const ASSUMED_REST_NOTE = 'No schedule is loaded, so rest and back to backs are assumed to '
   + 'be the same for both teams. This factor is an assumption, not a measurement, and it is '
@@ -74,6 +75,20 @@ export default function KeyFactorsPanel({ explanation, colors, homeName, awayNam
         means the same thing in every matchup. A factor past the end of the scale is drawn full
         length with a pointer, and its exact value is always printed beside its name.
       </Typography>
+
+      {/* The three words this panel cannot avoid using, each one click or one
+          Tab stop from a plain-language definition. They used to appear with no
+          definition anywhere in the interface, and the only tooltip in the
+          whole app explained log-odds on hover, which a touch screen and a
+          keyboard both miss. */}
+      <Box sx={{ display: 'flex', gap: 2, alignItems: 'baseline', flexWrap: 'wrap', mb: 2 }}>
+        <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+          What these words mean:
+        </Typography>
+        <Typography variant="body2" component="span"><Explain term="logodds" /></Typography>
+        <Typography variant="body2" component="span"><Explain term="elo" /></Typography>
+        <Typography variant="body2" component="span"><Explain term="gamescore" /></Typography>
+      </Box>
 
       {!explanation.reconciles && (
         <Alert severity="warning" sx={{ mb: 2 }}>
