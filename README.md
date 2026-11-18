@@ -9,8 +9,11 @@ team talent, availability, rotation depth, minutes concentration, season-to-date
 rest and back-to-backs, each entered as a home-minus-away difference.
 
 The app answers one matchup at a time, and also shows how the model has actually done: a
-calibration curve over the holdout, a backtest record by strength label, and, beside each
-prediction, what happened in the past games the model put in the same range. The matchup and
+calibration curve over the holdout, the holdout's measured accuracy and calibration, and,
+beside each prediction, what happened in the past games the model put in the same range.
+A breakdown by strength label, and the list of biggest misses, need a per-game backtest
+record. The promoted bundle does not carry one, so the app prints the bundle's own reason
+where those two tables would be rather than rendering nothing. The matchup and
 any what-if line-up live in the URL, so a prediction can be linked or bookmarked, and there is
 a one-click plain-text summary that carries the caveats with it.
 
@@ -93,7 +96,7 @@ NBAGamePredictor/
 | `/api/teams` | GET | all thirty teams with record, Elo and rank, as of the snapshot |
 | `/api/predict` | POST | one matchup, with the factor breakdown, the rotation and the limitations |
 | `/api/predict/batch` | POST | several matchups in one request, through the same path as the single one |
-| `/api/track-record` | GET | the backtest record: accuracy by strength label, and the biggest misses |
+| `/api/track-record` | GET | the backtest record artifact as the bundle holds it, with its own reason for any part it cannot serve |
 | `/api/coverage` | GET | the bucket-coverage artifact, and its own verdict on whether an interval may be drawn |
 
 The last two return `available: false` rather than an error when a bundle predates the

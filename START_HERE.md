@@ -80,8 +80,10 @@ Below it are three tabs:
 - **Players**: who drives each team's rating, and a checkbox to mark a player
   **out** and watch the prediction move.
 - **How reliable?**: the measured accuracy and calibration, a calibration curve over the
-  holdout games, the backtest record by strength label including its biggest misses, and
-  an explicit list of what the model cannot see.
+  holdout games, the backtest record as the shipped bundle carries it, and an explicit
+  list of what the model cannot see. The breakdown by strength label and the list of
+  biggest misses need a per-game backtest record, which the promoted bundle does not
+  carry; the tab prints the bundle's own reason where those two tables would be.
 
 It follows the system light or dark setting, and every colour in it is checked against the
 surface it is drawn on by a test rather than by eye.

@@ -46,6 +46,13 @@ function day(value) {
  * too few games behind it is labelled as such, because a 4 and 1 tier is not
  * an 80 percent tier.
  *
+ * A bundle rebuilt from aggregates cannot produce that table, or the list of
+ * biggest misses, and says so in a `reason` of its own. Where that is the
+ * case the section still renders, with the heading and the artifact's reason
+ * in place of the table. Rendering nothing was worse than rendering bad
+ * numbers: it left the panel silently missing the one answer it exists to
+ * give, with nothing on screen to say the answer had been withheld.
+ *
  * Every field is read through lib/trackRecord.js, which accepts the plausible
  * spellings and returns null when the record is absent. The whole panel then
  * does not render, which is the correct behaviour while the backend half of
@@ -175,6 +182,27 @@ export default function TrackRecordPanel({ payload }) {
         </Box>
       )}
 
+      {record.tiers.length === 0 && record.tiersReason && (
+        <Box sx={{ mt: 1 }}>
+          <Typography variant="subtitle2" component="h4" gutterBottom>
+            When it said this, how often was it right?
+          </Typography>
+          <Alert severity="warning" icon={false}>
+            <AlertTitle sx={{ fontWeight: 700 }}>
+              This build cannot answer that question
+            </AlertTitle>
+            <Typography variant="body2">
+              The strength label on a prediction is a claim about how often that kind of
+              prediction comes in, and the table that would let you check the claim is not
+              in the shipped bundle. The record says why in its own words:
+            </Typography>
+            <Typography variant="body2" sx={{ mt: 1 }}>
+              {record.tiersReason}
+            </Typography>
+          </Alert>
+        </Box>
+      )}
+
       {record.misses.length > 0 && (
         <Box sx={{ mt: 2 }}>
           <Typography variant="subtitle2" component="h4" gutterBottom>
@@ -215,6 +243,27 @@ export default function TrackRecordPanel({ payload }) {
               })}
             </TableBody>
           </Table>
+        </Box>
+      )}
+
+      {record.misses.length === 0 && record.missesReason && (
+        <Box sx={{ mt: 2 }}>
+          <Typography variant="subtitle2" component="h4" gutterBottom>
+            The games it got most wrong
+          </Typography>
+          <Alert severity="warning" icon={false}>
+            <AlertTitle sx={{ fontWeight: 700 }}>
+              This build does not carry the list
+            </AlertTitle>
+            <Typography variant="body2">
+              A model this confident and this wrong, this often, is normal, and the list is
+              here so you can see it rather than take the word for it. It is not in the
+              shipped bundle. The record says why in its own words:
+            </Typography>
+            <Typography variant="body2" sx={{ mt: 1 }}>
+              {record.missesReason}
+            </Typography>
+          </Alert>
         </Box>
       )}
 
