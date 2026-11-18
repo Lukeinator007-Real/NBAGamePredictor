@@ -19,6 +19,8 @@ quietly fall behind the tree again.
 <!-- docs-truth: dir Back-End/nba/experiments = __init__.py, features.py, guard.py, harness.py, inputs.py, paired.py, sweeps.py -->
 <!-- docs-truth: dir Back-End/config = data_schema.json, requirements-dev.txt, requirements-train.txt, requirements.txt, schema_config.json -->
 <!-- docs-truth: dir Front-End/public/assets = app-mark.svg -->
+<!-- docs-truth: dir Front-End/src/hooks = useModelInfo.js, usePrediction.js -->
+<!-- docs-truth: dir scripts = fix_npm_errors.bat, install_dependencies.bat, install_frontend_dependencies.bat, install_nodejs.bat, install_nodejs.ps1, refresh_path.bat, start_backend.bat, start_frontend.bat -->
 <!-- docs-truth: lines Back-End/nba/evaluate = 1942 -->
 <!-- docs-truth: lines Back-End/nba/replay = 2149 -->
 <!-- docs-truth: lines Back-End/nba/experiments = 1629 -->
