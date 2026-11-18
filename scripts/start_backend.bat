@@ -26,11 +26,18 @@ if not exist "%PY%" (
 if not exist "artifacts\CURRENT" (
     echo ERROR: Back-End\artifacts\CURRENT not found, so there is no model to serve.
     echo.
-    echo The artifact .pkl files are gitignored, so a fresh clone has none. Either copy
-    echo an artifacts\^<build_id^>\ directory across from a machine that has one, or
-    echo retrain with:
-    echo   .venv\Scripts\python.exe -m nba.train.run_training
+    echo This should not happen in a complete checkout. The serving bundle IS tracked in
+    echo git: artifacts\CURRENT, and the build directory it names, hold model.json and
+    echo team_state.json as checksummed text. No .pkl file is tracked and none is needed.
+    echo A fresh clone has a working bundle, so retraining is NOT the fix here.
     echo.
+    echo The likely cause is a partial or damaged checkout. Restore the tracked files:
+    echo   git checkout -- Back-End/artifacts
+    echo.
+    echo Then verify the bundle without starting the API:
+    echo   .venv\Scripts\python.exe -m nba.bundle_format check
+    echo.
+    echo See README.md, "Running it", which says the same thing at more length.
     pause
     exit /b 1
 )

@@ -20,6 +20,15 @@ ENV/
 *.pkl
 *.pickle
 
+# The interim stage manifest. A DERIVED record: nba/features/vintage.py
+# rewrites it on every rebuild with the completion time and source vintage of
+# each of the six stages. Tracking a derived artifact means every rebuild
+# dirties the working tree, which is exactly the standing complaint about
+# Back-End/data/interim/elo_state.json, so this one is ignored from the start.
+# Back-End/artifacts/promotions.jsonl is deliberately NOT ignored: the
+# promotion ledger is the release history and it belongs in git.
+Back-End/data/interim/manifest.json
+
 # Data files (too large for git)
 *.csv
 Back-End/data/raw/

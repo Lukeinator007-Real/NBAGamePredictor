@@ -32,11 +32,17 @@ export default function WhatThisIs() {
   return (
     <Alert severity="info" icon={false} role="note" sx={{ mb: 3 }}>
       <AlertTitle sx={{ fontWeight: 700 }}>What this is</AlertTitle>
+      {/* The no-injury-news claim is NOT repeated here. It is made on the
+          verdict card, in bold, immediately under the percentages it
+          qualifies, which is the place a reader can act on it. It was being
+          made four times across the product, and a caveat made four times is
+          a caveat a reader has learned to skip. This block keeps the harder
+          job: saying what the product is. */}
       <Typography variant="body2">
         A statistical estimate of who wins a basketball game, with the reasoning and the
         limits shown. It is not a forecast of what will happen. It has never been scored
-        against a betting line, it has no injury or lineup news in it, and even its
-        strongest calls lose often. Nothing here is betting advice.
+        against a betting line, and even its strongest calls lose often. Nothing here is
+        betting advice.
       </Typography>
       <Box sx={{ mt: 1 }}>
         <Typography variant="body2">

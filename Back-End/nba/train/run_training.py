@@ -15,25 +15,84 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from .. import bundle_format, config, paths
+from .. import bundle_format, config, paths, release
 # The fingerprint vocabulary, from the shared module rather than from the
 # serving loader. The trainer has no business importing the process that
 # answers users (round 2, regression 29).
 from .. import provenance
 from ..evaluate import artifacts as backtest_artifacts
 from ..evaluate import backtest, intervals, track_record
-from ..features.assemble import build_training_frame, matrix_from_frame
-from ..features.spec import default_spec
+from ..features import feature_report as freport
+from ..features.assemble import build_training_frame
+from ..features.design_matrix import build_for
+from ..features.spec import (IMPUTATION_KEY, OBSERVED_RANGE_KEY, default_spec,
+                             observed_range_record)
 from ..features.state_store import build_serving_state
 from .evaluate import evaluate, log_loss
 from .leakcheck import training_frame_as_of_report
 from .train import apply_model, fit_fold, walk_forward
 
 
+#: Label on the digest half of a build id. The digest used to be seven bare
+#: hex characters, which reads exactly like a git short sha and is not one:
+#: `git cat-file -t c08071d` answers "Not a valid object name", and two
+#: different 2026-09-08 builds shared that same suffix because the digest is
+#: over the feature spec and the row count, not over the tree. A reader in an
+#: incident will try to check it out. The prefix makes the digest say what it
+#: is, and `metadata.json` carries the real commit under
+#: `nba.release.CODE_IDENTITY_KEY`.
+BUNDLE_ID_DIGEST_PREFIX = "spec"
+
+#: What the digest is taken over, recorded in the build so a reader does not
+#: have to find this function to learn it.
+BUNDLE_ID_DIGEST_BASIS = ("sha256 of the feature spec names joined by '|', "
+                          "plus the training row count")
+
+
 def _bundle_id(spec, n_games):
+    """``<utc stamp>_spec<8 hex>``. The digest is NOT a git commit.
+
+    The commit, the dirty flag, the config hash and the library versions are
+    recorded in metadata.json instead, because a dirty tree would make a commit
+    embedded in a directory name a half-truth and the name has to stay stable.
+    """
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    h = hashlib.sha256(("|".join(spec.names) + f"|{n_games}").encode()).hexdigest()[:7]
-    return f"{stamp}_{h}"
+    h = hashlib.sha256(("|".join(spec.names) + f"|{n_games}").encode()).hexdigest()[:8]
+    return f"{stamp}_{BUNDLE_ID_DIGEST_PREFIX}{h}"
+
+
+def bundle_id_parts(build_id, spec, n_games) -> dict:
+    """The build id, taken apart, so nobody has to guess what its halves mean."""
+    stamp, _, digest = str(build_id).partition("_")
+    return {
+        "build_id": str(build_id),
+        "stamp_utc": stamp,
+        "digest": digest,
+        "digest_prefix": BUNDLE_ID_DIGEST_PREFIX,
+        "digest_basis": BUNDLE_ID_DIGEST_BASIS,
+        "digest_inputs": {"feature_names": list(spec.names),
+                          "n_training_rows": int(n_games)},
+        "is_a_git_commit": False,
+        "warning": ("the digest is NOT a git object. Do not try to check it "
+                    "out. The commit this build was made from is recorded "
+                    "under the " + repr(release.CODE_IDENTITY_KEY) + " key."),
+    }
+
+
+#: Fewest games the shipped Platt calibrator will be fitted on before the final
+#: fit falls back to the prior, complete season instead.
+#:
+#: Named, because the number decides what the shipped calibrator IS and the
+#: product prints its calibration gap. Every EVALUATED fold calibrates on a
+#: complete prior season of about 1,230 games (`train.walk_forward`), so a
+#: shipped calibrator fitted on the first weeks of an in-progress season is a
+#: different object from the one every measurement describes. 200 is roughly
+#: seven weeks of a league-wide season, and clearing it is not evidence that a
+#: calibrator matches the measured ones. That is why `calibration_n` and the
+#: calibration date range are now recorded in metadata.json: not to defend the
+#: threshold, but so a reader can see which side of it the build fell on
+#: instead of having to infer it from a console line nobody kept.
+MIN_CALIBRATION_GAMES = 200
 
 
 # ---------------------------------------------------------------------------
@@ -218,6 +277,41 @@ def _write_backtest_artifacts(out, build_id, d, serving, meta, scored):
         print("  no interval may be drawn: " + v["reason"])
 
 
+def _calibration_record(d, cal, ssn, complete_season: bool) -> dict:
+    """What the shipped Platt calibrator was actually fitted on.
+
+    `metadata.json` recorded `calibration_season` and nothing else, so a reader
+    could not tell whether that season contributed 210 games or 1,230. Every
+    consumer of this block treats it as optional, because the four bundles
+    already on disk were written before it existed.
+
+    `from_date` and `to_date` are the first and last tipoff in the calibration
+    rows, which is the span a reader needs to judge "seven weeks" against "a
+    season". They are formatted as plain dates, and are None when the frame
+    carries no usable date column rather than guessed at.
+    """
+    n = int(cal.sum())
+    season = int(ssn[cal].max()) if n else None
+    lo = hi = None
+    if n and "dt" in getattr(d, "columns", ()):
+        dts = pd.to_datetime(d.loc[cal, "dt"], errors="coerce").dropna()
+        if len(dts):
+            lo = str(dts.min().date())
+            hi = str(dts.max().date())
+    return {
+        "season": season,
+        "n_games": n,
+        "from_date": lo,
+        "to_date": hi,
+        "is_complete_season": bool(complete_season),
+        "min_games_threshold": MIN_CALIBRATION_GAMES,
+        "note": ("the Platt calibrator shipped in this bundle was fitted on "
+                 "these games only. Every fold in metrics.json calibrated on a "
+                 "complete prior season, so the calibration gap reported there "
+                 "describes that construction and not necessarily this one"),
+    }
+
+
 def main(open_holdout: bool = True):
     spec = default_spec()
     print("=" * 74)
@@ -226,7 +320,6 @@ def main(open_holdout: bool = True):
     print(f"Features ({len(spec.features)}): {', '.join(spec.names)}")
 
     df = build_training_frame()
-    print(f"Games: {len(df):,}  seasons {df.season_start.min()}-{df.season_start.max()}")
 
     # The as_of gate, once, over the WHOLE frame (round 2, section 8B).
     # `leakcheck.as_of_violations` was written for the check
@@ -243,6 +336,7 @@ def main(open_holdout: bool = True):
             "LEAKAGE GATE: the training frame carries " + repr(as_of)
             + ". A state row dated at or after the tipoff it informs means the "
               "feature saw the game it is predicting. Refusing to train.")
+    print(f"Games: {len(df):,}  seasons {df.season_start.min()}-{df.season_start.max()}")
 
     # ---------- Validation block (all decisions were made here) ----------
     print(f"\nVALIDATION {config.VALIDATION_SEASONS[0]}-{config.VALIDATION_SEASONS[-1]}")
@@ -253,7 +347,7 @@ def main(open_holdout: bool = True):
           f"auc {val['auc']:.4f}  ece {val['ece']:.4f}")
 
     # ---------- Holdout: opened exactly once ----------
-    hold = hold_elo = None
+    hold = hold_elo = ship = None
     yh = ph = None
     if open_holdout:
         print(f"\nHOLDOUT {config.HOLDOUT_SEASONS[0]}-{config.HOLDOUT_SEASONS[-1]}  (opened once)")
@@ -268,20 +362,42 @@ def main(open_holdout: bool = True):
               f"auc {hold['auc']:.4f}  ece {hold['ece']:.4f}")
         print(f"    brier skill vs base  {hold['brier_skill']:.4f}")
 
-        ok_ll = hold["log_loss"] <= config.MAX_HOLDOUT_LOGLOSS
-        ok_acc = hold["accuracy"] >= config.MIN_HOLDOUT_ACCURACY
-        beats_elo = hold["log_loss"] < hold_elo["log_loss"]
-        print(f"\n  GATES: logloss<={config.MAX_HOLDOUT_LOGLOSS} {'PASS' if ok_ll else 'FAIL'}"
-              f" | acc>={config.MIN_HOLDOUT_ACCURACY} {'PASS' if ok_acc else 'FAIL'}"
-              f" | beats raw Elo {'PASS' if beats_elo else 'FAIL'}")
-        if not beats_elo:
+        # The acceptance comparison, with its uncertainty, and the verdict.
+        #
+        # This used to be a banner printing PASS or FAIL for two thresholds
+        # that nothing ever read again, above a pointer flip that happened
+        # regardless. A repository-wide grep for either name returned only
+        # those lines. The thresholds are now named TARGET_HOLDOUT_* because
+        # that is what they are, the comparison carries both standard errors so
+        # a reader can see whether a miss is resolvable at all, and
+        # `ship_decision` is written into metadata.json below so the build
+        # carries its own decision rather than leaving it in a console
+        # scrollback. See nba/config.py for why this is reported rather than
+        # enforced, and why the numbers are NOT widened to something the model
+        # clears.
+        #
+        # `yh` and `ph` are the predictions this walk-forward pass already
+        # produced. Passing them here opens no holdout and rescores nothing; it
+        # is what makes the per-game standard error computable at all.
+        ship = release.acceptance_report(hold, per_season=h_rows,
+                                         holdout_elo=hold_elo, y=yh, p=ph)
+        print("")
+        for line in release.acceptance_lines(ship):
+            print(line)
+        if ship["binding_condition"]["passed"] is False:
             raise SystemExit("Model does not beat the raw Elo formula, so it has "
                              "learned nothing.")
 
     # ---------- Final fit on everything available ----------
     print("\nFitting shipped model on all seasons through "
           f"{int(df.season_start.max())}...")
-    X, keep = matrix_from_frame(df, spec)
+    # `build_for`, not `build_design_matrix`: walk_forward already built this
+    # exact matrix for this exact frame and spec twice, and the pure builder
+    # costs 1.048 s per pass over 49,524 rows. The cache is content addressed,
+    # so this is the same object only when the frame and the spec really are
+    # the same. See nba/features/design_matrix.py.
+    build = build_for(df, spec, label="final fit")
+    X, keep = build.X, build.keep
     d = df.loc[keep].reset_index(drop=True); X = X[keep]
     ssn = d.season_start.to_numpy(int)
     reg = (d.game_class == config.CLASS_REGULAR).to_numpy()
@@ -289,13 +405,51 @@ def main(open_holdout: bool = True):
 
     tr = reg & (ssn >= config.TRAIN_FROM_SEASON) & (ssn <= last - 1)
     cal = reg & (ssn == last)
-    if cal.sum() < 200:                       # partial final season -> calibrate on the prior one
+    calibration_season_is_complete = False
+    if cal.sum() < MIN_CALIBRATION_GAMES:     # partial final season -> calibrate on the prior one
         cal = reg & (ssn == last - 1)
         tr = reg & (ssn >= config.TRAIN_FROM_SEASON) & (ssn <= last - 2)
+        calibration_season_is_complete = True
+
+    # ---------- The feature report, and the gate on it ----------
+    # Measured on the rows this model is fitted and calibrated on, which is the
+    # only slice the numbers mean anything about: over the whole frame the
+    # imputation rates are 26 percent because no player data exists before
+    # 1996, and over the fitted rows they are 1.4455 and 4.0894 percent. The
+    # hard gate runs BEFORE the fit, so an obviously-broken build costs no
+    # training time and writes no artifact. See nba/features/feature_report.py
+    # for every threshold and what it was measured against.
+    fit_rows = np.zeros(len(df), dtype=bool)
+    fit_rows[np.flatnonzero(keep)[tr | cal]] = True
+    rows_basis = (f"regular-season games {config.TRAIN_FROM_SEASON} to "
+                  f"{int(ssn[cal].max())}, the rows this build fits and "
+                  f"calibrates on")
+    report = freport.build_feature_report(build.select(fit_rows), spec,
+                                          rows_basis=rows_basis)
+    prev = freport.previous_report()
+    verdict = freport.gate(report, prev)
+    print("\nFEATURE REPORT")
+    for line in freport.render(report, verdict):
+        print(line)
+    if not verdict.ok:
+        raise SystemExit(
+            "Feature gate FAILED, so nothing was fitted and nothing was "
+            "written:\n  " + "\n  ".join(verdict.hard))
+
     w = 0.5 ** ((last - ssn[tr]) / config.RECENCY_HALFLIFE_SEASONS)
     model, platt = fit_fold(X[tr], d.h_win.to_numpy(int)[tr], w,
                             X[cal], d.h_win.to_numpy(int)[cal])
-    print(f"  train n={int(tr.sum()):,}  calibration n={int(cal.sum()):,}")
+    calibration = _calibration_record(d, cal, ssn,
+                                      complete_season=calibration_season_is_complete)
+    print(f"  train n={int(tr.sum()):,}  calibration n={calibration['n_games']:,}"
+          f"  season {calibration['season']}"
+          f"  {calibration['from_date']} to {calibration['to_date']}")
+    if not calibration["is_complete_season"]:
+        print("  NOTE: the shipped calibrator is fitted on a season still in "
+              "progress. Every evaluated fold calibrated on a complete prior "
+              "season, so no measurement in metrics.json describes this "
+              "calibrator. metadata.json records calibration_n so a reader "
+              "can see that.")
 
     # ---------- Artifacts ----------
     build_id = _bundle_id(spec, int(tr.sum()))
@@ -305,7 +459,24 @@ def main(open_holdout: bool = True):
     lr = model.named_steps["logisticregression"]
     sc = model.named_steps["standardscaler"]
 
-    (out / "feature_spec.json").write_text(json.dumps(spec.to_json(), indent=2), encoding="utf-8")
+    # The feature report, written with the build id it belongs to, and the
+    # observed training range carried into the spec. Both are ADDITIVE: an
+    # older feature_spec.json without the two new keys still loads, and
+    # nba/features/state_store.py::feature_spec_mismatches compares only the
+    # per-feature semantic fields.
+    report["build_id"] = build_id
+    freport.write_report(out, report)
+    observed = observed_range_record(freport.observed_ranges(report),
+                                     report["n_rows_kept"], rows_basis)
+    imputation = {
+        "measured_by": "nba.features.assemble.MatrixBuild.imputation_rate",
+        "rows_basis": rows_basis,
+        "n_rows": report["n_rows_kept"],
+        "rate": freport.imputation_rates(report),
+    }
+    (out / "feature_spec.json").write_text(
+        json.dumps(spec.to_json(observed=observed, imputation=imputation),
+                   indent=2), encoding="utf-8")
 
     print("Building serving state...")
     serving = build_serving_state()
@@ -363,6 +534,21 @@ def main(open_holdout: bool = True):
         "train_window": {"from_season": config.TRAIN_FROM_SEASON,
                          "to_season": int(ssn[tr].max()), "n_games": int(tr.sum())},
         "calibration_season": int(ssn[cal].max()),
+        # The rest of the calibration provenance. `calibration_season` alone
+        # cannot distinguish 210 games from 1,230, and the shipped calibrator
+        # is the one object in the bundle that no measurement describes.
+        "calibration_n": calibration["n_games"],
+        "calibration_window": {"from_date": calibration["from_date"],
+                               "to_date": calibration["to_date"]},
+        "calibration_is_complete_season": calibration["is_complete_season"],
+        "calibration_note": calibration["note"],
+        # The measured in-support range, in the file the serving loader already
+        # reads, so the out-of-support check can prefer a fact over the
+        # four-sigma stand-in without a loader change. Absent from every bundle
+        # built before this key existed, which is what spec.support_range's
+        # fallback is for.
+        OBSERVED_RANGE_KEY: observed,
+        IMPUTATION_KEY: imputation,
         "state_as_of": max(t["as_of"] for t in serving["teams"].values()),
         "latest_season": serving["latest_season"],
         "notes": [
@@ -373,6 +559,40 @@ def main(open_holdout: bool = True):
     }
     if data_fingerprint is not None:
         meta[provenance.FINGERPRINT_KEY] = data_fingerprint
+
+    # WHAT CODE MADE THIS BUILD. The first question in any incident, and until
+    # now the repository could not answer it: metadata.json carried no commit,
+    # no dirty flag, no config hash and no library versions, while the only
+    # hash in the build id was over the feature spec and read exactly like a
+    # git short sha without being one. All four are recorded here, the build id
+    # is taken apart beside them, and every build that predates this carries
+    # `nba.release.CODE_IDENTITY_ABSENT` when read through
+    # `nba.release.describe_code_identity`, so an absence reads as an absence.
+    #
+    # Wrapped for the same reason the data fingerprint is: provenance must not
+    # cost a trained model. A build with no code identity is a legal build and
+    # every reader treats it as not recorded.
+    try:
+        meta[release.CODE_IDENTITY_KEY] = release.code_identity()
+        meta["build_id_parts"] = bundle_id_parts(build_id, spec, int(tr.sum()))
+    except Exception as exc:                       # noqa: BLE001 - see above
+        print(f"  WARNING: no code identity recorded "
+              f"({type(exc).__name__}: {exc})")
+        print("  The bundle is unaffected, but nothing will tie it to a commit.")
+
+    # The build's own ship decision: what it measured, what it was aiming at,
+    # how big the difference is in standard errors, and the verdict. Written
+    # here so a build can be asked later why it shipped.
+    if ship is not None:
+        meta[release.SHIP_DECISION_KEY] = ship
+    else:
+        meta[release.SHIP_DECISION_KEY] = {
+            "decision": "not assessed",
+            "decision_reason": ("the holdout was not opened on this run, so "
+                                "there is no holdout measurement to compare "
+                                "against the targets"),
+            "recorded_by": "nba.train.run_training",
+        }
     (out / "metadata.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
 
     # ---------- Backtest artifacts (optional, never fatal) ----------
@@ -398,12 +618,30 @@ def main(open_holdout: bool = True):
         print("  The model bundle is unaffected. Rebuild what is recoverable with")
         print(f"  `python -m nba.evaluate {build_id}`.")
 
-    # Atomic promotion; rollback is a pointer flip and deletes nothing.
-    ptr = paths.ARTIFACTS / "CURRENT"
-    tmp = paths.ARTIFACTS / "CURRENT.tmp"
-    tmp.write_text(build_id, encoding="utf-8")
-    import os
-    os.replace(tmp, ptr)
+    # VERIFY, THEN PROMOTE. The sequence used to be write, write, write, flip,
+    # with nothing between the last write and the flip: a corrupt payload, a
+    # spec drift or an empty serving state became CURRENT and was discovered at
+    # the next process start, by whoever started the server. `release.promote`
+    # constructs the bundle through the real loader, runs the health probe
+    # through the real serving path, and requires the same home team against
+    # the weakest and the strongest opponent to give two different
+    # probabilities, which is the signature of the original away-team-ignored
+    # defect. On any failure it raises, CURRENT is left exactly where it was,
+    # and this run exits non-zero naming the build so it can be inspected.
+    #
+    # The build directory is NOT removed on a failed verification: a bundle
+    # that failed its checks is the evidence, and nothing in this project
+    # deletes an artifact.
+    try:
+        release.promote(build_id, reason="written by nba.train.run_training",
+                        verbose=True)
+    except release.ReleaseError as exc:
+        print(str(exc))
+        raise SystemExit(
+            "the new build did not verify, so artifacts/CURRENT was not "
+            "changed. The build is on disk at artifacts/" + build_id
+            + " for inspection: `python -m nba.release verify " + build_id
+            + "`.") from exc
 
     print(f"\nWrote artifacts/{build_id}/  and promoted to CURRENT")
     print("\nCoefficients (standardised, log-odds per SD):")

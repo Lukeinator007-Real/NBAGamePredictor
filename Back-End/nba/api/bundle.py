@@ -340,6 +340,39 @@ class StateBundle:
         self.meta = json.loads((d / "metadata.json").read_text(encoding="utf-8"))
         self.metrics = json.loads((d / "metrics.json").read_text(encoding="utf-8"))
 
+        # THE BASELINE IS NOT OPTIONAL (round 2, the degradation matrix).
+        #
+        # With metrics.json replaced by `{}` the loader used to start, the
+        # health probe used to pass, and the route used to fall back to a
+        # hardcoded 0.55 which `_baseline_distance` then labelled
+        # "always-pick-home holdout rate" and the UI printed as a measurement,
+        # with every other holdout figure null beside it. A fabricated
+        # measurement is worse than a missing one, and the honest place to stop
+        # is here: a bundle that cannot say what the always-home rate was on
+        # its own holdout cannot support the comparison the product is built
+        # around, so it does not load.
+        #
+        # Deliberately narrow. Only `always_home` and `log_loss` are required,
+        # because those two are what the serving path reads and prints; the
+        # rest of the block is reported as null when absent, which is correct.
+        hold = self.metrics.get("holdout") if isinstance(self.metrics, dict) else None
+        if not isinstance(hold, dict):
+            raise BundleError(
+                "metrics.json carries no `holdout` block, so this bundle "
+                "cannot say what the always-pick-home rate was on the games "
+                "it was scored against. Every probability this model serves is "
+                "shown against that rate, so there is nothing to show it "
+                "against. Rebuild with `python -m nba.train.run_training`.")
+        missing_metrics = [k for k in ("always_home", "log_loss")
+                           if hold.get(k) is None]
+        if missing_metrics:
+            raise BundleError(
+                "metrics.json holdout block is missing "
+                + ", ".join(missing_metrics) + ", which the serving path reads "
+                "and prints as a measured figure. Refusing to start rather "
+                "than invent one. Rebuild with "
+                "`python -m nba.train.run_training`.")
+
         # Is the data on disk still the data this model was built from? Cheap
         # and non-fatal. It used to be SILENT for a build that carries no
         # fingerprint, which made "no record exists" and "the record verifies"

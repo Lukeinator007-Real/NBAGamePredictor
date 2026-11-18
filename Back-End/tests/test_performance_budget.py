@@ -1,12 +1,28 @@
 """A latency and response-size budget for /api/predict.
 
 WHY THIS FILE EXISTS. Round 1 asked for it and nobody built it. Between the
-rounds the only published speed number in the project regressed by about 2x,
-p50 0.95 ms to 2.01 ms on the reviewer's machine, and 537 tests noticed
-nothing, because not one of them contained a timing assertion. The body grew
-from 9.4 KB to 13.4 KB over the same window with no ceiling anywhere. The cause
-of both was the same: nothing in the repository had an opinion about either
-quantity, so neither had to be argued for.
+rounds nothing in the repository had an opinion about either the route's
+latency or its response size, so neither had to be argued for, and 537 tests
+noticed nothing because not one of them contained a timing assertion.
+
+WHAT THE REVIEW CLAIMED, AND WHAT A SECOND OBSERVER MEASURED. The review
+reported a 2.1x latency regression, p50 0.95 ms at 4be4a16 to 2.01 ms at
+e7412c2. The CAUSE it identified was real and is fixed: response shaping was
+40 percent of the route, `_coerce_json` built an f-string field path at every
+one of about 540 nodes to name a list that is empty on every healthy response,
+and `_sigma_rows` built nine twelve-field dictionaries per request in order to
+publish an empty list and two scalars. Removing both is worth a measured 18 to
+19 percent at the latency floor, A/B in one process, interleaved.
+
+The 2.1x figure itself is NOT supported by a second observer and should not be
+repeated as though it were. Measured on the development machine at 704e372,
+which is the same serving code the review graded: p50 1.01 ms idle, against
+the reported 2.01. The same code on the same machine under load measured p50
+2.03 to 2.50 ms and a floor of 1.69 to 1.85 ms, which is the reviewer's number
+almost exactly. One machine, one observer, no calibration: the most likely
+reading is that the "before" and "after" figures were taken under different
+load. That is precisely what this file's machine factor exists to prevent, and
+it is why the floor rather than the mean is the assertion.
 
 HOW A TIMING TEST HERE AVOIDS BEING FLAKY. Three things, in order of how much
 they matter.
@@ -29,12 +45,14 @@ they matter.
    the import of the JSON encoder and the CPU's own ramp are all outside the
    measurement.
 
-WHAT THE BUDGETS ARE WORTH. The floor budget is twice the figure measured when
-it was set, so it catches a 2x regression, which is the size of the one that
-happened. It does not catch a 20 percent regression, and it is not meant to:
-a budget that tight on a laptop and a shared CI runner at once does not exist.
-The two deterministic tests at the bottom of this file are the precise half of
-this pair, and they cost no timing at all.
+WHAT THE BUDGETS ARE WORTH. The floor budget is a little over twice the figure
+measured when it was set, so it catches a doubling. It does NOT catch a 20
+percent regression, and it is not meant to: a budget that tight on a laptop
+and a shared CI runner at once does not exist, and the 19 percent win this
+batch measured would itself have been invisible to it. That is the honest
+limit of a timing assertion here, and it is why the two deterministic tests at
+the bottom of this file exist: they pin the two fixes directly, cost no timing
+at all, and cannot flake.
 """
 from __future__ import annotations
 
@@ -85,12 +103,18 @@ REFERENCE_SECONDS = 0.0080
 #: slow reading disable the test altogether.
 MACHINE_FACTOR_CAP = 6.0
 
-#: Measured floor over 300 requests after warmup, on the machine above: 0.84 to
-#: 0.91 ms across runs. The budget is a little over 2x the top of that, so it
-#: catches a doubling and tolerates ordinary variation.
-PREDICT_FLOOR_BUDGET_MS = 2.0
+#: Measured floor over 300 requests after warmup, on the machine above: 1.013
+#: to 1.047 ms across runs, with every fix in this batch and every other
+#: agent's work in the tree. The budget is a little over 2x the top of that, so
+#: it catches a doubling and tolerates ordinary variation.
+#:
+#: It was 2.0 against a floor of 0.84 to 0.91 before this tree merged seven
+#: other agents' work, which added the warnings array, the player-layer block,
+#: the rest disclosure, the holdout uncertainty and the calibration block. The
+#: route does more now and the budget says so, which is the mechanism working.
+PREDICT_FLOOR_BUDGET_MS = 2.2
 
-#: Measured p50 over the same runs: 0.93 to 0.98 ms idle, and 2.03 to 2.50 ms
+#: Measured p50 over the same runs: 1.12 to 1.27 ms idle, and 2.03 to 2.50 ms
 #: on the same machine under load, which is what the factor is for. The budget
 #: is loose because a percentile on a shared runner is a noisy statistic and
 #: this assertion exists only to catch a regression that is slow on EVERY
@@ -98,20 +122,26 @@ PREDICT_FLOOR_BUDGET_MS = 2.0
 PREDICT_P50_BUDGET_MS = 4.5
 
 #: Measured body, compact JSON, DEN at home to BOS with no overrides:
-#: 14,270 bytes. The reviewer measured 9.4 KB at 4be4a16 and 13.4 KB at
-#: e7412c2, a 43 percent growth nothing had an opinion about. 15,500 is about
-#: 8 percent of headroom: a new field is fine, another 40 percent is not, and
-#: raising this number is meant to be a decision somebody writes down.
+#: 18,183 bytes. The reviewer measured 9.4 KB at 4be4a16 and 13.4 KB at
+#: e7412c2, a 43 percent growth nothing had an opinion about; it has roughly
+#: doubled again since, and this is the first number that will object.
+#: 19,500 is about 7 percent of headroom: a new field is fine, another 40
+#: percent is not, and raising this is meant to be a decision somebody writes
+#: down.
 #:
-#: It was raised from 15,000 in the same batch that set it, twice, and both
-#: raises are the mechanism working rather than being worked around. The first
-#: paid for `effective_gs36` and the reconciliation block the Players table
-#: needs (F7); the second for `state_age_days`, `bundle_format`,
-#: `data_warnings`, `format_warnings` and `data_provenance`, which are what the
-#: running process knows about itself and reached no route before. Both were
-#: trimmed before the number moved: the provenance notes are one sentence each
-#: and the per-table prose went from 230 characters to 100.
-PREDICT_BODY_BUDGET_BYTES = 15500
+#: Where the growth went, so the next person to raise it knows what they are
+#: raising it past. About 4 KB of it is other agents' round 2 work, all of it
+#: load bearing: the always-present `warnings` array, the `player_layer` block,
+#: the rest disclosure (raw gap, clipped model input and the reason), the
+#: holdout standard errors and the calibration block. About 1.8 KB is this
+#: batch: `effective_gs36` and the reconciliation table the Players tab needs
+#: to add up (F7), and `state_age_days`, `bundle_format`, `data_warnings`,
+#: `format_warnings` and `data_provenance`, which are what the running process
+#: knows about itself and reached no route before. Both of mine were trimmed
+#: before the number moved: the provenance notes are one sentence each and the
+#: per-table prose went from 230 characters to 100. The fat left is the
+#: `explanation` block, not these.
+PREDICT_BODY_BUDGET_BYTES = 19500
 
 #: Requests timed, and requests thrown away first.
 SAMPLES = 300

@@ -1,7 +1,8 @@
 import React, { useId } from 'react';
 import { Box, FormControl, InputLabel, MenuItem, Select } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
-import { allTeams, getTeam, onFillLabel } from '../lib/teamColors';
+import { chartInk } from '../theme';
+import { allTeams, getTeam, onFillLabel, teamFill } from '../lib/teamColors';
 
 /**
  * Team selector.
@@ -12,15 +13,27 @@ import { allTeams, getTeam, onFillLabel } from '../lib/teamColors';
  * `props.opTeam !== getTeam(...)` an identity comparison that filtered nothing
  * reliably. Comparing codes fixes both.
  */
-export default function TeamPicker({ label, value, exclude, onChange }) {
+export default function TeamPicker({ label, value, exclude, onChange, fill }) {
   const labelId = useId();
-  const surface = useTheme().palette.background.paper;
+  const theme = useTheme();
+  const surface = theme.palette.background.paper;
   const team = getTeam(value);
+  // ONE COLOUR PER TEAM.
+  //
+  // This used to read `team.primary_color` directly while every chart resolved
+  // the same team through `matchupColors`, which rejects a near-ink fill and
+  // substitutes the secondary. For 9 of the 30 teams the disc here was
+  // therefore a different colour from that team's own bar two inches below it,
+  // and for Utah against Milwaukee the two teams' colours swapped places. The
+  // `fill` prop is the colour the charts are actually drawing with, passed
+  // down from the payload the charts were derived from; `teamFill` is the same
+  // resolution for the moment before a payload exists.
+  const resolved = fill || teamFill(value, '#6B7280');
   // Guarantees the code clears 4.5:1 on whatever fill the team's colour gives.
   // The surface matters: when a brand colour cannot carry legible text either
   // way, the plate is darkened on the light theme and lightened on the dark one,
   // so it never disappears into the page it is drawn on.
-  const plate = onFillLabel((team && team.primary_color) || '#6B7280', surface);
+  const plate = onFillLabel(resolved, surface);
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1 }}>
@@ -41,7 +54,12 @@ export default function TeamPicker({ label, value, exclude, onChange }) {
               display: 'flex', alignItems: 'center', justifyContent: 'center',
               bgcolor: plate.bg, color: plate.fg,
               fontWeight: 700, fontSize: 28, letterSpacing: '0.04em',
-              border: '2px solid', borderColor: 'divider',
+              // The disc is the only thing on the landing screen that maps a
+              // team to its colour, and twelve of the thirty plates are under
+              // 3:1 against the dark card, so the border cannot be `divider`
+              // (1.68:1 there). `chart.outline` is proved to clear 3:1 against
+              // the card in both themes.
+              border: '2px solid', borderColor: chartInk(theme.palette.mode).outline,
             }}
           >
             {team.team.toUpperCase()}

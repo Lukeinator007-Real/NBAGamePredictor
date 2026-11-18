@@ -1,0 +1,175 @@
+{
+  "built_by": "Back-End/tests/fixtures/build_leakage_fixture.py",
+  "built_at_utc": "2026-11-18T20:59:25.095543+00:00",
+  "seed": 20261119,
+  "seasons": [
+    2015,
+    2016,
+    2017,
+    2018,
+    2019,
+    2020
+  ],
+  "games_per_season": 240,
+  "n_games": 1440,
+  "round_dp": 4,
+  "derived_tables": "team_form and elo are NOT committed: both are functions of the RESULTS in the spine, and nba.features.assemble.build_derived_tables recomputes them, which is what the source-permutation control needs and also means the tests exercise the real derivation instead of a frozen copy of its output. rest IS committed, because it is schedule-derived and carries no result, so permuting outcomes cannot change it, while recomputing it over sampled games puts almost every gap past the 6-day clip and makes rest_c constant within 6.1 percent of (team, season) groups",
+  "what_this_is_not": "a miniature league, not a replica. Form and Elo recomputed over sampled games differ from the shipped values, and the sparse calendar leaves each team's first few sampled games inside the expanding mean's warm-up, so D_std_net's imputation rate here is about 0.24 against 0.0409 on the real frame. Every control that reads this fixture is a structural statement rather than a claim about a particular number",
+  "files": {
+    "spine.csv.gz": {
+      "rows": 2880,
+      "columns": [
+        "gameId",
+        "dt",
+        "season_start",
+        "game_class",
+        "teamId",
+        "teamCity",
+        "teamName",
+        "opponentTeamId",
+        "home",
+        "win",
+        "teamScore",
+        "opponentScore",
+        "arenaId",
+        "attendance",
+        "point_diff",
+        "ortg",
+        "drtg",
+        "net_rtg",
+        "eFG",
+        "TOVpct",
+        "ORBpct",
+        "FTr"
+      ],
+      "bytes": 105688
+    },
+    "rotation.csv.gz": {
+      "rows": 2880,
+      "columns": [
+        "gameId",
+        "teamId",
+        "season_start",
+        "talent",
+        "pm_weighted",
+        "avail_share",
+        "n_rot",
+        "hhi",
+        "top5_share",
+        "continuity_norm"
+      ],
+      "bytes": 58931
+    },
+    "rest.csv.gz": {
+      "rows": 2880,
+      "columns": [
+        "gameId",
+        "teamId",
+        "rest_days",
+        "rest_c",
+        "b2b",
+        "games_in_last_4",
+        "games_in_last_7"
+      ],
+      "bytes": 12734
+    },
+    "legacy_engineered.csv.gz": {
+      "rows": 903,
+      "columns": [
+        "gameId",
+        "gameDate",
+        "home_teamId",
+        "home_season_mp_per_game",
+        "home_season_fg_per_game",
+        "home_season_fga_per_game",
+        "home_season_x3p_per_game",
+        "home_season_x3pa_per_game",
+        "home_season_x2p_per_game",
+        "home_season_x2pa_per_game",
+        "home_season_ft_per_game",
+        "home_season_fta_per_game",
+        "home_season_orb_per_game",
+        "home_season_drb_per_game",
+        "home_season_trb_per_game",
+        "home_roster_per_mean",
+        "home_roster_per_sum",
+        "home_roster_per_max",
+        "home_roster_ts_percent_mean",
+        "home_roster_ts_percent_sum",
+        "home_roster_ts_percent_max",
+        "home_roster_x3p_ar_mean",
+        "home_roster_x3p_ar_sum",
+        "home_roster_x3p_ar_max",
+        "home_roster_f_tr_mean",
+        "home_roster_f_tr_sum",
+        "home_roster_f_tr_max",
+        "home_rolling_3_homeScore_mean",
+        "home_rolling_3_homeScore_std",
+        "home_rolling_5_homeScore_mean",
+        "home_rolling_5_homeScore_std",
+        "home_rolling_10_homeScore_mean",
+        "home_rolling_10_homeScore_std",
+        "home_rolling_3_awayScore_mean",
+        "home_rolling_3_awayScore_std",
+        "home_rolling_5_awayScore_mean",
+        "home_rolling_5_awayScore_std",
+        "home_rolling_10_awayScore_mean",
+        "home_rolling_10_awayScore_std"
+      ],
+      "bytes": 34055
+    }
+  },
+  "legacy": {
+    "families": {
+      "season": [
+        "home_season_mp_per_game",
+        "home_season_fg_per_game",
+        "home_season_fga_per_game",
+        "home_season_x3p_per_game",
+        "home_season_x3pa_per_game",
+        "home_season_x2p_per_game",
+        "home_season_x2pa_per_game",
+        "home_season_ft_per_game",
+        "home_season_fta_per_game",
+        "home_season_orb_per_game",
+        "home_season_drb_per_game",
+        "home_season_trb_per_game"
+      ],
+      "roster": [
+        "home_roster_per_mean",
+        "home_roster_per_sum",
+        "home_roster_per_max",
+        "home_roster_ts_percent_mean",
+        "home_roster_ts_percent_sum",
+        "home_roster_ts_percent_max",
+        "home_roster_x3p_ar_mean",
+        "home_roster_x3p_ar_sum",
+        "home_roster_x3p_ar_max",
+        "home_roster_f_tr_mean",
+        "home_roster_f_tr_sum",
+        "home_roster_f_tr_max"
+      ],
+      "rolling": [
+        "home_rolling_3_homeScore_mean",
+        "home_rolling_3_homeScore_std",
+        "home_rolling_5_homeScore_mean",
+        "home_rolling_5_homeScore_std",
+        "home_rolling_10_homeScore_mean",
+        "home_rolling_10_homeScore_std",
+        "home_rolling_3_awayScore_mean",
+        "home_rolling_3_awayScore_std",
+        "home_rolling_5_awayScore_mean",
+        "home_rolling_5_awayScore_std",
+        "home_rolling_10_awayScore_mean",
+        "home_rolling_10_awayScore_std"
+      ]
+    },
+    "leaking_families": [
+      "season",
+      "roster"
+    ],
+    "clean_families": [
+      "rolling"
+    ]
+  }
+}

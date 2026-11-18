@@ -64,13 +64,24 @@ export function shareSummary(prediction, options = {}) {
       + 'probabilities. The model has not seen line-ups like these, so it is extrapolating '
       + 'past its own evidence. Read the figures as a direction, not as percentages.');
   } else {
-    if (v.favouredName) lines.push(`${v.word}: ${v.favouredName}`);
+    // The server's own composed verdict string, which names no favourite on a
+    // toss-up. Reassembling the word and the team name here is how the pasted
+    // summary came to name a pick and then say underneath that the model was
+    // barely separating the two teams.
+    if (v.text) lines.push(v.text);
     const phrase = prediction.probability && prediction.probability.frequency_phrase;
     if (phrase) lines.push(String(phrase));
     if (v.tossUp) {
       lines.push('This is close to an even split. The model is barely separating these two.');
     }
   }
+
+  // The line the page prints in bold directly under the percentages. It was
+  // the one qualifier the share text dropped, while keeping the accuracy
+  // figure, so the pasted version was more confident than the screen it came
+  // from. That is the one thing this text is not allowed to be.
+  lines.push('No injury or lineup news is in this. A late scratch can outweigh every factor '
+    + 'behind it.');
 
   const gameDay = formatDay(matchup.game_date);
   if (gameDay) lines.push(`Prediction for ${gameDay}.`);
@@ -104,7 +115,12 @@ export function shareSummary(prediction, options = {}) {
     const base = typeof h.always_home === 'number' && Number.isFinite(h.always_home)
       ? ` Always picking the home team gets ${pct(h.always_home)}.`
       : '';
-    lines.push(`The model called ${pct(h.accuracy)} of games it had never seen correctly.${base}`);
+    // Not "games it had never seen". Those games were scored one season at a
+    // time by a fit that had only seen earlier seasons, and the shipped
+    // weights were then refitted on them, so the pasted summary carried the
+    // same false claim the honesty panel did. Review round 2, finding F1.
+    lines.push(`Backtest: the model called ${pct(h.accuracy)} of games correctly, scored one `
+      + `season at a time before the shipped version was refitted on them.${base}`);
   }
 
   if (url) lines.push(url);

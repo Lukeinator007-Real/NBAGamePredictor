@@ -1,14 +1,63 @@
 import { shareSummary } from '../shareText';
 import sample from '../samplePrediction';
+import { wholePercentPair } from '../predictionFields';
+import { withProbability } from '../../testUtils/prediction';
 
 const clone = (x) => JSON.parse(JSON.stringify(x));
+const NEWLINE = String.fromCharCode(10);
+
+/**
+ * The served figures, read out of the generated fixture rather than retyped.
+ * `samplePrediction` comes from a captured POST /api/predict body, and a
+ * second hand-maintained copy of a server value is exactly the drift this
+ * fixture change closed.
+ *
+ * The percentages the summary prints are whole, through the same rule the page
+ * uses, and the aggregate accuracy keeps its tenth. Those two rounding rules
+ * are the contract; the numbers they are applied to are the artifact's.
+ */
+const H = sample.meta.holdout;
+const WHOLE = wholePercentPair(sample.probability.home, sample.probability.away);
+const pct = (v) => `${(v * 100).toFixed(1)}%`;
+
+/** The captured matchup with a clear home favourite instead of a toss-up. */
+const favoured = (p) => withProbability(0.62)(p);
 
 describe('the pasteable summary', () => {
   test('carries both teams, both numbers and the verdict', () => {
+    const text = shareSummary(favoured(clone(sample)));
+    expect(text).toMatch(/Boston Celtics 62% at home against Denver Nuggets 38%/);
+    expect(text).toMatch(/Clear: Boston Celtics/);
+    expect(text).toMatch(/to win about 6/);
+  });
+
+  test('on a toss-up it names nobody, because the server named nobody', () => {
+    // The captured matchup is a toss-up and the server composes the verdict
+    // string itself. This text used to reassemble "word: team" from the parts,
+    // so a pasted summary named a pick and then said underneath that the model
+    // was barely separating the two teams.
     const text = shareSummary(sample);
-    expect(text).toMatch(/Boston Celtics 58% at home against Denver Nuggets 42%/);
-    expect(text).toMatch(/Clear lean: Boston Celtics/);
-    expect(text).toMatch(/wins about 6 times in 10 games/);
+    expect(text.split(NEWLINE)[0])
+      .toBe(`Boston Celtics ${WHOLE.home}% at home against Denver Nuggets ${WHOLE.away}%`);
+    expect(text.split(NEWLINE)).toContain('Toss-up');
+    expect(text).not.toMatch(/Toss-up: /);
+    expect(text).toMatch(/close to an even split/);
+  });
+
+  test('it carries the bolded no-news line the page puts under the number', () => {
+    // It carried the accuracy figure and dropped this, which made the pasted
+    // version more confident than the screen it came from. Both halves are
+    // asserted here, because the point is that the qualifier travels WITH the
+    // figure and not that either exists on its own.
+    //
+    // The figure's sentence is the corrected one. This assertion used to read
+    // `called 66.1% of games it had never seen`, which is the claim that was
+    // deliberately removed this batch: the holdout games are inside the
+    // shipped weights' training data, so the model had in fact seen them. The
+    // describe block below pins that the retired wording stays gone.
+    const text = shareSummary(sample);
+    expect(text).toMatch(/No injury or lineup news is in this/);
+    expect(text).toContain(`the model called ${pct(H.accuracy)} of games correctly`);
   });
 
   test('carries the date the team data stops on, so the figures cannot travel alone', () => {
@@ -22,7 +71,7 @@ describe('the pasteable summary', () => {
     const text = shareSummary(p);
     expect(text).toMatch(/not calibrated probabilities/);
     expect(text).toMatch(/direction, not as percentages/);
-    expect(text).not.toMatch(/wins about 6 times in 10 games/);
+    expect(text).not.toMatch(/to win about/);
   });
 
   test('labels a what-if line-up as one', () => {
@@ -40,7 +89,9 @@ describe('the pasteable summary', () => {
 
   test('includes the top factors and the link, and ends on the caveat', () => {
     const text = shareSummary(sample, { url: 'http://localhost:3000/?home=bos&away=den' });
-    expect(text).toMatch(/Why: Team strength \(Elo\): Boston Celtics is rated 34 Elo points/);
+    // The two largest contributions in the captured payload, in order.
+    expect(text).toMatch(/Why: Minutes-weighted player quality: /);
+    expect(text).toMatch(/Projected availability: /);
     expect(text).toMatch(/http:\/\/localhost:3000\/\?home=bos&away=den/);
     expect(text.trim().endsWith('nothing here is betting advice.')).toBe(true);
   });
@@ -55,5 +106,34 @@ describe('the pasteable summary', () => {
     const text = shareSummary(p);
     expect(text).toMatch(/A 50% at home against B 50%/);
     expect(text).toMatch(/betting advice/);
+  });
+});
+
+
+/**
+ * Review round 2, finding F1, second surface.
+ *
+ * The honesty panel was not the only place the claim appeared. The pasted
+ * summary read "The model called 66.1% of games it had never seen correctly",
+ * which is the same false statement about the weights that produced the
+ * number, and it travels out of the app into a group chat where no caveat
+ * follows it.
+ */
+describe('the share text does not claim the model never saw those games', () => {
+  test('the retired phrasing is gone', () => {
+    const text = shareSummary(sample);
+    expect(text).not.toContain('it had never seen');
+    expect(text).not.toContain('never saw');
+  });
+
+  test('it says the figure is a backtest scored before the refit', () => {
+    const text = shareSummary(sample);
+    expect(text).toContain(`Backtest: the model called ${pct(H.accuracy)} of games correctly`);
+    expect(text).toMatch(/scored one season at a time before the shipped version was refitted/);
+  });
+
+  test('the always-home baseline still travels with it', () => {
+    expect(shareSummary(sample))
+      .toContain(`Always picking the home team gets ${pct(H.always_home)}.`);
   });
 });

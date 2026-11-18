@@ -78,12 +78,12 @@ jobs:
       # has to think to make.
       #
       # This figure is now just the executed floor the ratchet implies:
-      # collected 605 minus max_skipped 23. Measured on a checkout shaped
+      # collected 906 minus max_skipped 25. Measured on a checkout shaped
       # exactly like this runner (bundle present, no raw data, no interim
-      # pickles): 582 of 605 collected tests executed, with 13 skips gated on
-      # the interim pickles, 7 on the experiments' interim path and 3 on the
-      # raw CSVs. It was 415 against 512 before this batch.
-      NBA_MIN_EXECUTED: "582"
+      # pickles): 881 of 906 collected tests executed, with the 25 skips gated
+      # on the interim pickles, the experiments' interim path and the raw CSVs.
+      # It was 415 against 512 before this batch.
+      NBA_MIN_EXECUTED: "881"
     steps:
       - uses: actions/checkout@v4
 

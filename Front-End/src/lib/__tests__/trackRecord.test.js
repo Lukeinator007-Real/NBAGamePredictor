@@ -118,3 +118,54 @@ describe('when it is absent, nothing renders', () => {
     expect(r.tiers).toEqual([]);
   });
 });
+
+describe('a bundle that cannot produce the tables says so, and the reason survives', () => {
+  // The shape /api/track-record actually answers with on the promoted build:
+  // the flattened summary at the response root, the artifact one level down,
+  // and both tables present but empty, each carrying a reason of its own.
+  const TIER_REASON = "the tier bands cut the favoured side's probability at 0.55, 0.60 and "
+    + '0.68, which the 0.1-wide reliability bins cannot partition';
+  const MISS_REASON = 'this segment was rebuilt from the aggregates in metrics.json, which '
+    + 'hold no per-game probability, outcome, team or date';
+  const DEGRADED = {
+    kind: 'track_record',
+    available: true,
+    summary: {
+      n: 4913,
+      accuracy: 0.6609,
+      by_confidence_tier: {
+        available: false, basis: 'favoured_side_probability', bands: [], tiers: [],
+        totals: null, reason: TIER_REASON,
+      },
+      biggest_misses: {
+        available: false, n_wrong: null, n_listed: 0, items: [], reason: MISS_REASON,
+      },
+    },
+    artifact: {
+      segments: [{
+        name: 'holdout',
+        overall: { n: 4913, accuracy: 0.6609 },
+        by_tier: { available: false, bands: [], tiers: [], reason: TIER_REASON },
+        biggest_misses: { available: false, items: [], reason: MISS_REASON },
+      }],
+    },
+  };
+
+  test('the tier table is empty and the record says why', () => {
+    const r = readTrackRecord(DEGRADED);
+    expect(r.tiers).toEqual([]);
+    expect(r.tiersReason).toBe(TIER_REASON);
+  });
+
+  test('the biggest-misses reason comes through the same way', () => {
+    const r = readTrackRecord(DEGRADED);
+    expect(r.misses).toEqual([]);
+    expect(r.missesReason).toBe(MISS_REASON);
+  });
+
+  test('a record that does carry the tables reports no reason', () => {
+    const r = readTrackRecord(RECORD);
+    expect(r.tiersReason).toBeNull();
+    expect(r.missesReason).toBeNull();
+  });
+});

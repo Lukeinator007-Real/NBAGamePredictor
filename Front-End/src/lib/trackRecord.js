@@ -13,6 +13,12 @@
  * panel has to say that in words, so `readTrackRecord` also reports the window
  * it covers and whether anything claims to be live, and the component defaults
  * to the honest reading when nothing says otherwise.
+ *
+ * A record can also arrive with its tier table and its biggest misses present
+ * but empty, carrying a `reason` that says what the bundle could not
+ * reconstruct. `tiersReason` and `missesReason` carry that string through, so
+ * the panel can print the reason where the table would be instead of rendering
+ * nothing at all and leaving the reader to guess.
  */
 
 function num(...values) {
@@ -92,6 +98,39 @@ function blocksIn(payload) {
   return found;
 }
 
+/** The spellings a tier table and a miss list are known to arrive under. */
+const TIER_KEYS = ['by_confidence_tier', 'by_tier', 'tiers', 'by_confidence',
+  'confidence_tiers', 'tier_accuracy', 'by_strength', 'by_label'];
+const MISS_KEYS = ['biggest_misses', 'worst_misses', 'misses', 'biggest_errors',
+  'worst', 'largest_misses'];
+
+/** The first of `names` present on any of `sources`, or null. */
+function firstOf(sources, names) {
+  for (const src of sources) {
+    if (!src || typeof src !== 'object') continue;
+    for (const n of names) {
+      if (src[n]) return src[n];
+    }
+  }
+  return null;
+}
+
+/**
+ * Why a sub-table is empty, when the record says so itself.
+ *
+ * A bundle rebuilt from aggregates does not drop `by_tier` and
+ * `biggest_misses`. It ships them with `available: false` and a `reason` that
+ * names what is missing and what would produce it. Reading that string is the
+ * whole difference between a section that renders as nothing and a section
+ * that says why there is nothing, so it is returned verbatim rather than
+ * paraphrased: the artifact's own words are the checkable part.
+ */
+function unavailableReason(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  if (raw.available === true || raw.included === true) return null;
+  return str(raw.reason, raw.unavailable_reason, raw.why, raw.note);
+}
+
 /** One confidence-tier row: the label, the games behind it, and how often it was right. */
 function readTier(raw, fallbackLabel) {
   if (!raw || typeof raw !== 'object') return null;
@@ -123,10 +162,7 @@ function readTier(raw, fallbackLabel) {
 }
 
 /** The tier table, from either an array of rows or an object keyed by tier name. */
-function readTiers(block) {
-  const raw = block.by_confidence_tier || block.by_tier || block.tiers
-    || block.by_confidence || block.confidence_tiers || block.tier_accuracy
-    || block.by_strength || block.by_label;
+function readTiers(raw) {
   if (Array.isArray(raw)) return raw.map((r) => readTier(r)).filter(Boolean);
   if (raw && typeof raw === 'object') {
     return Object.keys(raw).map((k) => readTier(raw[k], k)).filter(Boolean);
@@ -157,9 +193,7 @@ function readMiss(raw) {
   return { home, away, date, predicted, homeWon };
 }
 
-function readMisses(block) {
-  const raw = block.biggest_misses || block.worst_misses || block.misses
-    || block.biggest_errors || block.worst || block.largest_misses;
+function readMisses(raw) {
   if (!Array.isArray(raw)) return [];
   return raw.map(readMiss).filter(Boolean);
 }
@@ -181,8 +215,14 @@ export function readTrackRecord(payload) {
       overall.accuracy, overall.realized_accuracy, overall.realised_accuracy,
       overall.hit_rate, overall.win_rate,
     );
-    const tiers = readTiers(block);
-    const misses = readMisses(block);
+    // Both the segment and the API's flattened `summary` are searched, because
+    // /api/track-record answers with the summary at the root and the segment
+    // one level down under `artifact`; the degraded tables, and their reasons,
+    // reach a reader through whichever of the two this block came from.
+    const tierRaw = firstOf([block, overall], TIER_KEYS);
+    const missRaw = firstOf([block, overall], MISS_KEYS);
+    const tiers = readTiers(tierRaw);
+    const misses = readMisses(missRaw);
     const hasAnything = (n != null && accuracy != null) || tiers.length > 0;
     if (!hasAnything) continue;
     const window = block.window || block.period || block.span || {};
@@ -205,7 +245,9 @@ export function readTrackRecord(payload) {
         block.to_date, block.last_game, block.as_of, block.state_as_of,
       ),
       tiers,
+      tiersReason: tiers.length === 0 ? unavailableReason(tierRaw) : null,
       misses,
+      missesReason: misses.length === 0 ? unavailableReason(missRaw) : null,
       live: bool(block.live, block.is_live, block.prospective, block.pre_tipoff),
       note: str(block.note, block.caveat, block.description),
     };

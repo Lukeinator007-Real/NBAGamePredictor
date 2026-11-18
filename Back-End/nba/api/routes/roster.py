@@ -138,6 +138,19 @@ def _rotation_problem(team_name, st):
         if agg.get("has_rotation") is False:
             return (team_name + " has no usable projected rotation after the players "
                     "you marked out")
+    # The FORM layer, before the roster fields, because an empty form layer is
+    # the one serving field that could go all-NaN and still serve: D_std_net
+    # would be imputed to its prior, which asserts the two teams equal on
+    # season-to-date efficiency, and would then sit 0.012 standard deviations
+    # from the fitted mean, so the extrapolation check passes, the health probe
+    # passes and the number ships. On the feature with the third largest
+    # coefficient. `TeamState.form_defect` is None for the honest early-season
+    # case, where NaN is what the training rows carried too, so this cannot
+    # fire on a team two games into a season.
+    defect = getattr(st, "form_defect", None)
+    if defect:
+        return team_name + " " + str(defect)
+
     bad = [f for f in ROSTER_NUMERIC_FIELDS if _num(getattr(st, f, None)) is None]
     if bad:
         return (team_name + " has no usable projected rotation: " + ", ".join(bad)

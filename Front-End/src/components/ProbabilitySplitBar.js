@@ -7,7 +7,8 @@ import {
   HALO_UNDER, HALO_OVER, onFillLabel,
 } from '../lib/teamColors';
 import {
-  readVerdict, readExtrapolation, formatDay, daysSince, wholePercentPair, STALE_AFTER_DAYS,
+  readVerdict, readExtrapolation, formatDay, daysSince, teamRecord, wholePercentPair,
+  STALE_AFTER_DAYS,
 } from '../lib/predictionFields';
 import { useChartInk } from '../theme';
 
@@ -21,8 +22,8 @@ const NUMERALS = { fontVariantNumeric: 'tabular-nums' };
  * rotation table without ever learning that the model has no idea who is
  * playing tonight. It belongs next to the number it qualifies.
  */
-const NO_NEWS = 'No injury or lineup news is in this. A late scratch can outweigh '
-  + 'everything below it.';
+const NO_NEWS = 'No injury or lineup news is in this. A late scratch can outweigh every '
+  + 'factor on the Why tab.';
 
 /**
  * One team's identity chip: a three-letter code on its own colour.
@@ -33,7 +34,7 @@ const NO_NEWS = 'No injury or lineup news is in this. A late scratch can outweig
  * colour until the pair provably clears 4.5:1, and the code no longer sits on
  * top of the opponent's fill when a team's own segment is only 3 percent wide.
  */
-function TeamCode({ code, fill, surface }) {
+function TeamCode({ code, fill, surface, outline }) {
   if (!code) return null;
   const { bg, fg } = onFillLabel(fill, surface);
   return (
@@ -43,6 +44,14 @@ function TeamCode({ code, fill, surface }) {
         display: 'inline-block', px: 0.75, py: 0.25, borderRadius: '3px',
         bgcolor: bg, color: fg, fontWeight: 700, fontSize: '0.75rem',
         letterSpacing: '0.04em', lineHeight: 1.6,
+        // `onFillLabel` guarantees the CODE is legible on the plate. It says
+        // nothing about whether the plate is visible against the card, and
+        // twelve of the thirty are under 3:1 on the dark one (Milwaukee and
+        // Utah at 1.56:1) and three on the light one. This plate is the only
+        // thing that maps a team's name to its colour in the bar, so it gets
+        // the same 1px outline every other filled shape in the app has, which
+        // is proved to clear 3:1 against the card in both themes.
+        border: '1px solid', borderColor: outline,
       }}
     >
       {code}
@@ -98,17 +107,28 @@ export default function ProbabilitySplitBar({ prediction, colors }) {
     off ? 'These figures are an extrapolation, not calibrated probabilities.' : '',
   ].filter(Boolean).join(' ');
 
+  // The two sentences that used to be separate paragraphs. See the comment at
+  // the point of use.
+  const freq = off ? null
+    : (prediction.probability && prediction.probability.frequency_phrase) || null;
+  const contextLine = [
+    freq,
+    base != null
+      ? `Always picking the home team wins ${(base * 100).toFixed(1)}% of the time, marked by `
+        + 'the dashed line on the bar.'
+      : null,
+  ].filter(Boolean).join(' ');
+
   const numberSx = {
     fontWeight: 700, ...NUMERALS, color: off ? ink.uncalibrated : 'text.primary',
   };
 
   // The record is in the payload and was never shown. It is the first thing a
   // fan asks for after the percentage, and without it the number arrives with
-  // no context at all.
-  const recordOf = (side) => {
-    const r = matchup[side] && matchup[side].record;
-    return typeof r === 'string' && r.trim() !== '' ? r.trim() : null;
-  };
+  // no context at all. It is read through `teamRecord`, which accepts the
+  // object the server actually sends; this component used to require a string
+  // and so printed the line for nobody on any of the 870 ordered pairs.
+  const recordOf = (side) => teamRecord(matchup[side]);
 
   return (
     <Box sx={{ width: '100%' }}>
@@ -131,7 +151,8 @@ export default function ProbabilitySplitBar({ prediction, colors }) {
             </Typography>
           )}
           <Box sx={{ mt: 0.5 }}>
-            <TeamCode code={homeCode} fill={colors.home} surface={surface} />
+            <TeamCode code={homeCode} fill={colors.home} surface={surface}
+                      outline={ink.outline} />
           </Box>
         </Box>
         <Box sx={{ textAlign: 'right' }}>
@@ -151,7 +172,8 @@ export default function ProbabilitySplitBar({ prediction, colors }) {
             </Typography>
           )}
           <Box sx={{ mt: 0.5 }}>
-            <TeamCode code={awayCode} fill={colors.away} surface={surface} />
+            <TeamCode code={awayCode} fill={colors.away} surface={surface}
+                      outline={ink.outline} />
           </Box>
         </Box>
       </Box>
@@ -184,9 +206,6 @@ export default function ProbabilitySplitBar({ prediction, colors }) {
                     stroke={HALO_UNDER} strokeWidth="5" strokeLinecap="butt" />
               <line x1={`${base * 100}%`} y1="2" x2={`${base * 100}%`} y2="38"
                     stroke={HALO_OVER} strokeWidth="2" strokeDasharray="3 2" />
-              <text x={`${base * 100}%`} y="43" fontSize="0.7em" textAnchor="middle" fill={ink.mutedInk}>
-                home-court baseline {(base * 100).toFixed(1)}%
-              </text>
             </>
           )}
           {/* The split itself. 109 of the 435 possible matchups put two fills
@@ -206,10 +225,17 @@ export default function ProbabilitySplitBar({ prediction, colors }) {
       </Box>
 
       <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', mt: 2, flexWrap: 'wrap' }}>
+        {/* The server composes this string itself, and composes it carefully:
+            on a toss-up it is the adjective ALONE, with no team named, because
+            naming a favourite and then saying underneath that the model is
+            barely separating the two teams is the card contradicting itself.
+            This chip used to reassemble the words from their parts and so
+            named a pick on 80 of the 870 ordered matchups, clipboard
+            included. See readVerdict. */}
         <Chip size="small" variant="outlined" color={v.tossUp || off ? 'default' : 'primary'}
               label={(() => {
-                if (!v.favouredName) return off ? 'Direction only' : v.word;
-                return off ? `Leans ${v.favouredName}` : `${v.word}: ${v.favouredName}`;
+                if (off) return v.favouredName ? `Leans ${v.favouredName}` : 'Direction only';
+                return v.text;
               })()} />
         {!off && v.baselineGap != null && (
           <Chip size="small" variant="outlined"
@@ -221,7 +247,7 @@ export default function ProbabilitySplitBar({ prediction, colors }) {
         {NO_NEWS}
       </Typography>
 
-      {off ? (
+      {off && (
         <Alert severity="warning" sx={{ mt: 2 }} icon={false}>
           <AlertTitle sx={{ fontWeight: 700 }}>
             This is an estimate, not a calibrated probability
@@ -251,18 +277,21 @@ export default function ProbabilitySplitBar({ prediction, colors }) {
             </>
           )}
         </Alert>
-      ) : (
-        <Typography variant="body2" sx={{ mt: 1, color: 'text.secondary' }}>
-          {prediction.probability && prediction.probability.frequency_phrase}
-        </Typography>
       )}
 
-      {/* Text equivalent of the chart, visible to everyone rather than hidden
-          in an aria-label where nobody notices it drifting out of date. */}
-      {base != null && (
-        <Typography variant="body2" sx={{ mt: 0.5, color: 'text.secondary' }}>
-          Always picking the home team wins {(base * 100).toFixed(1)}% of the time, marked by the
-          dashed line on the bar.
+      {/* ONE line of context, not three paragraphs.
+          This card had grown to five consecutive blocks of body text under the
+          percentages, every sentence true and the stack of them read as a
+          product apologising for itself, which made readers skim the one line
+          that matters most. So the frequency sentence and the text equivalent
+          of the dashed baseline line are one paragraph now, and the baseline
+          figure, which appeared three times on this card, appears once in
+          words and once as the distance chip above. The frequency claim is
+          still withheld while the model is extrapolating, because frequency is
+          exactly what is no longer supported. */}
+      {contextLine && (
+        <Typography variant="body2" sx={{ mt: 1, color: 'text.secondary' }}>
+          {contextLine}
         </Typography>
       )}
 

@@ -17,8 +17,13 @@ bundle or a client.
                  training mean, and what the response is allowed to claim.
     roster.py    the player table, and the gate that refuses a degenerate
                  rotation rather than serving a confident all-zero differential.
-    matchup.py   request validation, and the whole single-matchup serving path
-                 as a dict, shared by /api/predict and /api/predict/batch.
+    matchup.py   team codes, the pick-strength bands, request validation, the
+                 schedule and player-layer honesty helpers, and the whole
+                 single-matchup serving path as a dict, shared by
+                 /api/predict and /api/predict/batch.
+    model_meta.py what the bundle says about its own measurement: the holdout
+                 block with its standard errors, and the calibration block
+                 derived from metadata rather than asserted.
     errors.py    the two typed exceptions the serving path raises.
     staleness.py how old the served state is, as a number both routes report.
 

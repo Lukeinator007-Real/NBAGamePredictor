@@ -1,6 +1,8 @@
+import fs from 'fs';
+import path from 'path';
 import buildTheme, { chartInk, CHART_INK } from '../theme';
 import {
-  contrastRatio, matchupColors, onFillLabel, isLightSurface,
+  contrastRatio, matchupColors, onFillLabel, isLightSurface, teamFill,
   HALO_UNDER, HALO_OVER, MIN_TEXT_CONTRAST, MIN_OBJECT_CONTRAST,
 } from '../lib/teamColors';
 import teamAssets from '../data/team_info.json';
@@ -152,11 +154,112 @@ describe('the team colour plates still clear AA on the dark page', () => {
       .toBeGreaterThanOrEqual(MIN_OBJECT_CONTRAST);
   });
 
+  test('the plate is visible against the card, for all 870 ordered matchups', () => {
+    // onFillLabel guarantees the CODE is legible on the plate and says nothing
+    // about the plate being legible against the card behind it. Computed over
+    // every ordered pair: twelve teams get a plate under 3:1 on the dark card,
+    // worst Milwaukee and Utah at 1.56:1, and three do on the light one
+    // (Denver 1.59, San Antonio 1.60, Indiana 1.70). The plate is the only
+    // thing that maps a team's name to its colour in the bar, so the
+    // guarantee cannot come from the fill: it comes from the 1px outline that
+    // ProbabilitySplitBar's TeamCode and TeamPicker's disc now both draw, in
+    // the one colour proved above to clear 3:1 against the card in both modes.
+    MODES.forEach((mode) => {
+      const paper = buildTheme(mode).palette.background.paper;
+      const outline = chartInk(mode).outline;
+      let needingTheOutline = 0;
+      allFills().forEach((fill) => {
+        const { bg } = onFillLabel(fill, paper);
+        if (contrastRatio(bg, paper) < MIN_OBJECT_CONTRAST) needingTheOutline += 1;
+        const visible = contrastRatio(bg, paper) >= MIN_OBJECT_CONTRAST
+          || contrastRatio(outline, paper) >= MIN_OBJECT_CONTRAST;
+        expect(visible).toBe(true);
+      });
+      // Not a hypothetical: the outline is load-bearing for most of the league.
+      expect(needingTheOutline).toBeGreaterThan(0);
+    });
+  });
+
   test('a fill that already passes is untouched in either theme', () => {
     MODES.forEach((mode) => {
       const pair = onFillLabel('#007A33', buildTheme(mode).palette.background.paper);
       expect(pair.derived).toBe(false);
       expect(pair.bg).toBe('#007A33');
+    });
+  });
+});
+
+describe('one colour per team, picker and chart alike', () => {
+  test('the single-team resolution and the matchup resolution agree', () => {
+    // The picker used to read primary_color directly. These are the 9 of 30
+    // teams where that disagrees with what every chart draws, because the
+    // primary is near the ink and the resolver substitutes the secondary.
+    const substituted = codes.filter((code) => {
+      const team = teamAssets.teams.find((t) => t.team === code);
+      return teamFill(code) !== team.primary_color;
+    });
+    expect(substituted.length).toBe(9);
+    expect(substituted).toContain('uta');
+    expect(substituted).toContain('den');
+
+    codes.forEach((home) => {
+      codes.filter((away) => away !== home).forEach((away) => {
+        const colors = matchupColors(home, away);
+        // Every pair resolves each side to that team's own single fill, with
+        // two documented exceptions, both properties of the PAIR or of a team
+        // with no usable colour at all rather than of the resolution: a team
+        // whose primary and secondary are both near the ink (Brooklyn is
+        // black and white), and a pair whose two fills are indistinguishable,
+        // where one side falls through to a validated neutral.
+        const ownHome = teamFill(home, null);
+        const ownAway = teamFill(away, null);
+        if (colors.home !== ownHome || colors.away !== ownAway) {
+          const bothKnown = Boolean(ownHome && ownAway);
+          const collides = bothKnown && contrastRatio(ownHome, ownAway) <= 1.1;
+          expect(collides || !bothKnown).toBe(true);
+        }
+      });
+    });
+  });
+
+  test('the worst case the review found no longer transfers a colour', () => {
+    // Utah at home to Milwaukee. Both resolve to the same #00471B, so the pair
+    // collides and the away side takes the validated neutral. The defect was
+    // that the PICKER showed Milwaukee's raw #00471B while the chart drew Utah
+    // in exactly that colour, so one team's colour was handed to the other.
+    // The picker is passed the chart's own resolved fill now, so the two
+    // cannot differ, and the resolved pair is distinguishable.
+    const colors = matchupColors('uta', 'mil');
+    expect(teamFill('uta')).toBe('#00471B');
+    expect(teamFill('mil')).toBe('#00471B');
+    expect(colors.home).toBe('#00471B');
+    expect(colors.away).not.toBe('#00471B');
+    expect(contrastRatio(colors.home, colors.away)).toBeGreaterThan(1.1);
+  });
+});
+
+describe('every control has a focus indicator', () => {
+  // MUI sets outline: 0 on ButtonBase and leaves a 0.3-opacity ripple, so the
+  // ring has to be put back in CSS. The rule used to name Checkbox, Chip and
+  // Tab, which was every control in the app when it was written; the eight
+  // Button elements added since matched nothing, including the Reset
+  // availability button, one of the two ways back from an override whose row
+  // has vanished. jsdom does not apply App.css, so the stylesheet is read.
+  const css = fs.readFileSync(path.join(__dirname, '..', 'App.css'), 'utf8');
+
+  test('the focus-visible rule is on ButtonBase, which every control shares', () => {
+    expect(css).toContain('.MuiButtonBase-root.Mui-focusVisible');
+    const rule = css.slice(css.indexOf('.MuiButtonBase-root.Mui-focusVisible'));
+    expect(rule).toContain('outline: 2px solid var(--focus-ring)');
+  });
+
+  test('the ring colour is defined in both themes and clears 3:1 on the page', () => {
+    expect(css).toContain('--focus-ring: #1565C0');
+    expect(css).toContain('--focus-ring: #90CAF9');
+    MODES.forEach((mode) => {
+      const page = buildTheme(mode).palette.background.default;
+      expect(contrastRatio(chartInk(mode).focus, page))
+        .toBeGreaterThanOrEqual(MIN_OBJECT_CONTRAST);
     });
   });
 });

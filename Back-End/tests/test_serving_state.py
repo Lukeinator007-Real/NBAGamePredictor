@@ -117,7 +117,6 @@ def test_legacy_snapshot_without_the_flag_is_treated_as_unknown():
 @pytest.mark.parametrize("last,tip,rest_c,b2b", [
     ("2024-01-10", "2024-01-11", 1.0, 1),    # back-to-back boundary: gap == 1
     ("2024-01-10", "2024-01-12", 2.0, 0),    # just past it
-    ("2024-01-10", "2024-01-10", 0.0, 1),    # same day, lower clip boundary
     ("2024-01-10", "2024-01-16", 6.0, 0),    # upper clip boundary: gap == 6
     ("2024-01-10", "2024-01-17", 6.0, 0),    # clipped: 7 raw days -> 6
     ("2024-01-10", "2024-03-01", 6.0, 0),    # long layoff still clips to 6
@@ -128,13 +127,48 @@ def test_derive_rest_known_pairs(last, tip, rest_c, b2b):
     assert r[SCHEDULE_KNOWN_KEY] is True
     assert r["rest_c"] == pytest.approx(rest_c)
     assert r["b2b"] == b2b
+    assert r["reason"] is None
+
+
+def test_derive_rest_refuses_a_gap_the_training_column_never_contains():
+    """F2c: a same-day tipoff must not be served as a measured zero-rest fact.
+
+    REST_CLIP_LO is 0.0, but no training row reaches it. Measured on the shipped
+    data/interim/rest.pkl: 99,048 rows, raw `rest_days` minimum 1.0, zero rows
+    below 1.0, and `rest_c` taking exactly 1.0 through 6.0. Feeding the model a
+    rest_c of 0 is therefore an input the fit has no support for, and narrating
+    it printed "Both teams are on the second night of a back-to-back. Days of
+    rest: 0, 0" about a date already played.
+
+    The serving path must be INCAPABLE of emitting it: the block comes back
+    assumed, carrying the neutral placeholder and a reason, which is the branch
+    the API already knows to suppress.
+    """
+    r = derive_rest("2024-01-10", "2024-01-10")
+    assert r[SCHEDULE_KNOWN_KEY] is False
+    assert r["rest_days"] is None
+    assert r["rest_c"] == config.ASSUMED_REST_C
+    assert r["rest_c"] != config.REST_CLIP_LO
+    assert r["b2b"] == config.ASSUMED_B2B
+    assert "no gap shorter than 1 day" in r["reason"]
+    # And an earlier tipoff than the last played game, which is the same defect
+    # reached through the API's past-date clamp, is refused for the same reason.
+    assert derive_rest("2024-01-10", "2024-01-09")[SCHEDULE_KNOWN_KEY] is False
 
 
 def test_derive_rest_clip_band_matches_config():
-    r_lo = derive_rest("2024-01-10", "2024-01-10")
+    """The upper clip is reachable and trained for; the lower one is not.
+
+    664 training rows carry a raw gap above REST_CLIP_HI and are clipped to 6.0,
+    so clipping DOWN is ordinary behaviour the model was fitted with and the
+    serving path reproduces it. Clipping UP to REST_CLIP_LO never happens in
+    training, so the serving path refuses rather than reproducing it.
+    """
     r_hi = derive_rest("2024-01-10", "2024-05-01")
-    assert r_lo["rest_c"] == config.REST_CLIP_LO
+    assert r_hi[SCHEDULE_KNOWN_KEY] is True
     assert r_hi["rest_c"] == config.REST_CLIP_HI
+    assert r_hi["rest_days"] == 112.0          # the raw gap is NOT the clip
+    assert derive_rest("2024-01-10", "2024-01-10")[SCHEDULE_KNOWN_KEY] is False
 
 
 def test_derive_rest_keeps_the_raw_gap_unclipped():
@@ -176,18 +210,38 @@ def test_helper_agrees_with_rest_py_rule():
     """derive_rest must reproduce rest.py's column exactly, gap for gap.
 
     This is the anti-drift test: if either side of the rule is edited alone, this
-    fails, which is the whole reason the band lives in nba.config.
+    fails, which is the whole reason the band lives in nba.config. The gaps here
+    are every gap the training column actually contains, from the back-to-back
+    boundary up past the upper clip.
     """
     dates = ["2024-01-01", "2024-01-02", "2024-01-04", "2024-01-05",
-             "2024-01-11", "2024-01-18", "2024-02-20", "2024-02-20 22:00"]
+             "2024-01-11", "2024-01-18", "2024-02-20"]
     training = compute_rest(_spine(dates)).sort_values("gameId").reset_index(drop=True)
 
     for i in range(1, len(dates)):
         row = training.iloc[i]
         served = derive_rest(dates[i - 1], dates[i])
+        assert served[SCHEDULE_KNOWN_KEY] is True, dates[i]
         assert served["rest_c"] == pytest.approx(float(row.rest_c)), dates[i]
         assert served["b2b"] == int(row.b2b), dates[i]
         assert served["rest_days"] == pytest.approx(float(row.rest_days)), dates[i]
+
+
+def test_the_one_place_the_two_rules_deliberately_diverge_is_unreachable_in_training():
+    """rest.py would code a same-day gap as rest_c 0; derive_rest refuses to.
+
+    The divergence is deliberate and it cannot move a served number on anything
+    the model was fitted on, because the case does not occur: across all 99,048
+    rows of the shipped rest column the raw minimum is 1.0 and no row sits
+    below it. compute_rest only reaches rest_c 0 on a frame like the synthetic
+    one below, which no NBA schedule produces.
+    """
+    two_on_one_day = ["2024-02-20", "2024-02-20 22:00"]
+    training = compute_rest(_spine(two_on_one_day)).sort_values("gameId")
+    assert float(training.iloc[1].rest_c) == config.REST_CLIP_LO   # training would
+    served = derive_rest(two_on_one_day[0], two_on_one_day[1])
+    assert served[SCHEDULE_KNOWN_KEY] is False                      # serving will not
+    assert served["rest_c"] == config.ASSUMED_REST_C
 
 
 def test_season_opener_convention_matches_rest_py():

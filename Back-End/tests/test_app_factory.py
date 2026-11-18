@@ -199,23 +199,49 @@ def test_the_loader_and_the_trainer_agree_because_they_share_a_module():
 
 
 def test_no_module_in_the_package_puts_the_scripts_directory_on_sys_path():
-    """One patch inserted a directory of loose scripts at position zero.
+    """One patch inserted a directory of LOOSE SCRIPTS at position zero.
 
     For the rest of the process, so every later `import <anything>` in a
-    training run resolved against it first. The manifest is now loaded by path.
+    training run resolved against it first. That is the one with the named
+    harm, and the manifest is now loaded by path instead.
+
+    This does NOT ban every patch, and the narrowing is deliberate rather than
+    a concession. `nba/release.py` puts `Back-End` on the path because `api` is
+    a namespace package BESIDE `nba` rather than inside it, which is the same
+    thing every entry point in this repository already does, and it guards
+    against inserting twice and restores nothing because nothing is
+    temporarily changed. What the review's count of seven was really about is a
+    package that installs itself somewhere surprising, so that is what is
+    asserted: no scripts directory, and a ceiling of one patch, so a third has
+    to be argued for in a commit rather than added in passing.
     """
-    offenders = {}
     pattern = re.compile(r"sys\.path\.(?:insert|append)")
+    patches = {}
     for path in sorted((BACKEND / "nba").rglob("*.py")):
         hits = [line.strip() for line in _code(path).splitlines()
                 if pattern.search(line)]
         if hits:
-            offenders[str(path.relative_to(BACKEND))] = hits
-    assert offenders == {}, (
-        "a module inside the nba package patches sys.path: " + repr(offenders)
-        + ". A package should be importable, not self-installing. The loose "
-          "scripts under Back-End/scripts legitimately do this; the package "
-          "must not.")
+            patches[str(path.relative_to(BACKEND))] = hits
+
+    scripts_patchers = {f: h for f, h in patches.items()
+                        if any("scripts" in line for line in h)}
+    assert scripts_patchers == {}, (
+        "a module inside the nba package puts a scripts directory on sys.path "
+        "again: " + repr(scripts_patchers) + ". Every later import in that "
+        "process then resolves against a folder of loose files first. Load the "
+        "one module you want by path, as run_training does.")
+
+    total = sum(len(h) for h in patches.values())
+    assert total <= 1, (
+        "the nba package now patches sys.path " + str(total) + " times: "
+        + repr(patches) + ". A package should be importable, not "
+        "self-installing. If a second one is genuinely needed, raise this "
+        "ceiling in the same commit and say what it buys.")
+    for file, hits in patches.items():
+        source = _code(BACKEND / file)
+        assert "not in sys.path" in source, (
+            file + " patches sys.path without guarding against doing it "
+            "twice, so a repeated call grows the path forever")
 
 
 def test_the_manifest_loads_without_touching_sys_path_or_the_bare_name():

@@ -46,10 +46,16 @@
 /* MUI removes the native focus ring on ButtonBase and leaves only a faint
    pulsating ripple, which is easy to lose on a 12-row table of identical
    checkboxes. Put a real ring back. The colour clears 3:1 against the page in
-   both themes. */
-.MuiCheckbox-root.Mui-focusVisible,
-.MuiChip-root.Mui-focusVisible,
-.MuiTab-root.Mui-focusVisible {
+   both themes.
+
+   The selector is ButtonBase itself, not a list of the components built on it.
+   The list named Checkbox, Chip and Tab, which was every control in the app
+   when it was written; eight Button elements arrived afterwards and none of
+   them matched, including the Reset availability button, which is one of the
+   two ways to recover a player whose row has vanished. ButtonBase covers
+   Button, Checkbox, Chip, Tab, IconButton and MenuItem in one line, so a
+   control added next week is covered the day it is added. */
+.MuiButtonBase-root.Mui-focusVisible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
 }

@@ -11,6 +11,7 @@ from dataclasses import dataclass, field
 from typing import Mapping, Optional, Tuple
 
 from .. import config
+from . import team_form
 
 
 @dataclass(frozen=True)
@@ -138,8 +139,41 @@ class TeamState:
     n_rot: float
     hhi: float
     continuity_norm: float
+    #: Which of the three form-layer states this team is in, from
+    #: `nba.features.team_form.classify_form`. It exists because std_net being
+    #: NaN has two completely different meanings (a season three games old,
+    #: which is honest, and a form layer that came back empty, which is a
+    #: defect) and nothing downstream could tell them apart. Defaults to
+    #: FORM_AVAILABLE so every existing construction is unchanged; the two
+    #: paths that know the answer (nba/features/state_store.py and
+    #: nba/features/assemble.py) set it explicitly.
+    form_status: str = team_form.FORM_AVAILABLE
     roster: RosterState = field(default_factory=RosterState)
     display: Mapping = field(default_factory=dict)
+
+    @property
+    def form_defect(self):
+        """A clause naming the defect, or None when there is not one.
+
+        None for an available form layer and None for the early-season case:
+        there, NaN is what the training rows carried too, the spec imputes the
+        declared prior, and refusing to serve would be refusing the answer
+        training itself was built on. FORM_EMPTY is different and is the one
+        serving field that could go all-NaN and still serve: it would impute
+        D_std_net to 0.0, assert the two teams equal on season-to-date
+        efficiency, sit 0.012 standard deviations from the fitted mean so the
+        extrapolation check passes, pass the health probe, and serve, on the
+        feature with the third largest coefficient.
+
+        The clause is written to follow a team name, so a caller prints
+        f"{team_name} {st.form_defect}".
+        """
+        if self.form_status != team_form.FORM_EMPTY:
+            return None
+        return ("has no usable season-to-date form: the form layer returned "
+                f"nothing for team {self.team_id} after {self.games_played} "
+                "games played, so season-to-date net rating would be imputed "
+                "to its prior and the two teams asserted equal on efficiency")
 
 
 @dataclass(frozen=True)

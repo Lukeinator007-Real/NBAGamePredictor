@@ -137,6 +137,64 @@ PICKLED_MODEL_FILE = "model.pkl"
 PICKLED_CALIBRATOR_FILE = "calibrator.pkl"
 PICKLED_STATE_FILE = "team_state.pkl"
 
+# ---------------------------------------------------------------------------
+# The size budget.
+# ---------------------------------------------------------------------------
+# One of four numeric guards a reviewer counted and found three of missing. The
+# bundle is loaded WHOLE at process start and held in memory for the life of
+# the server, so its size is a startup-latency and a memory budget, not a disk
+# one. It also catches the accident that actually happens: a pickle, a CSV or a
+# per-game prediction dump landing in the build directory because a new
+# artifact was written to the bundle path rather than beside it.
+#
+# THE NUMBERS, and where they come from. The five builds on disk measure 3 KiB,
+# 145 KiB, 145 KiB, 145 KiB and 209 KiB; the largest single file is a 133 KiB
+# team_state.json. The ceilings below are 8 MiB for the directory and 4 MiB for
+# any one file, which is about 39 times the largest build today. That headroom
+# is deliberate and sized against the largest planned addition: persisting the
+# per-game holdout predictions is 4,913 rows of game id, season, outcome and
+# two probabilities, which is a few hundred kilobytes. So the budget cannot be
+# tripped by any planned work and can only be tripped by a mistake, which is
+# what a guard at this altitude is for.
+MAX_BUNDLE_BYTES = 8 * 1024 * 1024
+MAX_BUNDLE_FILE_BYTES = 4 * 1024 * 1024
+
+
+def bundle_size_report(src=None) -> dict:
+    """Measure one build against the size budget. Reads no file's contents."""
+    src_dir = Path(src) if src is not None else resolve_bundle_dir(None)
+    files = {}
+    total = 0
+    for f in sorted(src_dir.iterdir()):
+        if not f.is_file():
+            continue
+        size = f.stat().st_size
+        files[f.name] = size
+        total += size
+    oversized = sorted(n for n, s in files.items() if s > MAX_BUNDLE_FILE_BYTES)
+    over_total = total > MAX_BUNDLE_BYTES
+    ok = not oversized and not over_total
+    if ok:
+        summary = (f"{total / 1024:.0f} KiB in {len(files)} files, within the "
+                   f"{MAX_BUNDLE_BYTES / 1024 / 1024:.0f} MiB budget")
+    else:
+        parts = []
+        if over_total:
+            parts.append(f"the bundle is {total / 1024 / 1024:.2f} MiB against "
+                         f"a {MAX_BUNDLE_BYTES / 1024 / 1024:.0f} MiB ceiling")
+        for name in oversized:
+            parts.append(f"{name} is {files[name] / 1024 / 1024:.2f} MiB "
+                         f"against a "
+                         f"{MAX_BUNDLE_FILE_BYTES / 1024 / 1024:.0f} MiB "
+                         f"per-file ceiling")
+        summary = "; ".join(parts)
+    return {"bundle": str(src_dir), "ok": ok, "bytes": total,
+            "files": files, "oversized_files": oversized,
+            "over_total": over_total, "summary": summary,
+            "max_bundle_bytes": MAX_BUNDLE_BYTES,
+            "max_file_bytes": MAX_BUNDLE_FILE_BYTES}
+
+
 #: Clip applied to the raw probability before the Platt logit. This is
 #: ``nba.train.train._logit``'s clip and it is part of the served number's
 #: definition, so it is stored in the file rather than assumed by the reader.
@@ -1152,6 +1210,11 @@ def check_text_bundle(src=None, verbose=True) -> dict:
         "unavailable": len(state.get(_STATE_UNAVAILABLE_KEY, {})),
         "metadata_problems": metadata_problems,
     }
+    # The size budget, reported here because this is the per-build verify the
+    # release path calls. It does not raise: this function's job is to say
+    # whether the DOCUMENTS are sound, and `nba.release.verify_build` grades
+    # the size as its own named check so a failure says which one failed.
+    report["size"] = bundle_size_report(src_dir)
     if verbose:
         print("bundle           " + report["bundle"])
         print("build_id         " + str(report["build_id"]))
@@ -1171,6 +1234,8 @@ def check_text_bundle(src=None, verbose=True) -> dict:
                                      if not metadata_problems
                                      else str(len(metadata_problems))
                                      + " disagreements, listed above"))
+        print("size             " + report["size"]["summary"]
+              + ("" if report["size"]["ok"] else "   OVER BUDGET"))
     return report
 
 

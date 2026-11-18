@@ -11,12 +11,14 @@ stored BEFORE game i's result is applied, so it is a pure function of games
 from __future__ import annotations
 
 import json
+import time
 
 import numpy as np
 import pandas as pd
 
 from .. import config, paths
-from .gameframe import load_spine, to_game_frame
+from . import vintage
+from .gameframe import SPINE, load_spine, to_game_frame
 
 OUT = paths.INTERIM / "elo.pkl"
 STATE_OUT = paths.INTERIM / "elo_state.json"
@@ -107,6 +109,7 @@ def compute_elo(games: pd.DataFrame,
 
 def main():
     print("Computing Elo...")
+    t0 = time.perf_counter()
     spine = load_spine()
     games = to_game_frame(spine)
     elo, state = compute_elo(games)
@@ -125,9 +128,11 @@ def main():
     print(f"    brier               {brier:.4f}   (target ~0.2151)")
     print(f"    always-home         {y.mean():.4f}")
 
-    paths.assert_writable(OUT); elo.to_pickle(OUT)
-    paths.assert_writable(STATE_OUT)
-    STATE_OUT.write_text(json.dumps(state, indent=2), encoding="utf-8")
+    vintage.atomic_to_pickle(elo, OUT)
+    vintage.atomic_write_text(STATE_OUT, json.dumps(state, indent=2))
+    vintage.stamp_stage("elo", rows=len(elo), seconds=time.perf_counter() - t0,
+                        inputs=["interim/" + SPINE.name],
+                        extra={"written_by": "nba.features.elo.main"})
     print(f"  wrote {OUT.name} and {STATE_OUT.name}")
     return elo
 

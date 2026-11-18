@@ -18,11 +18,14 @@ Two design choices carry this module:
 """
 from __future__ import annotations
 
+import time
+
 import numpy as np
 import pandas as pd
 
 from .. import config, paths
-from .gameframe import load_spine
+from . import vintage
+from .gameframe import SPINE, load_spine
 
 PLAYER_IDX = paths.INTERIM / "player_games.pkl"
 OUT = paths.INTERIM / "rotation.pkl"
@@ -183,6 +186,7 @@ def build_rotation(window: int = config.ROLL_WINDOW,
 
 def main():
     print("Building rotation rollup (minutes-weighted team strength)...")
+    t0 = time.perf_counter()
     df = build_rotation()
     ok = df.dropna(subset=["talent"])
     print(f"  rows                    {len(df):,}")
@@ -194,7 +198,12 @@ def main():
     print(f"  continuity_norm mean    {ok.continuity_norm.mean():.4f}")
     corr = ok[["talent", "talent_oracle"]].corr().iloc[0, 1]
     print(f"  corr(talent, oracle)    {corr:.4f}")
-    paths.assert_writable(OUT); df.to_pickle(OUT)
+    vintage.atomic_to_pickle(df, OUT)
+    vintage.stamp_stage("rotation", rows=len(df),
+                        seconds=time.perf_counter() - t0,
+                        inputs=["interim/" + PLAYER_IDX.name,
+                                "interim/" + SPINE.name],
+                        extra={"written_by": "nba.features.rotation.main"})
     print(f"  wrote {OUT.name}")
     return df
 

@@ -23,16 +23,27 @@ The run prints a walk-forward evaluation, then writes one directory,
 | `feature_spec.json` | the feature specification the bundle was built from |
 | `model.json` | the model card: coefficients, intercept, scaler and Platt pair, checksummed over the payload |
 | `team_state.json` | precomputed serving state, one entry per team, same envelope |
+| `track_record.json` | the backtest record: per-segment overall figures, per-season rows, the calibration table, and the tier table and biggest misses when a per-game record is available |
+| `probability_intervals.json` | the bucket-coverage construction, its measured coverage and its own verdict on whether the UI may draw a band |
 
-All of these are tracked, so a fresh clone can serve. The build writes no `.pkl` file and
-`nba/api/bundle.py` cannot read one: the fallback that used to unpickle `model.pkl`,
-`calibrator.pkl` and `team_state.pkl`, and the `convert` command that rewrote them as text, are
-both gone. Fourteen pickled artifacts are still reachable in git history and the owner decided
-against rewriting history, so the loading capability went instead, which makes a historical
-checkout plus a pickle inert. A build that predates the text format therefore cannot be served
-by a pointer flip; retrain it. `python -m nba.bundle_format check` verifies a bundle's
-checksums, compares `model.json` against `metadata.json` and scores one fixed vector, all
-without starting the API.
+No pickle is written any more. `nba/train/run_training.py:280` records that `model.pkl`,
+`calibrator.pkl` and `team_state.pkl` are gone, and `Back-End/tests/test_suite_honesty.py`
+asserts on the source that the trainer cannot write a pickled bundle again. No `.pkl` file is
+tracked in the repository: `git ls-files Back-End/artifacts` lists JSON and the `CURRENT`
+pointer and nothing else.
+
+All of the files above are tracked, so a fresh clone can serve. `nba/api/bundle.py` reads
+`model.json` and `team_state.json`, and it CANNOT read a pickle: the fallback that used to
+load `model.pkl`, `calibrator.pkl` and `team_state.pkl`, and the `convert` command that
+rewrote them as text, are both gone rather than gated. Fourteen pickled model artifacts are
+still reachable in this repository's git history, because `git rm` clears the tree and the
+index and not the object store, and the owner decided against rewriting history; so the
+loading capability went instead, which makes a historical checkout plus a pickle inert. A
+build that predates the text format therefore cannot be served by a pointer flip. Retrain it.
+`Back-End/tests/test_no_pickle_on_the_serving_path.py` asserts the absence against the source.
+
+`python -m nba.bundle_format check` verifies a bundle's checksums, compares `model.json`
+against `metadata.json` and scores one fixed vector, all without starting the API.
 
 Finally the run atomically replaces `Back-End/artifacts/CURRENT` with the new build id.
 Rollback is a pointer flip and deletes nothing: write the previous build id back into
@@ -53,7 +64,7 @@ Check, in this order:
    is the base-rate entropy at that rate, 0.6875 at 0.5530, not 0.693.
 3. **The pre-registered gates**, in `nba/config.py`: `MAX_HOLDOUT_LOGLOSS = 0.615` and
    `MIN_HOLDOUT_ACCURACY = 0.655`. These are printed but not enforced, so read them yourself.
-   The shipped build misses the log loss gate by 0.0026 and that is recorded rather than tuned
+   The shipped build misses the log loss gate by 0.0023 and that is recorded rather than tuned
    away.
 4. **Calibration.** `ece` plus the `reliability` bins. A bin whose `observed_rate` is far from
    its `predicted_mean` on a decent `n` is the thing to chase.
@@ -103,9 +114,12 @@ The `build_id` in those responses should be the one the run just promoted.
 ## Troubleshooting
 
 **Server exits at startup.** It loads the bundle before binding a port. Either
-`artifacts/CURRENT` is missing, or the build directory it names has neither the text bundle
-(`model.json` and `team_state.json`) nor the three pickles, or a checksum in the text bundle
-does not match its payload, which fails closed on purpose. `python -m nba.bundle_format check`
+`artifacts/CURRENT` is missing, or the build directory it names is missing one of the files
+in `nba.api.bundle.REQUIRED_FILES`, or a checksum in the text bundle does not match its
+payload, or its `feature_spec.json` does not match the live spec, or its `metrics.json`
+carries no holdout block. Every one of those fails closed on purpose: the last two were
+silent before, and the second of them let the API print an invented baseline as a measured
+figure. `python -m nba.bundle_format check`
 says which.
 
 **Training cannot find its inputs.** It reads `data/interim/`. Build those with

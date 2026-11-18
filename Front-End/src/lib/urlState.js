@@ -9,10 +9,11 @@
  *
  * The scheme, kept short enough to paste into a message:
  *
- *   ?home=bos&away=den&out_home=201,202&out_away=301
+ *   ?home=bos&away=den&date=2025-12-08&out_home=201,202&out_away=301
  *
  *   home      three-letter team code, lower case, home side
  *   away      three-letter team code, lower case, away side
+ *   date      the tipoff, YYYY-MM-DD, absent when no date was chosen
  *   out_home  person ids the reader marked out on the home side, comma separated
  *   out_away  the same for the away side
  *
@@ -33,6 +34,7 @@
  */
 import { getTeam } from './teamColors';
 import { MAX_OUT_PER_SIDE } from './overrides';
+import { cleanTipoffDate } from './tipoffDate';
 
 /** A team code that this build actually knows, lower case, or ''. */
 function cleanCode(raw) {
@@ -61,9 +63,10 @@ export function readUrlState(search) {
   try {
     params = new URLSearchParams(String(search || ''));
   } catch (e) {
-    return { homeCode: '', awayCode: '', forcedOut: { home: [], away: [] } };
+    return { homeCode: '', awayCode: '', gameDate: '', forcedOut: { home: [], away: [] } };
   }
   const homeCode = cleanCode(params.get('home'));
+  const gameDate = cleanTipoffDate(params.get('date'));
   let awayCode = cleanCode(params.get('away'));
   // The API refuses a team against itself, and the pickers exclude each
   // other, so a link naming one team twice keeps the home side only.
@@ -71,6 +74,7 @@ export function readUrlState(search) {
   return {
     homeCode,
     awayCode,
+    gameDate,
     forcedOut: {
       home: homeCode ? cleanIds(params.get('out_home')) : [],
       away: awayCode ? cleanIds(params.get('out_away')) : [],
@@ -79,13 +83,18 @@ export function readUrlState(search) {
 }
 
 /** The query string for a state, including the leading '?', or '' when empty. */
-export function buildSearch(homeCode, awayCode, forcedOut) {
+export function buildSearch(homeCode, awayCode, forcedOut, gameDate) {
   const f = forcedOut || {};
   const parts = [];
   const home = cleanCode(homeCode);
   const away = cleanCode(awayCode);
+  const date = cleanTipoffDate(gameDate);
   if (home) parts.push(`home=${home}`);
   if (away) parts.push(`away=${away}`);
+  // After the teams, because the teams are what a reader scans a link for, and
+  // only when a date was actually chosen, so a shared link cannot imply a
+  // tipoff nobody picked.
+  if (date) parts.push(`date=${date}`);
   const outHome = home ? cleanIds((f.home || []).join(',')) : [];
   const outAway = away ? cleanIds((f.away || []).join(',')) : [];
   if (outHome.length > 0) parts.push(`out_home=${outHome.join(',')}`);
@@ -101,9 +110,9 @@ export function buildSearch(homeCode, awayCode, forcedOut) {
  * file:// page and in some embedded contexts, and a share button is not worth
  * taking the app down for.
  */
-export function writeUrlState(homeCode, awayCode, forcedOut) {
+export function writeUrlState(homeCode, awayCode, forcedOut, gameDate) {
   if (typeof window === 'undefined' || !window.location) return null;
-  const search = buildSearch(homeCode, awayCode, forcedOut);
+  const search = buildSearch(homeCode, awayCode, forcedOut, gameDate);
   const base = window.location.href.split('?')[0].split('#')[0];
   const next = base + search;
   try {

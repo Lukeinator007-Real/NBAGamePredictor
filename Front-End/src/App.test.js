@@ -2,6 +2,24 @@ import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import App from './App';
 import sample from './lib/samplePrediction';
+import { wholePercentPair } from './lib/predictionFields';
+
+/**
+ * The probability on screen, derived from the fixture instead of typed here.
+ *
+ * `samplePrediction` is generated from a captured POST /api/predict body. The
+ * captured matchup is Boston at home to Denver, which is a toss-up, and these
+ * tests used to look for `58%`: a number from the hand-written fixture that
+ * had drifted from the server and that no served payload has ever carried.
+ * Reading it out of the artifact means the next regeneration moves it rather
+ * than breaking the suite again. `wholePercentPair` is the same rule the page
+ * rounds by, so this is the figure as a reader sees it.
+ *
+ * The team names, the player names and the dates below stay literal: they say
+ * which capture this is, not what the model measured.
+ */
+const WHOLE = wholePercentPair(sample.probability.home, sample.probability.away);
+const HOME_PCT = `${WHOLE.home}%`;
 
 /**
  * A fetch that answers by path.
@@ -60,9 +78,9 @@ test('picking both teams renders the verdict with its date', async () => {
   fireEvent.click(screen.getByRole('option', { name: 'Denver Nuggets' }));
 
   await waitFor(() => expect(predictCalls().length).toBeGreaterThan(0));
-  expect(await screen.findByText('58%')).toBeInTheDocument();
+  expect(await screen.findByText(HOME_PCT)).toBeInTheDocument();
   expect(screen.getByText(/Prediction for Dec 7, 2025/)).toBeInTheDocument();
-  expect(screen.getByText('Clear lean: Boston Celtics')).toBeInTheDocument();
+  expect(screen.getByText('Toss-up')).toBeInTheDocument();
 });
 
 test('the tabs are wired to a panel', async () => {
@@ -80,7 +98,9 @@ test('the tabs are wired to a panel', async () => {
 
   fireEvent.click(screen.getByRole('tab', { name: 'Players' }));
   expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', 'tab-1');
-  expect(await screen.findByText('rating 12.38 against 11.76')).toBeInTheDocument();
+  // The rotation ratings as the chip prints them, read out of the fixture.
+  expect(await screen.findByText(`rating ${sample.rotation.home.talent.toFixed(2)} `
+    + `against ${sample.rotation.away.talent.toFixed(2)}`)).toBeInTheDocument();
 });
 
 test('a fast response never shows the progress bar', async () => {
@@ -117,7 +137,7 @@ function pickBosDen() {
 /** The sample with enough home players to reach the four-absence cap. */
 function withDeepBench() {
   const body = clone(sample);
-  const extra = ['Jaylen Brown', 'Kristaps Porzingis', 'Al Horford', 'Payton Pritchard'];
+  const extra = ['Kristaps Porzingis', 'Al Horford', 'Luke Kornet', 'Drew Peterson'];
   extra.forEach((name, i) => {
     body.players.push({
       person_id: 110 + i, name, side: 'home', team_id: 1610612738,
@@ -133,11 +153,15 @@ describe('a changed probability is announced, not only the loading state', () =>
     mockFetchOnce(sample);
     render(<App />);
     pickBosDen();
-    await screen.findByText('58%');
+    await screen.findByText(HOME_PCT);
     const spoken = screen.getAllByRole('status').map((r) => r.textContent).join(' | ');
-    expect(spoken).toMatch(/Boston Celtics 58 percent at home/);
-    expect(spoken).toMatch(/Denver Nuggets 42 percent/);
-    expect(spoken).toMatch(/Clear lean: Boston Celtics/);
+    // Spoken as whole percentages, the same two the bar draws.
+    expect(spoken).toContain(`Boston Celtics ${WHOLE.home} percent at home`);
+    expect(spoken).toContain(`Denver Nuggets ${WHOLE.away} percent`);
+    // The server's own verdict string. On a toss-up it names nobody, and the
+    // live region used to reassemble "word: team" and name one.
+    expect(spoken).toMatch(/Toss-up/);
+    expect(spoken).not.toMatch(/Toss-up: /);
   });
 
   test('the regions exist before they have anything to say', () => {
@@ -154,7 +178,7 @@ describe('a changed probability is announced, not only the loading state', () =>
     mockFetchOnce(body);
     render(<App />);
     pickBosDen();
-    await screen.findByText('58%');
+    await screen.findByText(HOME_PCT);
     const spoken = screen.getAllByRole('status').map((r) => r.textContent).join(' | ');
     expect(spoken).toMatch(/extrapolation, not a calibrated probability/);
   });
@@ -166,13 +190,13 @@ describe('a stale prediction cannot sit under a different matchup', () => {
     mockFetchControlled(state);
     render(<App />);
     pickBosDen();
-    expect(await screen.findByText('58%')).toBeInTheDocument();
+    expect(await screen.findByText(HOME_PCT)).toBeInTheDocument();
 
     state.fail = true;
     fireEvent.mouseDown(screen.getByRole('combobox', { name: /home team/i }));
     fireEvent.click(screen.getByRole('option', { name: 'Atlanta Hawks' }));
 
-    await waitFor(() => expect(screen.queryByText('58%')).toBeNull());
+    await waitFor(() => expect(screen.queryByText(HOME_PCT)).toBeNull());
     expect(screen.getByText(/Could not reach the prediction service/)).toBeInTheDocument();
     expect(screen.queryByText('Boston Celtics')).toBeNull();
   });
@@ -182,16 +206,16 @@ describe('a stale prediction cannot sit under a different matchup', () => {
     mockFetchControlled(state);
     render(<App />);
     pickBosDen();
-    expect(await screen.findByText('58%')).toBeInTheDocument();
+    expect(await screen.findByText(HOME_PCT)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('tab', { name: 'Players' }));
     state.fail = true;
-    fireEvent.click(await screen.findByRole('checkbox', { name: /mark Jayson Tatum/ }));
+    fireEvent.click(await screen.findByRole('checkbox', { name: /mark Payton Pritchard/ }));
 
     await screen.findByText(/Could not reach the prediction service/);
     // Same two teams, one tick out of date, so dimming it is right and
     // blanking it would be a worse answer than the slightly stale one.
-    expect(screen.getByText('58%')).toBeInTheDocument();
+    expect(screen.getByText(HOME_PCT)).toBeInTheDocument();
   });
 });
 
@@ -200,10 +224,10 @@ describe('the override is capped at four absences per side', () => {
     mockFetchOnce(withDeepBench());
     render(<App />);
     pickBosDen();
-    await screen.findByText('58%');
+    await screen.findByText(HOME_PCT);
     fireEvent.click(screen.getByRole('tab', { name: 'Players' }));
 
-    const four = ['Jayson Tatum', 'Derrick White', 'Jaylen Brown', 'Kristaps Porzingis'];
+    const four = ['Payton Pritchard', 'Kristaps Porzingis', 'Al Horford', 'Luke Kornet'];
     for (let i = 0; i < four.length; i += 1) {
       // eslint-disable-next-line no-await-in-loop
       const box = await screen.findByRole('checkbox', { name: new RegExp(`mark ${four[i]}`) });
@@ -211,10 +235,10 @@ describe('the override is capped at four absences per side', () => {
     }
 
     expect(await screen.findByText(/Four is the most absences/)).toBeInTheDocument();
-    const fifth = screen.getByRole('checkbox', { name: /mark Al Horford/ });
+    const fifth = screen.getByRole('checkbox', { name: /mark Drew Peterson/ });
     expect(fifth).toBeDisabled();
     fireEvent.click(fifth);
-    expect(screen.queryByRole('button', { name: /put Al Horford back/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /put Drew Peterson back/i })).toBeNull();
     expect(screen.getByText(/Marked out by you \(4 of 4\)/)).toBeInTheDocument();
   });
 
@@ -222,20 +246,20 @@ describe('the override is capped at four absences per side', () => {
     mockFetchOnce(withDeepBench());
     render(<App />);
     pickBosDen();
-    await screen.findByText('58%');
+    await screen.findByText(HOME_PCT);
     fireEvent.click(screen.getByRole('tab', { name: 'Players' }));
-    const tatum = await screen.findByRole('checkbox', { name: /mark Jayson Tatum/ });
-    fireEvent.click(tatum);
-    expect(await screen.findByRole('checkbox', { name: /mark Jayson Tatum/ })).toBeEnabled();
+    const first = await screen.findByRole('checkbox', { name: /mark Payton Pritchard/ });
+    fireEvent.click(first);
+    expect(await screen.findByRole('checkbox', { name: /mark Payton Pritchard/ })).toBeEnabled();
   });
 
   test('an active override is labelled as a what-if above the verdict', async () => {
     mockFetchOnce(withDeepBench());
     render(<App />);
     pickBosDen();
-    await screen.findByText('58%');
+    await screen.findByText(HOME_PCT);
     fireEvent.click(screen.getByRole('tab', { name: 'Players' }));
-    fireEvent.click(await screen.findByRole('checkbox', { name: /mark Jayson Tatum/ }));
+    fireEvent.click(await screen.findByRole('checkbox', { name: /mark Payton Pritchard/ }));
     expect(await screen.findByText(/What-if scenario: 1 player marked out by you/))
       .toBeInTheDocument();
   });
@@ -246,9 +270,9 @@ describe('changing a team says so rather than silently discarding the overrides'
     mockFetchOnce(withDeepBench());
     render(<App />);
     pickBosDen();
-    await screen.findByText('58%');
+    await screen.findByText(HOME_PCT);
     fireEvent.click(screen.getByRole('tab', { name: 'Players' }));
-    fireEvent.click(await screen.findByRole('checkbox', { name: /mark Jayson Tatum/ }));
+    fireEvent.click(await screen.findByRole('checkbox', { name: /mark Payton Pritchard/ }));
     await screen.findByText(/What-if scenario/);
 
     fireEvent.mouseDown(screen.getByRole('combobox', { name: /home team/i }));
@@ -270,25 +294,27 @@ describe('the matchup and the overrides live in the URL', () => {
     const body = firstPredictBody();
     expect(body.homeTeam).toBe('bos');
     expect(body.awayTeam).toBe('den');
-    expect(await screen.findByText('58%')).toBeInTheDocument();
+    expect(await screen.findByText(HOME_PCT)).toBeInTheDocument();
   });
 
   test('a what-if line-up in the link is restored and sent to the API', async () => {
-    window.history.replaceState(null, '', '/?home=bos&away=den&out_home=101');
+    window.history.replaceState(null, '', '/?home=bos&away=den&out_home=1630202');
     mockFetchOnce(withDeepBench());
     render(<App />);
     await waitFor(() => expect(predictCalls().length).toBeGreaterThan(0));
     const body = firstPredictBody();
-    expect(body.overrides).toEqual({ homeUnavailable: [101], awayUnavailable: [] });
-    expect(await screen.findByText(/What-if scenario: 1 player marked out by you/))
+    expect(body.overrides).toEqual({ homeUnavailable: [1630202], awayUnavailable: [] });
+    // Restored from a link, so the scenario is the link's, not the reader's.
+    expect(await screen.findByText(/What-if scenario: 1 player marked out in this link/))
       .toBeInTheDocument();
+    expect(screen.queryByText(/marked out by you/)).toBeNull();
   });
 
   test('picking two teams writes them into the address bar', async () => {
     mockFetchOnce(sample);
     render(<App />);
     pickBosDen();
-    await screen.findByText('58%');
+    await screen.findByText(HOME_PCT);
     expect(window.location.search).toBe('?home=bos&away=den');
   });
 
@@ -296,10 +322,11 @@ describe('the matchup and the overrides live in the URL', () => {
     mockFetchOnce(withDeepBench());
     render(<App />);
     pickBosDen();
-    await screen.findByText('58%');
+    await screen.findByText(HOME_PCT);
     fireEvent.click(screen.getByRole('tab', { name: 'Players' }));
-    fireEvent.click(await screen.findByRole('checkbox', { name: /mark Jayson Tatum/ }));
-    await waitFor(() => expect(window.location.search).toBe('?home=bos&away=den&out_home=101'));
+    fireEvent.click(await screen.findByRole('checkbox', { name: /mark Payton Pritchard/ }));
+    await waitFor(() => expect(window.location.search)
+      .toBe('?home=bos&away=den&out_home=1630202'));
   });
 
   test('a link naming a team this build does not know lands on the empty state', () => {
@@ -321,6 +348,24 @@ describe('what the product is, said before any number appears', () => {
       .toHaveAttribute('href', 'https://ncpgambling.org/help-treatment/');
   });
 
+  test('the helpline number itself is pinned, both the word and the digits', () => {
+    // The href was asserted and the NUMBER was not, so the one safety-relevant
+    // string in the product was the one thing nothing held in place. NCPG
+    // changed the number it publishes during 2025 and New Jersey reclaimed the
+    // old 1-800-GAMBLER, so a careless edit back to it would point a reader in
+    // distress at the wrong service. Verified against
+    // https://ncpgambling.org/help-treatment/ on 2026-11-18: the published
+    // National Problem Gambling Helpline is 1-800-MY-RESET, and MY-RESET keys
+    // as 697-3738.
+    mockFetchOnce(sample);
+    render(<App />);
+    const block = screen.getByText(/National Council on Problem/);
+    expect(block.textContent).toContain('1-800-MY-RESET');
+    expect(block.textContent).toContain('1-800-697-3738');
+    expect(block.textContent).not.toContain('GAMBLER');
+    expect(document.body.textContent).not.toContain('1-800-GAMBLER');
+  });
+
   test('it survives an error, which is when the old footer version vanished', async () => {
     global.fetch = jest.fn(() => Promise.reject(new TypeError('Failed to fetch')));
     render(<App />);
@@ -335,7 +380,7 @@ describe('the missing-news caveat sits with the number it qualifies', () => {
     mockFetchOnce(sample);
     render(<App />);
     pickBosDen();
-    await screen.findByText('58%');
+    await screen.findByText(HOME_PCT);
     expect(screen.getByText(/No injury or lineup news is in this/)).toBeInTheDocument();
   });
 });
@@ -345,7 +390,7 @@ describe('swapping home and away', () => {
     mockFetchOnce(sample);
     render(<App />);
     pickBosDen();
-    await screen.findByText('58%');
+    await screen.findByText(HOME_PCT);
     expect(window.location.search).toBe('?home=bos&away=den');
 
     fireEvent.click(screen.getByRole('button', { name: /swap sides/i }));
@@ -378,8 +423,162 @@ describe('a failed request can be retried from the page', () => {
     expect(await screen.findByRole('alert')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /try again/i }));
-    expect(await screen.findByText('58%')).toBeInTheDocument();
+    expect(await screen.findByText(HOME_PCT)).toBeInTheDocument();
     expect(screen.queryByRole('alert')).toBeNull();
     expect(asked).toBe(2);
+  });
+});
+
+describe('the tipoff date reaches the API and is honest about what it bought', () => {
+  test('no date chosen sends no gameDate, which is the shipped behaviour', async () => {
+    mockFetchOnce(sample);
+    render(<App />);
+    pickBosDen();
+    await screen.findByText(HOME_PCT);
+    expect(firstPredictBody()).not.toHaveProperty('gameDate');
+    expect(window.location.search).toBe('?home=bos&away=den');
+  });
+
+  test('choosing a date sends it, so D_rest and D_b2b stop being dead', async () => {
+    mockFetchOnce(sample);
+    render(<App />);
+    pickBosDen();
+    await screen.findByText(HOME_PCT);
+
+    fireEvent.change(screen.getByLabelText(/tipoff date/i), { target: { value: '2025-12-08' } });
+    await waitFor(() => expect(predictCalls().length).toBeGreaterThan(1));
+    const last = JSON.parse(predictCalls()[predictCalls().length - 1][1].body);
+    expect(last.gameDate).toBe('2025-12-08');
+    expect(last.homeTeam).toBe('bos');
+    // And it travels in the link, so a shared page shows the same game.
+    await waitFor(() => expect(window.location.search)
+      .toBe('?home=bos&away=den&date=2025-12-08'));
+  });
+
+  test('a date restored from a link is sent on the first request', async () => {
+    window.history.replaceState(null, '', '/?home=bos&away=den&date=2025-12-09');
+    mockFetchOnce(sample);
+    render(<App />);
+    await waitFor(() => expect(predictCalls().length).toBeGreaterThan(0));
+    expect(firstPredictBody().gameDate).toBe('2025-12-09');
+    expect(screen.getByLabelText(/tipoff date/i)).toHaveValue('2025-12-09');
+  });
+
+  test('clearing the date goes back to sending none', async () => {
+    window.history.replaceState(null, '', '/?home=bos&away=den&date=2025-12-09');
+    mockFetchOnce(sample);
+    render(<App />);
+    await screen.findByText(HOME_PCT);
+
+    fireEvent.click(screen.getByRole('button', { name: /clear date/i }));
+    await waitFor(() => expect(window.location.search).toBe('?home=bos&away=den'));
+    const last = JSON.parse(predictCalls()[predictCalls().length - 1][1].body);
+    expect(last).not.toHaveProperty('gameDate');
+  });
+
+  test('a date the state cannot measure says so instead of printing a number', async () => {
+    // The defect this control had to wait for: a clamped date used to come back
+    // as a confident zero-rest both-sides back-to-back. The API now reports it,
+    // and the page must repeat what the API said.
+    const body = clone(sample);
+    body.matchup.game_date_supplied = true;
+    body.matchup.game_date_clamped = true;
+    body.matchup.game_date_requested = '2025-11-01 00:00:00';
+    body.matchup.home.rest_days = null;
+    body.matchup.home.rest_assumed = true;
+    body.matchup.away.rest_days = null;
+    body.matchup.away.rest_assumed = true;
+    body.schedule = { assumed: true, source: 'assumed_neutral' };
+    body.warnings = [{
+      code: 'game_date_clamped',
+      message: 'the requested tipoff 2025-11-01 is earlier than the team state this '
+        + 'build can serve, so rest is reported as NOT measured.',
+    }];
+    mockFetchOnce(body);
+    render(<App />);
+    pickBosDen();
+    await screen.findByText(HOME_PCT);
+
+    expect(await screen.findByText(/earlier than the team state/)).toBeInTheDocument();
+    // And no day count anywhere, which was the thing that could not ship.
+    expect(screen.queryByText(/Days of rest/)).toBeNull();
+  });
+
+  test('a stale player layer warning from the server is shown too', async () => {
+    const body = clone(sample);
+    body.matchup.game_date_supplied = true;
+    body.schedule = { assumed: false, source: 'derived_from_last_played_game' };
+    body.player_layer = { stale_across_season_boundary: true, reasons: ['x'] };
+    body.warnings = [{
+      code: 'player_layer_carried_forward',
+      message: 'the player layer for Boston Celtics was built from season 2025, and the '
+        + 'requested tipoff falls in season 2026',
+    }];
+    mockFetchOnce(body);
+    render(<App />);
+    pickBosDen();
+    await screen.findByText(HOME_PCT);
+    expect(await screen.findByText(/built from season 2025/)).toBeInTheDocument();
+  });
+});
+
+describe('a caught error does not follow the reader to a healthy tab', () => {
+  test('a tab change clears the panel error instead of relabelling it', async () => {
+    // The per-panel boundary had no key, so it was the same element across a
+    // tab change and kept its caught error, while its label interpolated the
+    // tab now selected. A reader who hit a malformed payload on one tab was
+    // told the next, healthy tab was broken too, and there was no way back
+    // except the boundary's own Try again.
+    const broken = clone(sample);
+    broken.players = {};
+    mockFetchOnce(broken);
+    const logged = jest.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      render(<App />);
+      pickBosDen();
+      await screen.findByText(HOME_PCT);
+
+      fireEvent.click(screen.getByRole('tab', { name: 'Players' }));
+      expect(await screen.findByText(/The Players panel could not be displayed/))
+        .toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('tab', { name: 'How reliable?' }));
+      expect(screen.queryByText(/could not be displayed/)).toBeNull();
+      expect(screen.getByRole('heading', { name: /How good is this model/ }))
+        .toBeInTheDocument();
+    } finally {
+      logged.mockRestore();
+    }
+  });
+});
+
+describe('a team is one colour everywhere', () => {
+  /** '#007A33' as jsdom reports it back. */
+  const asRgb = (hex) => {
+    const n = parseInt(hex.slice(1), 16);
+    /* eslint-disable no-bitwise */
+    return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`;
+    /* eslint-enable no-bitwise */
+  };
+
+  test('the picker disc draws the same fill the bar is drawn with', async () => {
+    // TeamPicker read primary_color straight out of the team table while every
+    // chart resolved the same team through matchupColors, which rejects a
+    // near-ink fill and substitutes the secondary. For 9 of the 30 teams the
+    // disc was a different colour from that team's own bar, and for Utah
+    // against Milwaukee the two teams' colours swapped places.
+    mockFetchOnce(sample);
+    render(<App />);
+    pickBosDen();
+    await screen.findByText(HOME_PCT);
+    // The second rect in the split bar is the home fill drawn over the away
+    // one; the first is the away fill behind it.
+    const rects = Array.from(document.querySelectorAll('svg[role="img"] rect'));
+    const homeFill = rects[1].getAttribute('fill');
+    const awayFill = rects[0].getAttribute('fill');
+    expect(window.getComputedStyle(screen.getByText('BOS', { selector: 'div' })).backgroundColor)
+      .toBe(asRgb(homeFill));
+    expect(window.getComputedStyle(screen.getByText('DEN', { selector: 'div' })).backgroundColor)
+      .toBe(asRgb(awayFill));
   });
 });

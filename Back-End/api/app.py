@@ -87,6 +87,7 @@ import threading
 import time
 import traceback
 import uuid
+from collections import namedtuple
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -98,12 +99,17 @@ from flask_cors import CORS
 from werkzeug.exceptions import HTTPException
 
 from nba import config
+from nba.api import uncertainty
+from nba import release
 from nba.api.bundle import (COVERAGE_FILES, COVERAGE_KEYS,
                             TRACK_RECORD_FILES, TRACK_RECORD_KEYS,
                             BundleError, StateBundle, load_current)
+from nba.api.teams import CODE_TO_NAME
+from nba.features.state_store import VINTAGE_KEY
+
 # The serving layer proper lives in nba/api/routes/. Everything imported here
 # is RE-EXPORTED deliberately: the routes below call these names, and so do the
-# 89 API tests, which reach for `api.app._num`, `api.app._player_rows` and the
+# API tests, which reach for `api.app._num`, `api.app._player_rows` and the
 # rest. Keeping the names bound here is what made the decomposition a pure move
 # with no test edits. See nba/api/routes/__init__.py for what is in the package
 # and, more usefully, for what is still in this file and why.
@@ -113,21 +119,28 @@ from nba.api.routes import (PLAYERS_PER_SIDE,  # noqa: F401  (re-exported)
                             _extrapolation, _num, _player_rows,
                             _rotation_problem, _sigma_row, _sigma_scan,
                             _trail_path, state_age_days)
+from nba.api.routes.errors import ApiError, RequestInvalid  # noqa: F401
+from nba.api.routes.matchup import (GameDate,  # noqa: F401
+                                    MAX_UNAVAILABLE_PER_SIDE,
+                                    PICK_STRENGTH_BANDS,
+                                    RECONCILIATION_TOLERANCE,
+                                    SEASON_CUTOVER_MONTH, TOSS_UP_HALF_WIDTH,
+                                    _as_object, _baseline_distance,
+                                    _evidence_for, _game_date, _is_toss_up,
+                                    _out_list, _person_id, _pick_strength,
+                                    _player_layer_staleness, _predict_payload,
+                                    _raw_rest_days, _reconciliation_residual,
+                                    _resolve, _rest_clipped, _schedule_assumed,
+                                    _season_start_for, _side_block, _team_code)
+from nba.api.routes.model_meta import (HOLDOUT_FIELDS,  # noqa: F401
+                                       _SEGMENT_PREFERENCE,
+                                       _calibration_block,
+                                       _calibration_limitation, _dig,
+                                       _holdout_uncertainty,
+                                       _preferred_segment)
 
 #: Kept under its old private name because this module used to own it.
 _state_age_days = state_age_days
-from nba.api.routes.errors import ApiError, RequestInvalid  # noqa: F401
-from nba.api.routes.matchup import (MAX_UNAVAILABLE_PER_SIDE,  # noqa: F401
-                                    PICK_STRENGTH_BANDS,
-                                    RECONCILIATION_TOLERANCE,
-                                    TOSS_UP_HALF_WIDTH, _as_object,
-                                    _baseline_distance, _evidence_for,
-                                    _game_date, _out_list, _person_id,
-                                    _pick_strength, _predict_payload,
-                                    _reconciliation_residual, _resolve,
-                                    _schedule_assumed, _side_block,
-                                    _team_code)
-from nba.api.teams import CODE_TO_NAME
 
 #: THE FACTORY (round 2, regression 29). The routes below are registered on a
 #: Blueprint, not on a module-level Flask object, and `create_app()` at the
@@ -193,19 +206,28 @@ def _install_cors(flask_app):
          methods=["GET", "POST", "OPTIONS"],
          supports_credentials=False)
 
+
 #: Batch cap. Two reviewers asked for a batch route and both named roughly this
 #: number: 32 covers any single night's slate (the league never plays more than
-#: 15 games in a day) with headroom, and at the measured p50 of 1.0 ms per
-#: prediction a full batch is about 32 ms of work, so the cap is about bounding
+#: 15 games in a day) with headroom, and at a measured p50 of 1.2 ms per
+#: prediction a full batch is about 38 ms of work, so the cap is about bounding
 #: the RESPONSE and the worst-case request rather than about protecting the
 #: model. The byte cap in MAX_CONTENT_BYTES still applies and is checked first.
 #:
-#: The 1.0 ms figure is measured, not asserted: it is the p50 over 300 requests
-#: after warmup on the development machine, and tests/test_performance_budget.py
-#: is what keeps it from drifting. An earlier version of this comment said
-#: "1.9ms per prediction" while docs/REBUILD_NOTES.md said "p50 0.9 ms", two
-#: figures for the same quantity in one repository with nothing measuring
-#: either.
+#: THE FIGURE, and what is actually known about it. 1.2 ms is the p50 over 300
+#: requests after 60 warmups on the development machine, idle, with
+#: tests/test_performance_budget.py keeping it from drifting. An earlier
+#: version of this comment said "1.9ms per prediction" while
+#: docs/REBUILD_NOTES.md said "p50 0.9 ms": two figures for the same quantity
+#: in one repository with nothing measuring either.
+#:
+#: The round 2 review reported a 2.1x regression on this route, 0.95 ms to
+#: 2.01 ms. The CAUSE it named was real and is fixed, worth a measured 18 to
+#: 19 percent at the latency floor. The 2.1x itself is NOT supported by a
+#: second observer: the same serving code measured p50 1.01 ms idle on this
+#: machine, and 2.03 to 2.50 ms on this machine under load, which is the
+#: reviewer's figure almost exactly. Treat the magnitude as unestablished and
+#: the mechanism as closed.
 MAX_BATCH_MATCHUPS = 32
 
 #: The loaded bundle, or None while it is cold. Read on the fast path without
@@ -647,6 +669,14 @@ def health():
         "format_warnings": list(getattr(b, "format_warnings", ()) or ()),
         "data_warnings": list(getattr(b, "data_warnings", ()) or ()),
         "data_provenance": getattr(b, "data_provenance", None),
+        # WHICH CODE BUILT THIS BUNDLE. A build id says when, and nothing said
+        # from what. `describe_code_identity` gives the same shape for a build
+        # that recorded it and one that predates the key, so an absent record
+        # reads as absent rather than as a blank field somebody has to squint
+        # at. Both figures are null on every bundle on disk today.
+        "code_identity": release.describe_code_identity(b.meta),
+        "git_commit": release.describe_code_identity(b.meta).get("git_commit"),
+        "git_dirty": release.describe_code_identity(b.meta).get("git_dirty"),
         "reason": probe.get("reason"),
         "probe": probe,
         "statuses": [HEALTH_HEALTHY, HEALTH_DEGRADED, HEALTH_UNHEALTHY],
@@ -669,6 +699,9 @@ def health():
     return _emit(body, 200)
 
 
+#: The holdout fields served on every prediction. `*_se` and the per-season
+#: block arrive beside them from the helpers below rather than from this list,
+#: because they are not always present: see nba/api/uncertainty.py.
 @api.route("/api/model", methods=["GET"])
 def model_info():
     try:
@@ -687,6 +720,9 @@ def model_info():
         "holdout": {k: hold.get(k) for k in
                     ("n", "log_loss", "brier", "brier_skill", "ece", "auc",
                      "accuracy", "always_home")},
+        "holdout_uncertainty": _holdout_uncertainty(b),
+        "holdout_per_season": uncertainty.per_season_spread(b.metrics),
+        "calibration": _calibration_block(b),
         "baseline_raw_elo_logloss": elo.get("log_loss"),
         "reliability": hold.get("reliability", []),
         "notes": b.meta["notes"],
@@ -833,6 +869,13 @@ def _batch_summary(payload):
         "calibrated": prob.get("calibrated"),
         "extrapolated": prob.get("extrapolated"),
         "is_toss_up": prob.get("is_toss_up"),
+        # A ranking view that cannot see a clamp warning is defect F2b in a
+        # second route. The codes, not just a count, so a slate can say which
+        # row is qualified and why without walking the full payload.
+        "warning_codes": [w.get("code") for w in (payload.get("warnings") or [])],
+        "rest_assumed": (payload.get("schedule") or {}).get("assumed"),
+        "player_layer_stale": (payload.get("player_layer") or {}).get(
+            "stale_across_season_boundary"),
         "top_factor": (None if top is None else
                        {"id": top.get("id"), "label": top.get("label"),
                         "logodds": top.get("logodds"),
@@ -1025,47 +1068,6 @@ _COVERAGE_FIELDS = {
 MAX_ARTIFACT_BYTES = 2 * 1024 * 1024
 
 
-def _dig(obj, names):
-    """First value found under any of `names`, at the top level or one down."""
-    if not isinstance(obj, dict):
-        return None
-    for n in names:
-        if obj.get(n) is not None:
-            return obj[n]
-    for c in _ARTIFACT_CONTAINERS:
-        inner = obj.get(c)
-        if isinstance(inner, dict):
-            for n in names:
-                if inner.get(n) is not None:
-                    return inner[n]
-    return None
-
-
-#: Where a segmented artifact keeps its headline numbers. The track record ships
-#: `segments: [{name, overall, by_tier, biggest_misses, ...}]` with one entry per
-#: evaluated block, so the numbers a reader wants are two levels down rather than
-#: at the root. Holdout is preferred because it is the block no decision was
-#: taken on, which is the only one whose figures mean what they claim.
-_SEGMENT_PREFERENCE = ("holdout", "validation")
-
-
-def _preferred_segment(payload):
-    """The segment whose numbers should headline, or None if there are none."""
-    if not isinstance(payload, dict):
-        return None
-    segments = payload.get("segments")
-    if not isinstance(segments, list):
-        return None
-    usable = [s for s in segments if isinstance(s, dict)]
-    if not usable:
-        return None
-    for name in _SEGMENT_PREFERENCE:
-        for s in usable:
-            if str(s.get("name", "")).lower() == name:
-                return s
-    return usable[0]
-
-
 def _artifact_summary(payload, fields):
     """{canonical: value or None} over the spellings this code recognises.
 
@@ -1237,7 +1239,7 @@ def create_app(validate=True, strict_startup=None, max_content_bytes=None):
     Why validation happens at construction at all: under
     `waitress-serve --port=5000 api.app:app` the process used to start clean on
     a broken bundle, report itself healthy to a supervisor, and surface the
-    mismatch as a 503 on some user's first click.
+    mismatch as a 503 on some user first click.
     """
     flask_app = Flask("api.app")
     flask_app.config["MAX_CONTENT_LENGTH"] = (
