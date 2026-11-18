@@ -1108,6 +1108,110 @@ def _side_block(code, tid, name, raw, st, schedule_assumed):
     }
 
 
+#: How many real player rows one side's table carries.
+PLAYERS_PER_SIDE = 12
+
+#: Status string on the synthetic row that carries whatever the listed players
+#: do not. The front end keys its rendering off this, so it is a constant.
+UNLISTED_STATUS = "minutes_not_listed"
+
+
+def _player_rows(side, st, tid, totals):
+    """One side's player table, reconciled to the talent the model used.
+
+    THE DEFECT THIS REPLACES (round 2, F7). The old loop shared each player's
+    minutes on `PlayerSlot.weight`, which is ZERO for a slot the user marked
+    out, and priced the share at `gs36` rather than `effective_gs36`. Both
+    halves of `RosterState.aggregates` were therefore contradicted at the API
+    boundary:
+
+      * the denominator shrank by the sat player's minutes, so every remaining
+        row's share rose. Sitting Jokic raised all eleven Denver teammates'
+        printed Rating points by 17.3 percent on unchanged projected minutes,
+        which told a fan that benching the MVP made his team-mates better.
+      * the rows then summed to 12.09 against a model talent of 11.42, so the
+        caption reported that 12 listed players accounted for more than the
+        whole rating with -0.67 coming from players outside a list that was
+        already complete.
+
+    Minutes are conserved (see `RosterState.aggregates`): a sat player's
+    minutes are played by a replacement-level body, they are not deleted. So
+    the share is `nominal_weight / sum(nominal_weight)`, exactly the weight
+    vector the model used, and the rating attached to it is `effective_gs36`,
+    exactly the rating the model used. The column then sums to `talent` by
+    construction rather than by luck, and the only residual left is genuine:
+    the slots past PLAYERS_PER_SIDE that the table does not list, which get one
+    visible row of their own so the column still adds up on screen.
+
+    Sorting is on `nominal_weight` too, so a marked-out player keeps his place
+    in the table instead of sorting to zero and falling off the list.
+
+    `totals[side]` records the reconciliation for the response, so the front
+    end never has to re-derive it.
+    """
+    slots = list(st.roster.players)
+    sw = sum(s.nominal_weight for s in slots) or 1.0
+    ordered = sorted(slots, key=lambda q: -q.nominal_weight)
+    listed = ordered[:PLAYERS_PER_SIDE]
+    unlisted = ordered[PLAYERS_PER_SIDE:]
+
+    rows = []
+    listed_share = 0.0
+    listed_contribution = 0.0
+    for s in listed:
+        share = s.nominal_weight / sw
+        contribution = share * s.effective_gs36
+        listed_share += share
+        listed_contribution += contribution
+        rows.append({
+            "person_id": s.person_id, "name": s.name, "side": side, "team_id": tid,
+            "exp_minutes": _num(s.exp_min, 1), "minute_share": _num(share, 4),
+            "participation_rate": _num(s.part, 3),
+            "gs36": _num(s.gs36, 2), "pm36": _num(s.pm36, 2),
+            # What the model actually prices these minutes at. Equal to gs36
+            # for everyone who plays; capped at REPLACEMENT_GS36 for a slot the
+            # user sat, because somebody off the bench plays those minutes.
+            "effective_gs36": _num(s.effective_gs36, 2),
+            "contribution": _num(contribution, 3),
+            "status": "user_marked_out" if s.is_forced_out else "projected_in_rotation",
+        })
+
+    unlisted_share = sum(s.nominal_weight for s in unlisted) / sw
+    unlisted_contribution = sum(
+        (s.nominal_weight / sw) * s.effective_gs36 for s in unlisted)
+    if unlisted:
+        rows.append({
+            "person_id": None,
+            "name": ("Replacement and bench minutes ("
+                     + str(len(unlisted)) + " players not listed)"),
+            "side": side, "team_id": tid,
+            "exp_minutes": _num(sum(s.exp_min for s in unlisted), 1),
+            "minute_share": _num(unlisted_share, 4),
+            "participation_rate": None,
+            "gs36": None, "pm36": None, "effective_gs36": None,
+            "contribution": _num(unlisted_contribution, 3),
+            "status": UNLISTED_STATUS,
+        })
+
+    totals[side] = {
+        "n_slots": len(slots),
+        "n_listed": len(listed),
+        "n_not_listed": len(unlisted),
+        "n_marked_out": sum(1 for s in slots if s.is_forced_out),
+        "listed_minute_share": _num(listed_share, 4),
+        "listed_contribution": _num(listed_contribution, 3),
+        "not_listed_minute_share": _num(unlisted_share, 4),
+        "not_listed_contribution": _num(unlisted_contribution, 3),
+        "replacement_gs36": _num(config.REPLACEMENT_GS36, 2),
+        "basis": ("minute_share is the slot's share of the whole roster's "
+                  "projected minutes and contribution is that share times the "
+                  "rating of whoever plays those minutes, which are the two "
+                  "vectors the model's talent figure is built from, so the "
+                  "rows sum to talent"),
+    }
+    return rows
+
+
 def _predict_payload(b, data):
     """The entire single-matchup serving path, as a payload dict.
 
@@ -1284,18 +1388,9 @@ def _predict_payload(b, data):
                             "probability.")
 
     players = []
+    roster_totals = {}
     for side, st, tid in (("home", home, h_id), ("away", away, a_id)):
-        sw = sum(s.weight for s in st.roster.players) or 1.0
-        for s in sorted(st.roster.players, key=lambda q: -q.weight)[:12]:
-            share = s.weight / sw
-            players.append({
-                "person_id": s.person_id, "name": s.name, "side": side, "team_id": tid,
-                "exp_minutes": _num(s.exp_min, 1), "minute_share": _num(share, 4),
-                "participation_rate": _num(s.part, 3),
-                "gs36": _num(s.gs36, 2), "pm36": _num(s.pm36, 2),
-                "contribution": _num(share * s.gs36, 3),
-                "status": "user_marked_out" if s.is_forced_out else "projected_in_rotation",
-            })
+        players.extend(_player_rows(side, st, tid, roster_totals))
 
     limitations = [
         "No injury or inactive feed exists in this dataset. Availability is "
@@ -1397,10 +1492,12 @@ def _predict_payload(b, data):
         "rotation": {
             "home": {"n_rotation": _num(home.n_rot), "minutes_hhi": _num(home.hhi, 3),
                      "talent": _num(home.talent, 2),
-                     "availability_share": _num(home.avail_share, 3)},
+                     "availability_share": _num(home.avail_share, 3),
+                     "table": roster_totals.get("home")},
             "away": {"n_rotation": _num(away.n_rot), "minutes_hhi": _num(away.hhi, 3),
                      "talent": _num(away.talent, 2),
-                     "availability_share": _num(away.avail_share, 3)},
+                     "availability_share": _num(away.avail_share, 3),
+                     "table": roster_totals.get("away")},
         },
         "limitations": limitations,
     }

@@ -64,22 +64,26 @@ const samplePrediction = {
     {
       person_id: 101, name: 'Jayson Tatum', side: 'home', team_id: 1610612738,
       exp_minutes: 35.4, minute_share: 0.182, participation_rate: 1.0,
-      gs36: 16.4, pm36: 7.1, contribution: 2.98, status: 'projected_in_rotation',
+      gs36: 16.4, effective_gs36: 16.4, pm36: 7.1, contribution: 2.98,
+      status: 'projected_in_rotation',
     },
     {
       person_id: 102, name: 'Derrick White', side: 'home', team_id: 1610612738,
       exp_minutes: 31.2, minute_share: 0.161, participation_rate: 0.6,
-      gs36: 11.9, pm36: 4.2, contribution: 1.92, status: 'projected_in_rotation',
+      gs36: 11.9, effective_gs36: 11.9, pm36: 4.2, contribution: 1.92,
+      status: 'projected_in_rotation',
     },
     {
       person_id: 201, name: 'Nikola Jokic', side: 'away', team_id: 1610612743,
       exp_minutes: 34.1, minute_share: 0.176, participation_rate: 1.0,
-      gs36: 21.3, pm36: 9.4, contribution: 3.75, status: 'projected_in_rotation',
+      gs36: 21.3, effective_gs36: 21.3, pm36: 9.4, contribution: 3.75,
+      status: 'projected_in_rotation',
     },
     {
       person_id: 202, name: 'Jamal Murray', side: 'away', team_id: 1610612743,
       exp_minutes: 32.8, minute_share: 0.169, participation_rate: 0.8,
-      gs36: 13.1, pm36: 3.3, contribution: 2.21, status: 'projected_in_rotation',
+      gs36: 13.1, effective_gs36: 13.1, pm36: 3.3, contribution: 2.21,
+      status: 'projected_in_rotation',
     },
   ],
   rotation: {

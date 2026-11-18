@@ -115,3 +115,65 @@ describe('an empty rotation says so rather than rendering nothing', () => {
       .toBeInTheDocument();
   });
 });
+
+// Round 2, F7. The API sends minute_share and nothing rendered it, which is
+// why no reader could check a row: Rating points is minute share times the
+// rating of whoever plays those minutes, and only one of the three was shown.
+describe('the table can be reconciled by eye', () => {
+  test('the minute share column is rendered', () => {
+    renderPanel();
+    // One per side.
+    expect(screen.getAllByRole('columnheader', { name: 'Min share' })).toHaveLength(2);
+    expect(screen.getByText('18.2%')).toBeInTheDocument();
+    expect(screen.getByText('16.1%')).toBeInTheDocument();
+  });
+
+  test('a share the payload omitted leaves the cell empty rather than printing junk', () => {
+    renderPanel({ mutate: (p) => { delete p.players[0].minute_share; } });
+    expect(screen.queryByText(/NaN/)).toBeNull();
+  });
+
+  test('a sat player shows the replacement rating his minutes are priced at', () => {
+    renderPanel({
+      mutate: (p) => {
+        p.players[0].status = 'user_marked_out';
+        p.players[0].effective_gs36 = 7.5;
+      },
+    });
+    // Both figures: his own, struck through, and the one the model used.
+    expect(screen.getByText('16.4')).toBeInTheDocument();
+    expect(screen.getByText('7.5')).toBeInTheDocument();
+  });
+
+  test('the row carrying the minutes not listed has no checkbox', () => {
+    renderPanel({
+      mutate: (p) => {
+        p.players.push({
+          person_id: null, name: 'Replacement and bench minutes (4 players not listed)',
+          side: 'home', team_id: 1610612738, exp_minutes: 60.0, minute_share: 0.31,
+          participation_rate: null, gs36: null, pm36: null, effective_gs36: null,
+          contribution: 7.48, status: 'minutes_not_listed',
+        });
+      },
+    });
+    expect(screen.getByText(/4 players not listed/)).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: /not listed/ })).toBeNull();
+    // 2.98 + 1.92 + 7.48 == 12.38, the rating the model used.
+    expect(screen.getByText(/These 2 rows add up to the 12.38 rating the model used/))
+      .toBeInTheDocument();
+  });
+
+  test('the unlisted row never grows a participation chip from a null rate', () => {
+    renderPanel({
+      mutate: (p) => {
+        p.players.push({
+          person_id: null, name: 'Replacement and bench minutes (4 players not listed)',
+          side: 'home', team_id: 1610612738, exp_minutes: 60.0, minute_share: 0.31,
+          participation_rate: null, gs36: null, pm36: null, effective_gs36: null,
+          contribution: 7.48, status: 'minutes_not_listed',
+        });
+      },
+    });
+    expect(screen.queryByText(/played NaN/)).toBeNull();
+  });
+});

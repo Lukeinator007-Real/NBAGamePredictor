@@ -10,6 +10,20 @@ import {
 import { atCap, CAP_MESSAGE, MAX_OUT_PER_SIDE } from '../lib/overrides';
 
 /**
+ * `status` on the synthetic row the API appends when a side has more projected
+ * slots than the table lists. It carries the minutes and the rating points the
+ * named rows do not, so the Rating points column adds up to the figure the
+ * model used instead of landing a few percent short of it with no explanation.
+ * Must match api/app.py UNLISTED_STATUS.
+ */
+export const UNLISTED_STATUS = 'minutes_not_listed';
+
+/** A minute share as whole percentage points, or an empty cell. */
+function formatShare(value) {
+  return Number.isFinite(value) ? `${(value * 100).toFixed(1)}%` : '';
+}
+
+/**
  * Who actually drives each team's rating.
  *
  * Three things this panel must not do, all of which it used to do.
@@ -43,6 +57,7 @@ function Side({
   talent, otherTalent, otherTeamName, windowText,
 }) {
   const rows = players.filter((p) => p.side === side);
+  const named = rows.filter((p) => p.status !== UNLISTED_STATUS);
   if (rows.length === 0 && forcedOut.length === 0) {
     return (
       <Box sx={{ flex: '1 1 340px', minWidth: 0 }}>
@@ -114,6 +129,11 @@ function Side({
             <TableRow>
               <TableCell>Player</TableCell>
               <TableCell align="right">Proj min</TableCell>
+              {/* The share is what the rating is actually built from, and
+                  without it on screen no reader can check a row: Rating points
+                  is this column times the next one, and until now only one of
+                  the three numbers was shown. The API has sent it all along. */}
+              <TableCell align="right">Min share</TableCell>
               <TableCell align="right">
                 <Explain term="gamescore">GS/36</Explain>
               </TableCell>
@@ -123,15 +143,21 @@ function Side({
           </TableHead>
           <TableBody>
             {rows.map((p) => {
-              const out = forcedOut.includes(p.person_id) || p.status === 'user_marked_out';
+              const unlisted = p.status === UNLISTED_STATUS;
+              const out = !unlisted
+                && (forcedOut.includes(p.person_id) || p.status === 'user_marked_out');
               // A ticked box always stays usable, or the override would be a
               // one-way door. Only the untickable rest go disabled.
               const blocked = full && !out;
               return (
-                <TableRow key={p.person_id}
+                <TableRow key={unlisted ? `${side}-unlisted` : p.person_id}
                           sx={{ bgcolor: out ? 'action.hover' : 'transparent' }}>
                   <TableCell component="th" scope="row"
-                             sx={{ textDecoration: out ? 'line-through' : 'none' }}>
+                             sx={{
+                               textDecoration: out ? 'line-through' : 'none',
+                               color: unlisted ? 'text.secondary' : 'inherit',
+                               fontStyle: unlisted ? 'italic' : 'normal',
+                             }}>
                     {p.name}
                     {/* A share, not a games count. The chip used to read
                         "played 3/5", where the 5 was the server's rolling
@@ -140,7 +166,7 @@ function Side({
                         of 5 when the truth was 2 or 3 and the UI could not
                         tell which. The share is what the payload actually
                         carries. */}
-                    {p.participation_rate < 0.8 && (
+                    {Number.isFinite(p.participation_rate) && p.participation_rate < 0.8 && (
                       <Chip
                         size="small"
                         variant="outlined"
@@ -153,18 +179,35 @@ function Side({
                     {formatNumber(p.exp_minutes, 1, '')}
                   </TableCell>
                   <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
-                    {formatNumber(p.gs36, 1, '')}
+                    {formatShare(p.minute_share)}
+                  </TableCell>
+                  {/* A sat player's minutes are played by somebody, so the
+                      rating the model prices this slot at is the replacement
+                      figure, not his own. Showing both is what lets the reader
+                      see where the team rating went. */}
+                  <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                    {out && p.effective_gs36 != null && p.effective_gs36 !== p.gs36 ? (
+                      <>
+                        <Box component="span" sx={{ textDecoration: 'line-through',
+                                                    color: 'text.secondary', mr: 0.5 }}>
+                          {formatNumber(p.gs36, 1, '')}
+                        </Box>
+                        {formatNumber(p.effective_gs36, 1, '')}
+                      </>
+                    ) : formatNumber(p.gs36, 1, '')}
                   </TableCell>
                   <TableCell align="right" sx={{ fontVariantNumeric: 'tabular-nums' }}>
                     {formatNumber(p.contribution, 2, '')}
                   </TableCell>
                   <TableCell align="center" padding="none">
-                    <Checkbox size="small" checked={out} disabled={blocked}
-                              onChange={() => onToggleOut(side, p.person_id, p.name)}
-                              inputProps={{
-                                'aria-label': `mark ${p.name}, ${teamName}, out`,
-                                'aria-describedby': blocked ? capId : undefined,
-                              }} />
+                    {!unlisted && (
+                      <Checkbox size="small" checked={out} disabled={blocked}
+                                onChange={() => onToggleOut(side, p.person_id, p.name)}
+                                inputProps={{
+                                  'aria-label': `mark ${p.name}, ${teamName}, out`,
+                                  'aria-describedby': blocked ? capId : undefined,
+                                }} />
+                    )}
                   </TableCell>
                 </TableRow>
               );
@@ -173,12 +216,17 @@ function Side({
         </Table>
       </Box>
 
+      {/* The column now reconciles by construction: the API shares every slot
+          on its projected minutes, which a mark-out does not change, and
+          prices each share at the rating of whoever plays those minutes. So
+          this caption states a check the reader can repeat, and the residual
+          branch is kept for the case where the payload and the model really do
+          disagree rather than being the normal state of the table. */}
       <Typography variant="caption" component="p" sx={{ mt: 0.75, color: 'text.secondary' }}>
-        Partial: the {rows.length} players listed account for {rowSum.toFixed(2)} of the{' '}
-        {rating.toFixed(2)} rating
-        {Math.abs(missing) >= 0.005
-          ? `, and ${missing.toFixed(2)} comes from players outside this list.`
-          : '.'}
+        {Math.abs(missing) < 0.005
+          ? `These ${named.length} rows add up to the ${rating.toFixed(2)} rating the model used.`
+          : `The ${named.length} players listed account for ${rowSum.toFixed(2)} of the `
+            + `${rating.toFixed(2)} rating, and ${missing.toFixed(2)} is unaccounted for.`}
       </Typography>
     </Box>
   );
@@ -200,11 +248,14 @@ export default function PlayerImpactPanel({
       <Typography variant="h6" component="h2" gutterBottom>Players</Typography>
       <Typography variant="body2" sx={{ color: 'text.secondary', mb: 2 }}>
         Projected minutes come from each player&apos;s share of his team&apos;s {windowText}
-        {stateDay ? ` as of ${stateDay}` : ''}. &ldquo;Rating points&rdquo; is
-        projected-minute share multiplied by career offensive production per 36 minutes. Only the
-        top 12 players are listed, so the rows add up to most of the team rating rather than all
-        of it. The rating beside each team name is the one the model used, and it is shown
-        against the other team&apos;s so the figure has something to be read against.
+        {stateDay ? ` as of ${stateDay}` : ''}. &ldquo;Rating points&rdquo; is minute share
+        multiplied by the production per 36 minutes of whoever plays those minutes, which is how
+        the model builds the team rating, so the column adds up to it. Only the top 12 players
+        get a row of their own; anyone below them is carried as one line. Marking a player out
+        does not delete his minutes, it hands them to a replacement-level bench body, so his
+        minute share is unchanged and the rating attached to it falls. The rating beside each
+        team name is the one the model used, and it is shown against the other team&apos;s so
+        the figure has something to be read against.
         Tick <em>Out</em> to see the prediction without a player, then untick the box or
         remove the chip to put him back. Up to {MAX_OUT_PER_SIDE} players per team: beyond that
         the line-up is too far from anything the model was trained on for the answer to mean
