@@ -8,6 +8,12 @@ avoid an entire family of full-season-aggregate lookahead hazards.
 Leakage control: shift(1) inside groupby(personId) sorted by (dt, gameId), so a
 player's rating going into game i uses only games 1..i-1. Shrinkage toward a
 league prior stops a 12-minute career from producing a +130 rating.
+
+The plus-minus rating is TEAM-RELATIVE, not raw. Raw career plus-minus measures
+the teams a player happened to play for at least as much as it measures the
+player. `team_relative_pm` below says what is subtracted, what the subtraction
+rests on, what was measured on the real file, and which part of the stated
+identity does not hold for this dataset.
 """
 from __future__ import annotations
 
@@ -38,6 +44,67 @@ def game_score(d: pd.DataFrame) -> pd.Series:
             + 0.7 * d.blocks
             - 0.4 * d.foulsPersonal
             - d.turnovers)
+
+
+#: Players on court per team at every moment. The constant the identity below
+#: rests on, named rather than spelled inline in a division.
+PLAYERS_ON_COURT = 5.0
+
+#: Minutes in a regulation game. This is the divisor `docs/HOLDOUT-LEDGER.md`
+#: opening 5 specifies for the share of the margin a player's minutes entitle
+#: him to. It is NOT the team-game's own recorded minute total, and
+#: `team_relative_pm` says what that difference costs.
+REGULATION_MINUTES = 48.0
+
+
+def team_relative_pm(d: pd.DataFrame):
+    """(team_margin, pm_rel) for rows carrying gameId, teamId, pm_played, minutes.
+
+    Raw plus-minus is dominated by team context: a good player on a bad team
+    accumulates a bad number, so a career rating built on it re-measures team
+    strength that `D_elo` already carries. This subtracts the team.
+
+    THE IDENTITY IT RESTS ON. Five players are on court at every moment and
+    each is credited with the margin movement during his stint, so within one
+    (gameId, teamId) the player plus-minus figures sum to five times the team
+    margin. The margin is therefore recoverable from the player rows alone,
+    with no extra join:
+
+        M      = sum(pm_played) over (gameId, teamId) / 5
+        pm_rel = pm_played - M * minutes / 48
+
+    MEASURED, because that is a claim about this dataset and not a rule of
+    basketball. Over all 74,102 team-games from 1996, M equals the team's real
+    margin from the spine EXACTLY in 94.82 percent of them, with mean residual
+    +0.0085 and sd 0.3147. So M is the margin.
+
+    WHAT DOES NOT HOLD, and it is the stated reason for the change. The
+    relative figures do NOT sum to zero within a team-game. The residual is
+    exactly
+
+        sum(pm_rel) = M * (5 - S / 48)
+
+    where S is that team-game's total RECORDED minutes, so it vanishes only
+    when S is 240. It is not 240: the source truncates numMinutes to whole
+    minutes before season 2024 (see `config.MMSS_FIRST_SEASON`), which loses
+    about five minutes per team-game, and S has median 235 over 1996 to 2023
+    against 240 from 2024. Overtime pushes S the other way. Measured residual
+    over the 74,102 team-games: mean +0.0063, sd 1.7221, max absolute 16.04,
+    and only 3.52 percent of team-games within 1e-9 of zero. Regressed on M the
+    residual has slope 0.1015, so about 2 percent of the raw team-margin signal
+    (0.1015 of 5M) survives the transform rather than none of it.
+
+    The divisor stays 48 because that is what the pre-registration in
+    `docs/HOLDOUT-LEDGER.md` opening 5 specifies, and code does not get to
+    redefine a change after measuring it. Dividing by the team-game's own S
+    closes the residual to 1.97e-15, which is the obvious amendment, but it is
+    an amendment and it belongs to whoever owns that ledger entry.
+    `tests/test_player_index_pm_relative.py` pins both halves: the identity,
+    and the residual that the 48 leaves behind.
+    """
+    margin = d.groupby(["gameId", "teamId"], sort=False)["pm_played"].transform(
+        "sum") / PLAYERS_ON_COURT
+    return margin, d.pm_played - margin * d.minutes / REGULATION_MINUTES
 
 
 def build_player_index(min_season: int = config.MIN_SEASON_PLAYER,
@@ -101,18 +168,20 @@ def build_player_index(min_season: int = config.MIN_SEASON_PLAYER,
     # Plus-minus only accrues on games actually played.
     m["pm_played"] = m.pm * m.played
 
+    m["team_margin"], m["pm_rel"] = team_relative_pm(m)
+
     # --- Career expanding sums, strictly shifted ---
     m = m.sort_values(["personId", "dt", "gameId"]).reset_index(drop=True)
     g = m.groupby("personId", sort=False)
     m["cum_min"] = g["minutes"].cumsum() - m["minutes"]
     m["cum_gs"] = g["gs"].cumsum() - m["gs"]
-    m["cum_pm"] = g["pm_played"].cumsum() - m["pm_played"]
+    m["cum_pm_rel"] = g["pm_rel"].cumsum() - m["pm_rel"]
     m["career_games"] = g.cumcount()
 
     K = config.SHRINK_MINUTES
     LG = config.LEAGUE_GS36
     m["gs36"] = 36.0 * (m.cum_gs + K * LG / 36.0) / (m.cum_min + K)
-    m["pm36"] = 36.0 * m.cum_pm / (m.cum_min + K)
+    m["pm36"] = 36.0 * m.cum_pm_rel / (m.cum_min + K)
 
     # POST-game ratings: the same quantity INCLUDING this game. Serving cannot
     # use the pre-game rating of a game that has not happened, so both the
@@ -121,7 +190,7 @@ def build_player_index(min_season: int = config.MIN_SEASON_PLAYER,
     # identical (tests/test_train_serve_parity.py) and is also strictly fresher.
     post_min = m.cum_min + m.minutes
     post_gs = m.cum_gs + m.gs
-    post_pm = m.cum_pm + m.pm_played
+    post_pm = m.cum_pm_rel + m.pm_rel
     m["gs36_post"] = 36.0 * (post_gs + K * LG / 36.0) / (post_min + K)
     m["pm36_post"] = 36.0 * post_pm / (post_min + K)
 

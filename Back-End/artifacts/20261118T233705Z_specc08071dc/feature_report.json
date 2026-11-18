@@ -1,0 +1,113 @@
+{
+  "schema": "feature_report/1",
+  "build_id": "20261118T233705Z_specc08071dc",
+  "rows_basis": "regular-season games 2000 to 2025, the rows this build fits and calibrates on",
+  "n_rows_in": 30371,
+  "n_rows_kept": 30371,
+  "n_rows_dropped": 0,
+  "drop_share": 0.0,
+  "drop_reasons": {},
+  "names": [
+    "D_elo",
+    "D_talent",
+    "D_pm",
+    "D_avail",
+    "D_n_rot",
+    "D_hhi",
+    "D_rest",
+    "D_b2b",
+    "D_std_net"
+  ],
+  "features": {
+    "D_elo": {
+      "null_policy": "REQUIRED",
+      "prior": null,
+      "imputation_rate": 0.0,
+      "imputed_rows": 0,
+      "nan_share": 0.0,
+      "n_distinct": 30371,
+      "observed_min": -539.1924761821588,
+      "observed_max": 568.0237480814822
+    },
+    "D_talent": {
+      "null_policy": "IMPUTE_PRIOR",
+      "prior": 0.0,
+      "imputation_rate": 0.014455,
+      "imputed_rows": 439,
+      "nan_share": 0.0,
+      "n_distinct": 29933,
+      "observed_min": -5.938061642896821,
+      "observed_max": 5.572925429283066
+    },
+    "D_pm": {
+      "null_policy": "IMPUTE_PRIOR",
+      "prior": 0.0,
+      "imputation_rate": 0.014455,
+      "imputed_rows": 439,
+      "nan_share": 0.0,
+      "n_distinct": 29933,
+      "observed_min": -9.265172793437138,
+      "observed_max": 9.6111018358129
+    },
+    "D_avail": {
+      "null_policy": "IMPUTE_PRIOR",
+      "prior": 0.0,
+      "imputation_rate": 0.014455,
+      "imputed_rows": 439,
+      "nan_share": 0.0,
+      "n_distinct": 29509,
+      "observed_min": -0.29967164036278515,
+      "observed_max": 0.3167067738763233
+    },
+    "D_n_rot": {
+      "null_policy": "IMPUTE_PRIOR",
+      "prior": 0.0,
+      "imputation_rate": 0.0,
+      "imputed_rows": 0,
+      "nan_share": 0.0,
+      "n_distinct": 22,
+      "observed_min": -12.0,
+      "observed_max": 11.0
+    },
+    "D_hhi": {
+      "null_policy": "IMPUTE_PRIOR",
+      "prior": 0.0,
+      "imputation_rate": 0.014455,
+      "imputed_rows": 439,
+      "nan_share": 0.0,
+      "n_distinct": 29933,
+      "observed_min": -0.0648159478088905,
+      "observed_max": 0.05750163296296722
+    },
+    "D_rest": {
+      "null_policy": "REQUIRED",
+      "prior": null,
+      "imputation_rate": 0.0,
+      "imputed_rows": 0,
+      "nan_share": 0.0,
+      "n_distinct": 11,
+      "observed_min": -5.0,
+      "observed_max": 5.0
+    },
+    "D_b2b": {
+      "null_policy": "REQUIRED",
+      "prior": null,
+      "imputation_rate": 0.0,
+      "imputed_rows": 0,
+      "nan_share": 0.0,
+      "n_distinct": 3,
+      "observed_min": -1.0,
+      "observed_max": 1.0
+    },
+    "D_std_net": {
+      "null_policy": "IMPUTE_PRIOR",
+      "prior": 0.0,
+      "imputation_rate": 0.040894,
+      "imputed_rows": 1242,
+      "nan_share": 0.0,
+      "n_distinct": 29129,
+      "observed_min": -31.17953062341497,
+      "observed_max": 40.0
+    }
+  }
+}
