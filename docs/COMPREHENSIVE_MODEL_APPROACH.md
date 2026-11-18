@@ -1,3 +1,31 @@
+> **HISTORICAL RECORD. This describes the pre-rebuild design, which was replaced in
+> September 2026. Do not follow the instructions in it.**
+>
+> The approach below trained an XGBoost classifier on roughly 442 features assembled from
+> the four processed CSVs, with a chronological 80/20 split and best-of-5 hyperparameter
+> selection on the test set. It was retired because of two measured defects: the
+> `season_*` feature family carried season-aggregate leakage worth about +2.0 accuracy
+> points, and selecting the best of five runs on the test set added about +0.4 more. Its
+> reported accuracy, around 62 to 66 percent, is therefore not a valid out-of-sample
+> figure. Separately, the `roster_*` and `player_*` families it claims to use were all
+> constant 0.0 in `engineered_features.csv` and were dropped before training, so the
+> player layer this document describes was absent from the shipped model.
+>
+> The scripts named here, `data_pipeline/comprehensive_feature_engineering.py` and
+> `models/ComprehensiveGameWinnerModel.py`, are still in the tree only because
+> `Back-End/tests/test_no_leakage.py` uses their output as a known-bad fixture. They write
+> inside `Back-End/data/`, which the maintained code treats as read-only, without going
+> through `nba.paths.assert_writable`. `scripts/train_model.bat`, referenced at the end of
+> this document, has been deleted.
+>
+> What replaced it: an L2 logistic regression (C = 0.05) with Platt calibration on 9
+> differential features, trained walk-forward. Holdout log loss 0.6176 and accuracy 0.6609
+> on 4,913 games from seasons 2021 to 2024, from build `20260908T202607Z_c08071d`, as of
+> 2026-11-18. See [../README.md](../README.md), [REBUILD_NOTES.md](REBUILD_NOTES.md) and
+> [ARCHITECTURE_PLAN.md](ARCHITECTURE_PLAN.md).
+
+---
+
 # Comprehensive Game Winner Prediction Model
 
 ## Overview

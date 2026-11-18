@@ -1,162 +1,117 @@
-# Next Steps After Model Training
+# After a training run
 
-Congratulations! Your comprehensive game winner prediction model has been trained successfully. Here's what to do next:
+What `nba.train.run_training` produces and what to do with it. Current as of 2026-11-18.
 
-## 📊 Step 1: Review Model Results
+Earlier versions of this document described the pre-rebuild pipeline: `saved_models/model.pkl`,
+`scaler.pkl`, `feature_columns.pkl` and a `reports/` folder of correlation and importance CSVs.
+None of that is produced any more. `saved_models/` does not exist.
 
-Your model training generated several important files in `Back-End/saved_models/`:
+## Step 1: what the run wrote
 
-### Key Files Created:
-- **`model.pkl`** - The trained XGBoost model
-- **`scaler.pkl`** - Feature scaler for predictions
-- **`feature_columns.pkl`** - List of features used
-- **`Back-End/reports/feature_correlations.csv`** - Features ranked by correlation with game winners
-- **`Back-End/reports/feature_importance.csv`** - Features ranked by model importance
-- **`Back-End/reports/validation_results.csv`** - All predictions vs actual results
-- **`Back-End/reports/model_analysis.png`** - Visualizations of model performance
-
-### Review the Results:
-
-1. **Check Model Accuracy:**
-   - Open `Back-End/reports/validation_results.csv` to see prediction accuracy
-   - Look at `Back-End/reports/model_analysis.png` for visual performance metrics
-
-2. **See Most Important Features:**
-   - Open `Back-End/reports/feature_importance.csv`
-   - These are the features the model finds most useful for predictions
-
-3. **View Correlations:**
-   - Open `Back-End/reports/feature_correlations.csv`
-   - See which features correlate most with game winners
-
-## 🚀 Step 2: Start the Backend API Server
-
-The API server will load your trained model and serve predictions:
-
-**Option 1: Use the batch script (easiest):**
-```bash
-scripts\start_backend.bat
+```powershell
+cd Back-End
+.\.venv\Scripts\python.exe -m nba.train.run_training
 ```
 
-**Option 2: Manual start:**
-```bash
-cd Back-End\api
-py app.py
+The run prints a walk-forward evaluation, then writes one directory,
+`Back-End/artifacts/<build_id>/`:
+
+| File | Contents |
+|---|---|
+| `metrics.json` | validation and holdout blocks: `n`, `log_loss`, `brier`, `brier_skill`, `ece`, `auc`, `accuracy`, `always_home`, plus reliability bins and per-season rows, and the matching raw Elo baseline blocks |
+| `metadata.json` | `build_id`, model name, `created_utc`, ordered `feature_names`, `spec_hash`, fitted `coefficients`, `intercept`, `scaler_mean`, `scaler_scale`, `train_window`, `calibration_season`, `state_as_of`, `latest_season`, honesty `notes` |
+| `feature_spec.json` | the feature specification the bundle was built from |
+| `model.pkl` | the fitted scaler plus logistic regression pipeline |
+| `calibrator.pkl` | the Platt calibrator |
+| `team_state.pkl` | precomputed serving state, one entry per team |
+
+The three `.pkl` files are gitignored. The JSON sidecars are tracked, so git history records
+what each build measured even though it cannot reproduce the build.
+
+Finally the run atomically replaces `Back-End/artifacts/CURRENT` with the new build id.
+Rollback is a pointer flip and deletes nothing: write the previous build id back into
+`CURRENT`.
+
+## Step 2: read the numbers
+
+```powershell
+cd Back-End
+.\.venv\Scripts\python.exe -c "import json; from pathlib import Path; a=Path('artifacts'); b=a/(a/'CURRENT').read_text().strip(); m=json.loads((b/'metrics.json').read_text()); print(b.name); print(json.dumps({k:{i:j for i,j in v.items() if i!='reliability'} for k,v in m.items() if isinstance(v,dict)}, indent=2))"
 ```
 
-You should see:
+Check, in this order:
+
+1. **Does it beat the raw Elo formula?** Compare `holdout` against `holdout_elo`. This is the
+   "has it learned anything" gate, and `run_training` raises if it fails.
+2. **Does it beat always-home?** `holdout.always_home` is the home win rate. The log loss floor
+   is the base-rate entropy at that rate, 0.6875 at 0.5530, not 0.693.
+3. **The pre-registered gates**, in `nba/config.py`: `MAX_HOLDOUT_LOGLOSS = 0.615` and
+   `MIN_HOLDOUT_ACCURACY = 0.655`. These are printed but not enforced, so read them yourself.
+   The shipped build misses the log loss gate by 0.0026 and that is recorded rather than tuned
+   away.
+4. **Calibration.** `ece` plus the `reliability` bins. A bin whose `observed_rate` is far from
+   its `predicted_mean` on a decent `n` is the thing to chase.
+5. **Per-season spread.** `holdout_per_season` shows which season is carrying the loss. For the
+   shipped build it is 2022, at log loss 0.6420.
+
+A result above roughly 0.72 accuracy on a full season is a leakage bug, not a result. Run the
+leak checks before reporting it to anyone.
+
+## Step 3: update the documented numbers
+
+Any document that quotes a metric has to name the build id and the date it was read. If the
+headline numbers moved, update `README.md` and `START_HERE.md` in the same commit as the
+retrain.
+
+`Back-End/tests/test_docs_truth.py` parses the headline table in `README.md` and asserts it
+matches the `CURRENT` bundle, so a drift here fails the suite rather than sitting unnoticed.
+
+```powershell
+cd Back-End
+.\.venv\Scripts\python.exe -m pytest tests\ -q
 ```
-Starting NBA Game Predictor API...
-Loading saved model...
-Model loaded successfully!
-API Server is ready!
-Frontend can connect to: http://localhost:5000
+
+## Step 4: start the app
+
+```powershell
+cd Back-End
+.\.venv\Scripts\python.exe api\app.py
 ```
 
-**Verify it's working:**
-- Open your browser and go to: `http://localhost:5000/api/health`
-- You should see: `{"status": "healthy", "model_loaded": true}`
+Then in a second terminal:
 
-## 🎨 Step 3: Start the Frontend
-
-In a **new terminal window**, start the React frontend:
-
-**Option 1: Use the batch script (easiest):**
-```bash
-scripts\start_frontend.bat
-```
-
-**Option 2: Manual start:**
-```bash
+```powershell
 cd Front-End
 npm start
 ```
 
-The frontend will:
-- Automatically open in your browser at `http://localhost:3000`
-- Connect to the backend API on port 5000
-- Display the prediction interface
+Confirm the server picked up the new build:
 
-## 🎮 Step 4: Use the Application
-
-1. **Select Teams:**
-   - Choose a home team from the dropdown
-   - Choose an away team from the dropdown
-
-2. **View Predictions:**
-   - The model will automatically predict the winner
-   - See win probability percentages
-   - View the probability slider visualization
-
-3. **Test Different Matchups:**
-   - Try various team combinations
-   - Compare predictions for different games
-
-## 📈 Understanding Your Model
-
-### Model Performance:
-- **Training Set:** 5,882 games (2020-07-30 to 2024-11-27)
-- **Test Set:** 1,477 games (2024-11-27 to 2025-12-07)
-- **Features Used:** 442 features from all 4 processed datasets
-- **Feature Types:**
-  - Rolling statistics (last 3, 5, 10 games)
-  - Season averages (team strength)
-  - Player performance (recent games)
-  - Roster quality (player season stats)
-
-### What Makes a Good Prediction:
-The model considers:
-- **Recent form** (rolling stats from actual game results)
-- **Team strength** (season averages)
-- **Player impact** (aggregated player performance)
-- **Roster quality** (advanced player metrics)
-- **Rest days** (fatigue factor)
-
-## 🔄 Re-training the Model
-
-If you want to retrain with new data or different parameters:
-
-```bash
-scripts\train_model.bat
+```
+GET http://127.0.0.1:5000/api/health   ->  {"status":"healthy","model_loaded":true,"build_id":...}
+GET http://127.0.0.1:5000/api/model    ->  coefficients, train window, holdout block, notes
 ```
 
-This will:
-1. Run comprehensive feature engineering
-2. Analyze correlations
-3. Train the model
-4. Validate predictions
-5. Save updated model files
+The `build_id` in those responses should be the one the run just promoted.
 
-## 🐛 Troubleshooting
+## Troubleshooting
 
-### Model not loading?
-- Check that `Back-End/saved_models/model.pkl` exists
-- Verify the model was trained successfully
-- Check the API console for error messages
+**Server exits at startup.** It loads the bundle before binding a port. Either `artifacts/CURRENT`
+is missing, or the build directory it names has no `model.pkl`, `calibrator.pkl` or
+`team_state.pkl`. That is the normal state of a fresh clone, because `*.pkl` is gitignored.
 
-### Frontend can't connect?
-- Make sure backend is running on port 5000
-- Check `http://localhost:5000/api/health` in browser
-- Verify CORS is enabled in the API
+**Training cannot find its inputs.** It reads `data/interim/`. Build those with
+`scripts\refresh_state.py --rebuild`, which needs `data/raw` and `data/processed`.
 
-### Predictions seem off?
-- Review `Back-End/reports/validation_results.csv` to see model accuracy
-- Check `Back-End/reports/feature_importance.csv` to understand what the model values
-- Consider retraining with different parameters
+**Frontend cannot connect.** The API is loopback only on port 5000. Check `/api/health` in a
+browser first.
 
-## 📚 Additional Resources
+**Every matchup looks similar.** Two of the nine features, `D_rest` and `D_b2b`, are constant
+at serve time in the current build, so they contribute the same amount to every prediction.
+Known open defect, not a training problem.
 
-- **Model Details:** See `docs/COMPREHENSIVE_MODEL_APPROACH.md`
-- **Project Structure:** See `docs/PROJECT_STRUCTURE.md`
-- **Quick Start:** See `START_HERE.md`
+## See also
 
-## ✨ You're All Set!
-
-Your comprehensive game winner prediction model is ready to use! The model analyzes:
-- ✅ All data from 4 processed datasets
-- ✅ Every data point available
-- ✅ Highest correlation features
-- ✅ Validated against actual game winners
-
-Enjoy making predictions! 🏀
-
+- [../README.md](../README.md): the headline numbers and what they mean
+- [REBUILD_NOTES.md](REBUILD_NOTES.md): the measured record and the decisions behind it
+- [ARCHITECTURE_PLAN.md](ARCHITECTURE_PLAN.md): the protocol the training obeys

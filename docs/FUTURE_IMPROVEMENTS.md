@@ -1,3 +1,29 @@
+> **HISTORICAL RECORD. Written against the pre-rebuild pipeline, before the September 2026
+> rebuild. Kept for the ideas, not the instructions.**
+>
+> Where these proposals stand now, measured during the rebuild
+> ([REBUILD_NOTES.md](REBUILD_NOTES.md), [ARCHITECTURE_PLAN.md](ARCHITECTURE_PLAN.md)):
+>
+> - **Built and shipped:** per-possession and four-factor rates, net rating, rest days and
+>   back-to-backs, season-to-date efficiency, and a minutes-weighted player layer (talent,
+>   availability, rotation depth, minutes concentration). The player layer turned out to be
+>   the single largest legitimate gain, about one accuracy point over Elo plus rest.
+> - **Built, measured, dropped:** rotation continuity, a paired delta of -0.00013 log loss
+>   at SE 0.00013, which is noise. It was dropped rather than shipped as filler.
+> - **Not computable from this data:** five-man lineup ratings and on/off differentials.
+>   There is no stint or lineup data in any file here, at any price.
+> - **Still untested:** explicit interaction terms (talent by availability, pace mismatch
+>   by rest), strength-of-schedule adjustment, and clutch-situation splits. All ablations
+>   so far were main-effect differentials on a linear model, so style and matchup effects
+>   are untested rather than disproven.
+> - **Obsolete framing:** the "current" state this document describes, including
+>   `engineered_features.csv` and the model's expected feature columns, is the pre-rebuild
+>   pipeline. The maintained pipeline reads `data/raw` and `data/processed` only through
+>   `nba/ingest/readers.py` and builds its 9 features through `nba/features/spec.py`.
+>   Backward compatibility with the old feature columns is no longer a constraint.
+
+---
+
 # Future Feature Engineering Improvements
 
 ## Overview

@@ -1,148 +1,199 @@
-# NBA Game Predictor - Backend
+# NBA Game Predictor, backend
 
-This directory contains the backend code for the NBA Game Predictor application.
+Python backend: feature pipeline, walk-forward training, artifact bundles and the Flask API
+that serves predictions.
 
-## 📁 Directory Structure
+Metric figures in this file come from build `20260908T202607Z_c08071d`
+(`artifacts/20260908T202607Z_c08071d/metrics.json` and `metadata.json`), as of 2026-11-18.
 
-The Back-End has been organized into a clear structure by purpose:
+## Directory structure
 
-- **`api/`** - Flask API server
-- **`models/`** - Model training scripts
-- **`saved_models/`** - Trained model files (.pkl)
-- **`data_pipeline/`** - Data processing and feature engineering
-- **`data/`** - All data files (raw, processed, engineered)
-- **`config/`** - Configuration files
+```
+Back-End/
+  nba/                      the maintained package
+    ids.py                  gameId decoding (season + game class), safe date parsing
+    paths.py                canonical paths and the read-only guard (assert_writable)
+    config.py               every tunable constant, with why it has that value
+    ingest/readers.py       the ONLY module that reads data/raw or data/processed
+    features/
+      spine.py              team-game rows plus four factors
+      elo.py                Elo ratings
+      rest.py               rest days, back-to-backs, schedule density
+      player_index.py       per-player leak-free career ratings
+      rotation.py           minutes-weighted team strength
+      team_form.py          season-to-date efficiency
+      spec.py               the feature specification
+      assemble.py           build_matchup_vector, the one builder
+      state_store.py        precomputed serving state
+      state.py, gameframe.py
+    train/                  walk-forward training, Platt calibration, leakage checks
+    explain/                exact additive contributions and sentence templates
+    api/                    artifact bundle loading and team lookup
+  api/app.py                Flask API
+  tests/                    pytest suite
+  scripts/refresh_state.py  incremental-update seam
+  artifacts/                one directory per build, plus the CURRENT pointer
+  data/
+    raw/                    read-only originals
+    processed/              read-only originals
+    interim/                derived intermediates (writable)
+    updates/delta/          overlay for future incremental updates
+  config/                   requirements.txt, schema_config.json, data_schema.json
+  data_pipeline/            LEGACY, superseded, do not run (see below)
+  models/                   LEGACY, superseded, do not run (see below)
+```
 
-See **[docs/PROJECT_STRUCTURE.md](../docs/PROJECT_STRUCTURE.md)** for detailed documentation of the folder organization.
+`data/raw` and `data/processed` are never written to. `nba/paths.py::assert_writable` raises
+on any attempt and a test enforces it.
 
 ## Setup
 
-1. Install Python dependencies:
-```bash
-# On Windows, use:
-cd Back-End\config
-py -m pip install -r requirements.txt
-# OR
-python -m pip install -r requirements.txt
+```powershell
+cd Back-End
+py -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r config\requirements.txt
 ```
 
-## Data Pipeline
+`config/requirements.txt` is still the pre-rebuild list and includes packages the maintained
+code does not import (xgboost, matplotlib, seaborn). The maintained code needs flask,
+flask-cors, pandas, numpy and scikit-learn, plus pytest to run the tests and waitress if you
+serve with the production server mentioned in `api/app.py`. Replacing that file with an
+accurate manifest is an open item.
 
-The project now uses structured processed datasets located in `data/processed/`:
+## Running the API server
 
-- **`game_level_features.csv`** - Game-by-game statistics for matchups
-- **`team_level_features.csv`** - Team season-level statistics  
-- **`player_game_features.csv`** - Player performance in individual games
-- **`player_season_features.csv`** - Player season-level statistics
-
-### Building Datasets (If Needed)
-
-If you have raw data files in `data/raw/`, you can rebuild the processed datasets:
-
-```bash
-cd Back-End\data_pipeline
-
-# Discover schema from raw CSV files
-py build_datasets.py --discover
-
-# Build merged datasets (team, player, game level)
-py build_datasets.py --merge
-
-# Validate generated CSV files
-py validate_csvs.py
-
-# Analyze dataset quality
-py analyze_generated_datasets.py
+```powershell
+cd Back-End
+.\.venv\Scripts\python.exe api\app.py
 ```
 
-This creates structured datasets in `data/processed/`:
-- `team_level_features.csv` - Team season statistics
-- `player_season_features.csv` - Player season aggregates
-- `player_game_features.csv` - Player game statistics
-- `game_level_features.csv` - Game-level features with matchups
+Serves on `http://127.0.0.1:5000`. Loopback only, no remote surface.
 
-## Training the Model
+The server loads the bundle named by `artifacts/CURRENT` at import time. `*.pkl` is gitignored,
+so a fresh clone has no `model.pkl`, `calibrator.pkl` or `team_state.pkl` and the process exits
+before binding a port. Copy a bundle directory in, or retrain.
 
-Before running the API server, you need to train and save the model:
+## Training
 
-```bash
-cd Back-End\models
-py ComprehensiveGameWinnerModel.py
-# OR
-python ComprehensiveGameWinnerModel.py
+```powershell
+cd Back-End
+.\.venv\Scripts\python.exe -m nba.train.run_training
 ```
 
-This will:
-- Load the engineered features
-- Train the XGBoost model
-- Save the model, scaler, and feature columns to pickle files (`model.pkl`, `scaler.pkl`, `feature_columns.pkl`)
+This runs the walk-forward evaluation, fits the shipped model, writes
+`artifacts/<build_id>/` containing `model.pkl`, `calibrator.pkl`, `team_state.pkl`,
+`feature_spec.json`, `metrics.json` and `metadata.json`, then atomically flips
+`artifacts/CURRENT`. Rollback is a pointer flip and deletes nothing.
 
-## Running the API Server
+Training reads `data/interim/`, which the feature stages build. To rebuild those first:
 
-After training the model, start the Flask API server:
-
-```bash
-cd Back-End\api
-py app.py
-# OR
-python app.py
+```powershell
+.\.venv\Scripts\python.exe scripts\refresh_state.py --rebuild --train
 ```
 
-The server will run on `http://localhost:5000`
+Training needs the large files under `data/raw` and `data/processed`, which are gitignored and
+arrive outside git.
 
-## API Endpoints
+## Tests
+
+```powershell
+cd Back-End
+.\.venv\Scripts\python.exe -m pytest tests\ -q
+```
+
+Tests that need the large data files skip when those files are absent, which is the normal
+state of a fresh clone. `tests/test_docs_truth.py` checks that the headline metrics in the
+top-level `README.md` still match the `CURRENT` bundle, and skips if `artifacts/CURRENT` is
+missing.
+
+## Model
+
+`logistic_l2_C0.05+platt`: L2 logistic regression at C = 0.05 with Platt calibration, on 9
+home-minus-away differential features (`metadata.json` `feature_names`):
+
+`D_elo`, `D_talent`, `D_pm`, `D_avail`, `D_n_rot`, `D_hhi`, `D_rest`, `D_b2b`, `D_std_net`.
+
+Fitted on seasons 2000 to 2024, 30,017 games, calibrated on season 2025. Serving state is as of
+2025-12-07.
+
+Holdout (seasons 2021 to 2024, 4,913 games, opened once): log loss 0.6176, accuracy 0.6609,
+Brier 0.2145, AUC 0.7081, ECE 0.0148, against always-home accuracy 0.5530 and the raw Elo
+formula at accuracy 0.6483 and log loss 0.6273.
+
+Two of the nine features, `D_rest` and `D_b2b`, are currently constant at serve time because
+`features/state_store.py` stores a fixed rest value and `api/app.py` passes no game date, so
+they contribute identically to every served prediction. That is a known open defect, tracked
+separately from this document.
+
+## API endpoints
+
+All responses are JSON. When the bundle cannot be loaded, every endpoint returns 503 with an
+`error` envelope.
+
+### GET `/`
+
+Service name and the endpoint list.
+
+### GET `/api/health`
+
+`{"status": "healthy", "model_loaded": true, "build_id": ..., "teams": <count>}`, or 503.
+
+### GET `/api/model`
+
+Build id, model name, feature names, fitted coefficients, training window, `state_as_of`, the
+holdout metric block, the raw Elo baseline log loss, the reliability bins and the honesty
+notes. It does not return the intercept or the scaler.
+
+### GET `/api/teams`
+
+Every team with code, team id, full name, record, Elo, Elo rank and talent, plus the state
+`as_of` date.
 
 ### POST `/api/predict`
-Predicts the outcome of a game between two teams.
 
-**Request Body:**
+Request:
+
 ```json
 {
-  "homeTeam": {
-    "team": "lal",
-    "full_name": "Los Angeles Lakers",
-    "logo": "/assets/team_logos/lal.svg",
-    "primary_color": "#552583",
-    "secondary_color": "#FDB927"
-  },
-  "awayTeam": {
-    "team": "bos",
-    "full_name": "Boston Celtics",
-    "logo": "/assets/team_logos/bos.svg",
-    "primary_color": "#007A33",
-    "secondary_color": "#FFFFFF"
+  "homeTeam": "lal",
+  "awayTeam": "bos",
+  "overrides": {
+    "homeUnavailable": [2544],
+    "awayUnavailable": []
   }
 }
 ```
 
-**Response:**
-```json
-{
-  "prediction": "home",
-  "homeWinProbability": 0.65,
-  "awayWinProbability": 0.35,
-  "homeTeam": {...},
-  "awayTeam": {...}
-}
-```
+`homeTeam` and `awayTeam` accept either a team code string or an object carrying a `team` or
+`code` key.
+`overrides.homeUnavailable` and `overrides.awayUnavailable` are arrays of integer `person_id`
+values, used to mark players out. An optional `gameDate` is clamped forward to the state's
+as-of date if it is earlier.
 
-### GET `/api/health`
-Health check endpoint to verify the server is running and model is loaded.
+The response carries `matchup`, `probability` (home, away, calibration flag, confidence tier,
+frequency phrase), `explanation` (exact per-feature log-odds contributions grouped by theme,
+with a reconciliation flag and a counter case), `players`, `rotation` and `limitations`.
+Read `api/app.py` for the exact field list rather than trusting a copy of it here.
 
-## Files
+Errors: 400 on a missing or self-matchup team, 404 on an unknown team code, 422 when a feature
+cannot be built, 503 when the bundle is not loaded. Malformed bodies outside those cases
+currently return an unhandled HTML 500; no error handler is registered. That is a known open
+defect.
 
-### Directory Structure
+## Legacy code in this directory
 
-- **`api/app.py`** - Flask API server with prediction endpoints
-- **`models/ComprehensiveGameWinnerModel.py`** - Trains and saves the XGBoost model
-- **`data_pipeline/comprehensive_feature_engineering.py`** - Creates comprehensive engineered features
-- **`data_pipeline/build_datasets.py`** - Builds structured datasets from raw CSV files
-- **`data_pipeline/validate_csvs.py`** - Validates required columns and data integrity
-- **`data_pipeline/analyze_generated_datasets.py`** - Dataset quality analysis
-- **`config/schema_config.json`** - Configuration for dataset building
-- **`config/requirements.txt`** - Python dependencies
-- **`data/`** - All data files (raw, processed, engineered features)
-- **`saved_models/`** - Trained model files (.pkl)
-- **`reports/`** - Analysis outputs and reports (CSV, JSON, PNG)
+`data_pipeline/` and `models/` are the pre-rebuild pipeline:
+`comprehensive_feature_engineering.py`, `ComprehensiveGameWinnerModel.py`,
+`build_datasets.py`, `validate_csvs.py`, `analyze_generated_datasets.py`.
 
-See **[docs/PROJECT_STRUCTURE.md](../docs/PROJECT_STRUCTURE.md)** for complete directory documentation.
+**Do not run them.** They read `data/raw` directly rather than through `nba/ingest/readers.py`,
+and they write `data/processed` and overwrite `data/engineered_features.csv` without calling
+`nba.paths.assert_writable`, which `paths.py` declares protected. The model they train carried
+season-aggregate leakage and best-of-5 test-set selection, which is why the rebuild exists.
+
+They are still in the tree because `tests/test_no_leakage.py` uses
+`data/engineered_features.csv` as a known-bad fixture: the leak detector is validated against
+it before it is trusted. Removing them is a pending decision, not an oversight.
+
+There is no `saved_models/` directory. The old pipeline's `model.pkl`, `scaler.pkl` and
+`feature_columns.pkl` are gone. Shipped artifacts live under `artifacts/<build_id>/`.
