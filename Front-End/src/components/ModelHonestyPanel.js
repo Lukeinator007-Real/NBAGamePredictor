@@ -24,24 +24,24 @@ export default function ModelHonestyPanel({ prediction }) {
     <Box>
       <Typography variant="h6" gutterBottom>How good is this model?</Typography>
       <Typography variant="body2" sx={{ color: 'text.secondary', mb: 2 }}>
-        Measured on {h.n ? h.n.toLocaleString() : '—'} games from seasons the model never
+        Measured on {h.n ? h.n.toLocaleString() : 'not reported'} games from seasons the model never
         saw during training or tuning, scored once.
       </Typography>
 
       <Box sx={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-        {stat('Accuracy', h.accuracy != null ? `${(h.accuracy * 100).toFixed(1)}%` : '—',
+        {stat('Accuracy', h.accuracy != null ? `${(h.accuracy * 100).toFixed(1)}%` : 'not reported',
           h.always_home != null ? `always-home: ${(h.always_home * 100).toFixed(1)}%` : null)}
-        {stat('Log loss', h.log_loss != null ? h.log_loss.toFixed(4) : '—', 'lower is better')}
-        {stat('Brier', h.brier != null ? h.brier.toFixed(4) : '—', 'lower is better')}
-        {stat('Calibration err', h.ece != null ? h.ece.toFixed(4) : '—', 'ECE, lower is better')}
-        {stat('AUC', h.auc != null ? h.auc.toFixed(4) : '—', 'ranking quality')}
+        {stat('Log loss', h.log_loss != null ? h.log_loss.toFixed(4) : 'not reported', 'lower is better')}
+        {stat('Brier', h.brier != null ? h.brier.toFixed(4) : 'not reported', 'lower is better')}
+        {stat('Calibration err', h.ece != null ? h.ece.toFixed(4) : 'not reported', 'ECE, lower is better')}
+        {stat('AUC', h.auc != null ? h.auc.toFixed(4) : 'not reported', 'ranking quality')}
       </Box>
 
       <Typography variant="body2" sx={{ mt: 1, mb: 2 }}>
         For scale: simply always picking the home team gets about{' '}
         {h.always_home != null ? `${(h.always_home * 100).toFixed(1)}%` : '55%'}, and
         professional betting markets land in the high 60s. This model is in a realistic
-        band — treat anything claiming much more as broken rather than brilliant.
+        band, so treat anything claiming much more as broken rather than brilliant.
       </Typography>
 
       <Divider sx={{ my: 2 }} />

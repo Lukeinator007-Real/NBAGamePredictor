@@ -5,3 +5,26 @@
   margin: 0;
   background-color: #F3F4F6;
 }
+
+/* MUI removes the native focus ring on ButtonBase and leaves only a faint
+   pulsating ripple, which is easy to lose on a 12-row table of identical
+   checkboxes. Put a real ring back. */
+.MuiCheckbox-root.Mui-focusVisible,
+.MuiChip-root.Mui-focusVisible,
+.MuiTab-root.Mui-focusVisible {
+  outline: 2px solid #1976D2;
+  outline-offset: 2px;
+}
+
+/* Honour the reader's own motion setting. MUI ships no prefers-reduced-motion
+   handling of its own, so this is the only place it is respected. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -40,9 +40,29 @@ function isNearInk(hex) {
   return l > 0.85 || l < 0.03;
 }
 
-/** Text colour with adequate contrast against a filled swatch. */
+export const INK = '#111827';
+export const PAPER = '#FFFFFF';
+
+/** WCAG 2.x contrast ratio between two colours, 1 to 21. */
+export function contrastRatio(a, b) {
+  const la = luminance(a);
+  const lb = luminance(b);
+  const hi = Math.max(la, lb);
+  const lo = Math.min(la, lb);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+/**
+ * Best of the two text colours against a filled swatch.
+ *
+ * The old version compared luminance to 0.45, which is wrong by more than a
+ * factor of two: white text only reaches 4.5:1 below about 0.183. Computing
+ * the real ratio and picking the winner fixes every team where a threshold can
+ * fix it. A few brand fills sit in a band where neither colour reaches 4.5:1,
+ * so callers that draw small text on a fill also stroke it (see the split bar).
+ */
 export function textOn(hex) {
-  return luminance(hex) > 0.45 ? '#111827' : '#FFFFFF';
+  return contrastRatio(hex, INK) >= contrastRatio(hex, PAPER) ? INK : PAPER;
 }
 
 /**
@@ -52,7 +72,7 @@ export function textOn(hex) {
  * brand colour, which vanishes against the page; and several teams share a
  * byte-identical primary, so two teams in one chart can come out the same. We
  * walk a candidate chain and fall back to a validated neutral pair. Colour is
- * therefore never the only channel — every chart also carries a label.
+ * therefore never the only channel, and every chart also carries a label.
  */
 export function matchupColors(homeCode, awayCode) {
   const h = getTeam(homeCode);
