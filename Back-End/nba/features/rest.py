@@ -6,11 +6,14 @@ unclipped linear term fits the wrong shape.
 """
 from __future__ import annotations
 
+import time
+
 import numpy as np
 import pandas as pd
 
 from .. import paths
-from .gameframe import load_spine
+from . import vintage
+from .gameframe import SPINE, load_spine
 
 OUT = paths.INTERIM / "rest.pkl"
 
@@ -51,6 +54,7 @@ def compute_rest(spine: pd.DataFrame) -> pd.DataFrame:
 
 def main():
     print("Computing rest / schedule density...")
+    t0 = time.perf_counter()
     spine = load_spine()
     rest = compute_rest(spine)
 
@@ -60,7 +64,10 @@ def main():
     print(f"  max rest_days         {rest.rest_days.max():.0f}")
     print(f"  b2b rate              {rest.b2b.mean():.4f}")
     assert rest.rest_c.between(0, 6).all(), "rest_c outside [0,6]"
-    paths.assert_writable(OUT); rest.to_pickle(OUT)
+    vintage.atomic_to_pickle(rest, OUT)
+    vintage.stamp_stage("rest", rows=len(rest), seconds=time.perf_counter() - t0,
+                        inputs=["interim/" + SPINE.name],
+                        extra={"written_by": "nba.features.rest.main"})
     print(f"  wrote {OUT.name}")
     return rest
 

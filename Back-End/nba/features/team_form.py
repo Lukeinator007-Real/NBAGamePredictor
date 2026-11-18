@@ -13,10 +13,13 @@ The discipline is shift(1) BEFORE expanding/rolling, reset at (teamId, season).
 """
 from __future__ import annotations
 
+import time
+
 import pandas as pd
 
 from .. import paths
-from .gameframe import load_spine
+from . import vintage
+from .gameframe import SPINE, load_spine
 
 OUT = paths.INTERIM / "team_form.pkl"
 
@@ -41,12 +44,17 @@ def compute_form(spine: pd.DataFrame) -> pd.DataFrame:
 
 def main():
     print("Computing season-to-date team form...")
+    t0 = time.perf_counter()
     spine = load_spine()
     form = compute_form(spine)
     print(f"  rows                  {len(form):,}")
     print(f"  std_net_rtg non-null  {form.std_net_rtg.notna().mean():.4f}")
     print(f"  r10_pd non-null       {form.r10_pd.notna().mean():.4f}")
-    paths.assert_writable(OUT); form.to_pickle(OUT)
+    vintage.atomic_to_pickle(form, OUT)
+    vintage.stamp_stage("team_form", rows=len(form),
+                        seconds=time.perf_counter() - t0,
+                        inputs=["interim/" + SPINE.name],
+                        extra={"written_by": "nba.features.team_form.main"})
     print(f"  wrote {OUT.name}")
     return form
 

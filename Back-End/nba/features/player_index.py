@@ -11,13 +11,16 @@ league prior stops a 12-minute career from producing a +130 rating.
 """
 from __future__ import annotations
 
+import time
+
 import numpy as np
 import pandas as pd
 
 from .. import config, paths
 from ..ids import decode_minutes
 from ..ingest import readers
-from .gameframe import load_spine
+from . import vintage
+from .gameframe import SPINE, load_spine
 
 OUT = paths.INTERIM / "player_games.pkl"
 
@@ -139,14 +142,19 @@ def check_plusminus_validity(raw_ps: pd.DataFrame) -> pd.DataFrame:
 
 def main():
     print("Building player index...")
+    t0 = time.perf_counter()
     df = build_player_index()
     spine = load_spine()
     stats = validate_player_index(df, spine)
     for k, v in stats.items():
         print(f"  {k:24s} {v}")
     paths.ensure_dir(paths.INTERIM)
-    paths.assert_writable(OUT)
-    df.to_pickle(OUT)
+    vintage.atomic_to_pickle(df, OUT)
+    vintage.stamp_stage("player_index", rows=len(df),
+                        seconds=time.perf_counter() - t0,
+                        inputs=["raw/PlayerStatistics.csv",
+                                "interim/" + SPINE.name],
+                        extra={"written_by": "nba.features.player_index.main"})
     print(f"  wrote {OUT.name}  ({OUT.stat().st_size/1e6:.1f} MB)")
     return df
 
