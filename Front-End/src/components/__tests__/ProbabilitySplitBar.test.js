@@ -3,10 +3,20 @@ import { render, screen } from '@testing-library/react';
 import ProbabilitySplitBar from '../ProbabilitySplitBar';
 import sample from '../../lib/samplePrediction';
 import { leanWord, isTossUp } from '../../lib/predictionFields';
+import { withProbability } from '../../testUtils/prediction';
+import { CHART_INK } from '../../theme';
 
 const colors = { home: '#007A33', away: '#0E2240' };
 const clone = (x) => JSON.parse(JSON.stringify(x));
 
+/**
+ * `sample` is now a real captured payload, and the captured matchup (Boston at
+ * home to Denver) is a TOSS-UP: 48 against 52, with the server sending
+ * `pick_strength.text` as "Toss-up" and naming nobody. Any test that wants a
+ * favourite changes the probability through `withProbability`, which derives
+ * everything the server derives from it, so the component never sees a body no
+ * server could send. That is the defect this whole fixture change is about.
+ */
 function renderBar(mutate) {
   const prediction = clone(sample);
   if (mutate) mutate(prediction);
@@ -15,46 +25,90 @@ function renderBar(mutate) {
 
 describe('the verdict chips', () => {
   test('a 58-42 split is never called a toss-up, whatever tier the API sends', () => {
-    renderBar();
+    renderBar(withProbability(0.583));
     expect(screen.queryByText(/toss-up/i)).toBeNull();
     expect(screen.queryByText(/even split/i)).toBeNull();
     expect(screen.queryByText(/coin flip/i)).toBeNull();
   });
 
   test('the adjective names the favoured side', () => {
-    renderBar();
-    expect(screen.getByText('Clear lean: Boston Celtics')).toBeInTheDocument();
+    renderBar(withProbability(0.62));
+    expect(screen.getByText('Clear: Boston Celtics')).toBeInTheDocument();
   });
 
   test('the away favourite is named, not the home team', () => {
-    renderBar((p) => { p.probability.home = 0.38; p.probability.away = 0.62; });
-    expect(screen.getByText('Clear lean: Denver Nuggets')).toBeInTheDocument();
+    renderBar(withProbability(0.38));
+    expect(screen.getByText('Clear: Denver Nuggets')).toBeInTheDocument();
   });
 
   test('the baseline distance is a separate chip carrying only a number', () => {
     renderBar();
-    expect(screen.getByText('3.0 points from the home-court baseline')).toBeInTheDocument();
+    expect(screen.getByText('7.0 points from the home-court baseline')).toBeInTheDocument();
+  });
+
+  test('ON A TOSS-UP THE CHIP NAMES NOBODY, because the server named nobody', () => {
+    // The captured matchup is the defect's own case. The API composes
+    // `pick_strength.text` as the label ALONE when the tier is toss_up, and
+    // this card used to reassemble "word: team" from the parts and so printed
+    // a named pick directly above the sentence saying the model is barely
+    // separating the two teams. 80 of the 870 ordered matchups did this.
+    renderBar();
+    expect(sample.probability.pick_strength.tier).toBe('toss_up');
+    expect(screen.getByText('Toss-up')).toBeInTheDocument();
+    expect(screen.queryByText(/Toss-up: /)).toBeNull();
+    expect(screen.getByText(/close to an even split/i)).toBeInTheDocument();
   });
 
   test('a near-even split does get the toss-up sentence', () => {
-    renderBar((p) => { p.probability.home = 0.504; p.probability.away = 0.496; });
+    renderBar(withProbability(0.504));
     expect(screen.getByText(/close to an even split/i)).toBeInTheDocument();
-    expect(screen.getByText('Too close to call: Boston Celtics')).toBeInTheDocument();
+    expect(screen.getByText('Toss-up')).toBeInTheDocument();
   });
 
-  test('a label supplied by the API wins over the locally derived one', () => {
-    renderBar((p) => { p.probability.lean_label = 'Narrow lean'; });
+  test('the text the API composed wins over anything assembled here', () => {
+    renderBar((p) => {
+      withProbability(0.62)(p);
+      p.probability.pick_strength.text = 'Narrow lean: Boston Celtics';
+    });
     expect(screen.getByText('Narrow lean: Boston Celtics')).toBeInTheDocument();
+    expect(screen.queryByText('Clear: Boston Celtics')).toBeNull();
   });
 
   test('it still renders when the API sends none of the new fields', () => {
     renderBar((p) => {
+      withProbability(0.62)(p);
+      delete p.probability.pick_strength;
+      delete p.probability.baseline_distance;
       delete p.probability.edge_over_baseline;
       delete p.probability.confidence_tier;
+      delete p.probability.is_toss_up;
       delete p.meta.baseline_always_home;
     });
     expect(screen.getByText('Clear lean: Boston Celtics')).toBeInTheDocument();
     expect(screen.queryByText(/home-court baseline/i)).toBeNull();
+  });
+});
+
+describe('the team record, which the server sends as an object', () => {
+  test('both records are on screen', () => {
+    // state_store.py builds {"w": wins, "l": losses} and app.py passes the
+    // dict through. This component accepted a string only, so the line it was
+    // built for rendered for nobody on any of the 870 ordered pairs while the
+    // hand-written fixture said '15-6' and 224 tests passed.
+    expect(typeof sample.matchup.home.record).toBe('object');
+    renderBar();
+    expect(screen.getByText('15-9 this season')).toBeInTheDocument();
+    expect(screen.getByText('17-6 this season')).toBeInTheDocument();
+  });
+
+  test('a pre-joined string is still accepted', () => {
+    renderBar((p) => { p.matchup.home.record = '15-6'; });
+    expect(screen.getByText('15-6 this season')).toBeInTheDocument();
+  });
+
+  test('a record the server did not send is simply not drawn', () => {
+    renderBar((p) => { delete p.matchup.home.record; delete p.matchup.away.record; });
+    expect(screen.queryByText(/this season/)).toBeNull();
   });
 });
 
@@ -88,14 +142,39 @@ describe('the chart has a text alternative', () => {
     const chart = screen.getByRole('img');
     const name = chart.getAttribute('aria-label');
     expect(name).toMatch(/Win probability bar/);
-    expect(name).toMatch(/Home, Boston Celtics, 58 percent/);
-    expect(name).toMatch(/Away, Denver Nuggets, 42 percent/);
+    expect(name).toMatch(/Home, Boston Celtics, 48 percent/);
+    expect(name).toMatch(/Away, Denver Nuggets, 52 percent/);
     expect(name).toMatch(/baseline 55.3 percent/);
   });
 
   test('the baseline is also visible text, not only an aria-label', () => {
     renderBar();
     expect(screen.getByText(/Always picking the home team wins 55.3%/)).toBeInTheDocument();
+  });
+
+  test('the baseline figure appears once in words, not three times', () => {
+    // It was in the distance chip, in a caption inside the SVG and in a
+    // sentence below the bar. The caption was also clipped: it sat on a y=43
+    // baseline inside a 44-tall box with no viewBox, so its descenders were
+    // outside the drawing.
+    const { container } = renderBar();
+    expect(container.querySelectorAll('svg text')).toHaveLength(0);
+    expect(screen.getAllByText(/55\.3%/)).toHaveLength(1);
+  });
+});
+
+describe('the card says each thing once', () => {
+  test('the frequency sentence and the baseline sentence are one paragraph', () => {
+    renderBar();
+    const line = screen.getByText(/Always picking the home team wins 55.3%/);
+    expect(line.textContent).toMatch(/If these two played 10 times/);
+  });
+
+  test('the no-news line points at factors that are actually somewhere', () => {
+    renderBar();
+    const line = screen.getByText(/No injury or lineup news is in this/);
+    expect(line.textContent).toMatch(/every factor on the Why tab/);
+    expect(line.textContent).not.toMatch(/everything below it/);
   });
 });
 
@@ -110,9 +189,17 @@ describe('the wording cannot fight the number', () => {
     }
   });
 
+  test('two probabilities that print the same percentage get the same word', () => {
+    // The reader sees whole percentages, so the band has to be cut where the
+    // reader can see the cut. 0.5695 and 0.5704 both print 57%.
+    expect(leanWord(0.5695)).toBe(leanWord(0.5704));
+    expect(leanWord(0.6495)).toBe(leanWord(0.6504));
+    expect(isTossUp(0.5195)).toBe(isTossUp(0.5204));
+  });
+
   test('nothing wider than 52-48 is ever a toss-up', () => {
     for (let p = 0.3; p <= 0.7001; p += 0.01) {
-      if (isTossUp(p)) expect(Math.abs(p - 0.5)).toBeLessThan(0.02);
+      if (isTossUp(p)) expect(Math.abs(p - 0.5)).toBeLessThan(0.025);
     }
     expect(isTossUp(0.583)).toBe(false);
     expect(isTossUp(0.5)).toBe(true);
@@ -124,6 +211,7 @@ describe('an extrapolated prediction stops claiming calibration', () => {
   // the model was fitted on, and the backend says so. The card must not go on
   // presenting the number in the same breath as a measured probability.
   const extrapolate = (p) => {
+    withProbability(0.62)(p);
     p.probability.calibrated = false;
     p.probability.confidence_tier = 'extrapolated';
     p.probability.extrapolation = {
@@ -136,7 +224,7 @@ describe('an extrapolated prediction stops claiming calibration', () => {
 
   test('both percentages are marked as estimates rather than probabilities', () => {
     renderBar(extrapolate);
-    expect(screen.getByText('58%')).toBeInTheDocument();
+    expect(screen.getByText('62%')).toBeInTheDocument();
     expect(screen.getAllByText('estimate, not calibrated')).toHaveLength(2);
   });
 
@@ -154,15 +242,15 @@ describe('an extrapolated prediction stops claiming calibration', () => {
 
   test('the two claims about frequency are withheld', () => {
     renderBar(extrapolate);
-    // "wins about 6 times in 10 games like this" is exactly the claim that no
-    // longer holds, and so is the distance from a calibrated baseline.
-    expect(screen.queryByText(/6 times in 10 games/)).toBeNull();
+    // "the model expects X to win about 6" is exactly the claim that no longer
+    // holds, and so is the distance from a calibrated baseline.
+    expect(screen.queryByText(/to win about/)).toBeNull();
     expect(screen.queryByText(/points from the home-court baseline/)).toBeNull();
   });
 
   test('the strength adjective drops to a bare direction', () => {
     renderBar(extrapolate);
-    expect(screen.queryByText('Clear lean: Boston Celtics')).toBeNull();
+    expect(screen.queryByText('Clear: Boston Celtics')).toBeNull();
     expect(screen.getByText('Leans Boston Celtics')).toBeInTheDocument();
   });
 
@@ -182,8 +270,8 @@ describe('an extrapolated prediction stops claiming calibration', () => {
     renderBar();
     expect(screen.queryByText('estimate, not calibrated')).toBeNull();
     expect(screen.queryByText(/not a calibrated probability/)).toBeNull();
-    expect(screen.getByText(/6 times in 10 games/)).toBeInTheDocument();
-    expect(screen.getByText('Clear lean: Boston Celtics')).toBeInTheDocument();
+    expect(screen.getByText(/expects Denver Nuggets to win about 5/)).toBeInTheDocument();
+    expect(screen.getByText('Toss-up')).toBeInTheDocument();
   });
 });
 
@@ -192,5 +280,16 @@ describe('both teams are identified by a code, not only by a fill', () => {
     renderBar();
     expect(screen.getByText('BOS')).toBeInTheDocument();
     expect(screen.getByText('DEN')).toBeInTheDocument();
+  });
+
+  test('the code plate carries the outline, so it is visible on either card', () => {
+    // onFillLabel guarantees the CODE is legible on the plate and says nothing
+    // about the plate being visible against the card behind it. Twelve of the
+    // thirty are under 3:1 on the dark card, Milwaukee and Utah at 1.56:1.
+    renderBar();
+    const plate = screen.getByText('BOS');
+    const style = window.getComputedStyle(plate);
+    expect(style.borderStyle).toBe('solid');
+    expect(style.borderColor.toUpperCase()).toBe(CHART_INK.light.outline);
   });
 });

@@ -31,9 +31,18 @@ export function overrideCount(forcedOut) {
   return ((f.home || []).length) + ((f.away || []).length);
 }
 
-/** The standing notice shown above the verdict whenever an override is active. */
-export function whatIfSentence(n) {
+/**
+ * The standing notice shown above the verdict whenever an override is active.
+ *
+ * `fromLink` is true when the absences arrived in the query string rather than
+ * from this reader's clicks. The sentence said "marked out by you" either way,
+ * so a shared what-if link opened by a recipient attributed somebody else's
+ * scenario to them, which is both wrong and the kind of wrong that makes a
+ * reader distrust everything else on the page.
+ */
+export function whatIfSentence(n, fromLink = false) {
   const who = n === 1 ? '1 player' : `${n} players`;
-  return `What-if scenario: ${who} marked out by you. This is not a measured matchup, `
+  const by = fromLink ? 'marked out in this link' : 'marked out by you';
+  return `What-if scenario: ${who} ${by}. This is not a measured matchup, `
     + `and it gets less reliable the more players you take out.`;
 }

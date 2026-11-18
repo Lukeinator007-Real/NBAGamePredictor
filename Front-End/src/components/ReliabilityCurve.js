@@ -88,8 +88,12 @@ export default function ReliabilityCurve({ payload }) {
         games in them, and the number beside each dot is how many games.
       </Typography>
 
+      {/* No aria-expanded: the content is replaced, not revealed, and the
+          label already says what the next press does. With both, the control
+          announced as "Show as chart, button, expanded", which says the thing
+          named "Show as chart" is the one that is open. */}
       <Button size="small" variant="outlined" sx={{ mb: 1 }}
-              aria-expanded={asTable} onClick={() => setAsTable((on) => !on)}>
+              onClick={() => setAsTable((on) => !on)}>
         {asTable ? 'Show as chart' : 'Show as table'}
       </Button>
 
@@ -128,7 +132,10 @@ export default function ReliabilityCurve({ payload }) {
         </Table>
       ) : (
         <Box sx={{ maxWidth: 360 }}>
-          <svg viewBox={`0 0 ${SIZE} ${SIZE}`} width="100%" role="img" aria-label={spoken}>
+          {/* Four user units taller than it is wide, because the x-axis title
+              sits on a y = SIZE - 2 baseline and its descenders ran past the
+              bottom of a square viewBox and were clipped. */}
+          <svg viewBox={`0 0 ${SIZE} ${SIZE + 4}`} width="100%" role="img" aria-label={spoken}>
             {/* Axes, then the perfect-calibration diagonal, then the data, so a
                 dot is never hidden under a rule. */}
             <line x1={x(0)} y1={y(0)} x2={x(1)} y2={y(0)} stroke={axis} strokeWidth="1" />
@@ -163,8 +170,21 @@ export default function ReliabilityCurve({ payload }) {
                   )}
                   <circle cx={x(r.predicted)} cy={y(r.observed)} r={radius(r.n)}
                           fill={dot} stroke={paper} strokeWidth="1" />
-                  <text x={x(r.predicted) + radius(r.n) + 3} y={y(r.observed) + 10}
-                        fontSize="10" fill={axis}>
+                  {/* The count goes above the dot near the floor and to its
+                      left near the right-hand edge. Below and right is the
+                      default, but the smallest bin sits at an observed rate
+                      near zero, where its label landed inside the x-axis tick
+                      band between "0%" and "25%" and read as a stray axis
+                      label rather than as that bin's count. */}
+                  <text
+                    x={r.predicted > 0.8
+                      ? x(r.predicted) - radius(r.n) - 3
+                      : x(r.predicted) + radius(r.n) + 3}
+                    y={r.observed < 0.15 ? y(r.observed) - 6 : y(r.observed) + 10}
+                    textAnchor={r.predicted > 0.8 ? 'end' : 'start'}
+                    fontSize="10"
+                    fill={axis}
+                  >
                     {count(r.n)}
                   </text>
                 </g>

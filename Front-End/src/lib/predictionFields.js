@@ -94,7 +94,12 @@ export function wholePercentPair(pHome, pAway) {
  * vocabulary for value against a price, and nothing here is a price.
  */
 export function leanWord(pFavoured) {
-  const p = typeof pFavoured === 'number' && Number.isFinite(pFavoured) ? pFavoured : 0.5;
+  const raw = typeof pFavoured === 'number' && Number.isFinite(pFavoured) ? pFavoured : 0.5;
+  // Banded on the probability AS PRINTED, which is a whole percentage. Cutting
+  // on the unrounded figure made the word disagree with the number beside it:
+  // two probabilities that both print "60%" took different words. Rounding is
+  // monotone, so the ordering guarantee above is unaffected.
+  const p = Math.round(raw * 100) / 100;
   if (p < 0.52) return 'Too close to call';
   if (p < 0.57) return 'Slight lean';
   if (p < 0.65) return 'Clear lean';
@@ -104,7 +109,34 @@ export function leanWord(pFavoured) {
 /** A toss-up is a near-even split, measured from 50 percent and nothing else. */
 export function isTossUp(pHome) {
   if (typeof pHome !== 'number' || !Number.isFinite(pHome)) return false;
-  return Math.abs(pHome - 0.5) < 0.02;
+  return Math.abs(Math.round(pHome * 100) / 100 - 0.5) < 0.02;
+}
+
+/**
+ * A team's win-loss record, as the one string a reader wants to see.
+ *
+ * The server sends an object: `state_store.py` builds `{"w": wins, "l": losses}`
+ * and the API passes the dict straight through. The reader here used to accept
+ * a string and nothing else, because the hand-maintained fixture said
+ * `'15-6'`, so a shipped feature rendered for nobody on any of the 870 ordered
+ * pairs while 224 tests passed. Both shapes are accepted now: the object the
+ * server actually sends, and a pre-joined string, because a server that
+ * formats it later should not take the line off the screen again.
+ *
+ * Null, never a placeholder: a team with no record is a team whose record line
+ * is simply not drawn, which is what the component already does with null.
+ */
+export function teamRecord(team) {
+  const t = team || {};
+  const r = t.record;
+  if (typeof r === 'string') return r.trim() === '' ? null : r.trim();
+  if (r && typeof r === 'object') {
+    const w = firstNumber(r.w, r.wins, r.won);
+    const l = firstNumber(r.l, r.losses, r.lost);
+    if (w == null || l == null) return null;
+    return `${Math.round(w)}-${Math.round(l)}`;
+  }
+  return null;
 }
 
 /**
@@ -162,21 +194,37 @@ export function readVerdict(prediction) {
     pHome != null && base != null ? Math.abs(pHome - base) : null,
   );
 
+  // The server owns this threshold (it ships toss_up_half_width alongside),
+  // so prefer its verdict and fall back to the local gate only when absent.
+  // Deciding it in two places let the chip say "Toss-up" while the sentence
+  // under it stayed hidden.
+  const tossUp = typeof probability.is_toss_up === 'boolean'
+    ? probability.is_toss_up
+    : isTossUp(pHome);
+
+  // THE WHOLE VERDICT STRING, AS THE SERVER COMPOSED IT.
+  //
+  // `app.py:_pick_strength` builds `text` deliberately: the label alone on a
+  // toss-up, and "label: team" otherwise, because naming a favourite on a
+  // near-even split contradicts the sentence printed directly under it.
+  // Nothing here read that field, so the chip reassembled the word and the
+  // team name unconditionally and printed a named pick on 80 of the 870
+  // ordered matchups, including into the clipboard. The local composition is
+  // kept only as a fallback for a server that sends no text, and it applies
+  // the same rule.
+  const text = firstString(pickStrength.text, probability.verdict_text)
+    || (favouredName && !tossUp ? `${word}: ${favouredName}` : word);
+
   return {
     pHome,
     pAway,
     word,
+    text,
     favouredName,
     pFavoured,
     baseline: base,
     baselineGap: gap,
-    // The server owns this threshold (it ships toss_up_half_width alongside),
-    // so prefer its verdict and fall back to the local gate only when absent.
-    // Deciding it in two places let the chip say "Toss-up" while the sentence
-    // under it stayed hidden.
-    tossUp: typeof probability.is_toss_up === 'boolean'
-      ? probability.is_toss_up
-      : isTossUp(pHome),
+    tossUp,
   };
 }
 

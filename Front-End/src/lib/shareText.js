@@ -64,13 +64,24 @@ export function shareSummary(prediction, options = {}) {
       + 'probabilities. The model has not seen line-ups like these, so it is extrapolating '
       + 'past its own evidence. Read the figures as a direction, not as percentages.');
   } else {
-    if (v.favouredName) lines.push(`${v.word}: ${v.favouredName}`);
+    // The server's own composed verdict string, which names no favourite on a
+    // toss-up. Reassembling the word and the team name here is how the pasted
+    // summary came to name a pick and then say underneath that the model was
+    // barely separating the two teams.
+    if (v.text) lines.push(v.text);
     const phrase = prediction.probability && prediction.probability.frequency_phrase;
     if (phrase) lines.push(String(phrase));
     if (v.tossUp) {
       lines.push('This is close to an even split. The model is barely separating these two.');
     }
   }
+
+  // The line the page prints in bold directly under the percentages. It was
+  // the one qualifier the share text dropped, while keeping the accuracy
+  // figure, so the pasted version was more confident than the screen it came
+  // from. That is the one thing this text is not allowed to be.
+  lines.push('No injury or lineup news is in this. A late scratch can outweigh every factor '
+    + 'behind it.');
 
   const gameDay = formatDay(matchup.game_date);
   if (gameDay) lines.push(`Prediction for ${gameDay}.`);

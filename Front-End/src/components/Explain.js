@@ -33,7 +33,18 @@ export default function Explain({ term, children }) {
         onClick={(e) => setAnchor(e.currentTarget)}
         aria-expanded={open}
         aria-haspopup="dialog"
-        aria-label={`What ${entry.title} means`}
+        // NAMED BY ITS OWN VISIBLE TEXT WHENEVER IT HAS ANY.
+        //
+        // The "What X means" label is right for the standalone chips, which
+        // render the glossary's own word and nothing else. It is wrong when
+        // this button IS a piece of the page's text: a `th` takes its name
+        // from its contents, and the accessible name computation substitutes a
+        // descendant's aria-label for that descendant's text, so wrapping the
+        // GS/36 column header renamed the whole column to "What Game Score per
+        // 36 minutes (GS/36) means" and every one of the twelve cells under it
+        // was announced with that sentence in front. The "what this means"
+        // framing is in the popover's own title, where it belongs.
+        aria-label={children == null ? `What ${entry.title} means` : undefined}
         sx={{
           font: 'inherit',
           color: 'inherit',
@@ -41,6 +52,12 @@ export default function Explain({ term, children }) {
           border: 0,
           p: 0,
           cursor: 'pointer',
+          // WCAG 2.2 AA 2.5.8 asks for a 24px target. These buttons inherit a
+          // body2 line box and measured 20px tall; inline-flex keeps the text
+          // where it sits on the line and takes the control to 24.
+          display: 'inline-flex',
+          alignItems: 'center',
+          minHeight: 24,
           textDecoration: 'underline',
           textDecorationStyle: 'dotted',
           textUnderlineOffset: '2px',

@@ -1,5 +1,5 @@
-import React from 'react';
-import { Box, Typography } from '@mui/material';
+import React, { useState } from 'react';
+import { Box, Button, Collapse, Typography } from '@mui/material';
 import { bucketFor, readCoverage } from '../lib/coverage';
 import { readExtrapolation, readVerdict } from '../lib/predictionFields';
 
@@ -30,6 +30,13 @@ const count = (n) => n.toLocaleString();
  * buckets were measured over and a historical hit rate says nothing about it.
  */
 export default function BucketCheck({ prediction, coveragePayload }) {
+  // The second paragraph is the careful one, and it was the fifth consecutive
+  // block of body text on a card readers had started skimming. Behind a
+  // disclosure it is still one keystroke away and it no longer costs the
+  // staleness line its last reader. `aria-expanded` is correct here, unlike on
+  // the two chart toggles: this label does not flip and the content really is
+  // revealed rather than replaced.
+  const [open, setOpen] = useState(false);
   if (!prediction) return null;
   const coverage = readCoverage(coveragePayload);
   if (!coverage) return null;
@@ -53,11 +60,17 @@ export default function BucketCheck({ prediction, coveragePayload }) {
         {' '}of the {count(bucket.n)} past games this model put between {whole(bucket.low)} and{' '}
         {whole(bucket.high)}, the home team won {whole(bucket.observed)} of them.{spread}
       </Typography>
-      <Typography variant="body2" sx={{ mt: 0.5, color: 'text.secondary' }}>
-        That is a count over games that have already been played and that the model was kept
-        away from while it was trained. It is not a range for tonight: this game is one
-        result, and one result is either a win or a loss.
-      </Typography>
+      <Button size="small" variant="text" sx={{ mt: 0.25, px: 0.5 }}
+              aria-expanded={open} onClick={() => setOpen((on) => !on)}>
+        What this count is, and is not
+      </Button>
+      <Collapse in={open}>
+        <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+          That is a count over games that have already been played and that the model was kept
+          away from while it was trained. It is not a range for tonight: this game is one
+          result, and one result is either a win or a loss.
+        </Typography>
+      </Collapse>
     </Box>
   );
 }

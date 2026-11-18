@@ -1,14 +1,39 @@
 import { shareSummary } from '../shareText';
 import sample from '../samplePrediction';
+import { withProbability } from '../../testUtils/prediction';
 
 const clone = (x) => JSON.parse(JSON.stringify(x));
+const NEWLINE = String.fromCharCode(10);
+
+/** The captured matchup with a clear home favourite instead of a toss-up. */
+const favoured = (p) => withProbability(0.62)(p);
 
 describe('the pasteable summary', () => {
   test('carries both teams, both numbers and the verdict', () => {
+    const text = shareSummary(favoured(clone(sample)));
+    expect(text).toMatch(/Boston Celtics 62% at home against Denver Nuggets 38%/);
+    expect(text).toMatch(/Clear: Boston Celtics/);
+    expect(text).toMatch(/to win about 6/);
+  });
+
+  test('on a toss-up it names nobody, because the server named nobody', () => {
+    // The captured matchup is a toss-up and the server composes the verdict
+    // string itself. This text used to reassemble "word: team" from the parts,
+    // so a pasted summary named a pick and then said underneath that the model
+    // was barely separating the two teams.
     const text = shareSummary(sample);
-    expect(text).toMatch(/Boston Celtics 58% at home against Denver Nuggets 42%/);
-    expect(text).toMatch(/Clear lean: Boston Celtics/);
-    expect(text).toMatch(/wins about 6 times in 10 games/);
+    expect(text).toMatch(/^Boston Celtics 48% at home against Denver Nuggets 52%/);
+    expect(text.split(NEWLINE)).toContain('Toss-up');
+    expect(text).not.toMatch(/Toss-up: /);
+    expect(text).toMatch(/close to an even split/);
+  });
+
+  test('it carries the bolded no-news line the page puts under the number', () => {
+    // It carried the accuracy figure and dropped this, which made the pasted
+    // version more confident than the screen it came from.
+    const text = shareSummary(sample);
+    expect(text).toMatch(/No injury or lineup news is in this/);
+    expect(text).toMatch(/called 66.1% of games it had never seen/);
   });
 
   test('carries the date the team data stops on, so the figures cannot travel alone', () => {
@@ -22,7 +47,7 @@ describe('the pasteable summary', () => {
     const text = shareSummary(p);
     expect(text).toMatch(/not calibrated probabilities/);
     expect(text).toMatch(/direction, not as percentages/);
-    expect(text).not.toMatch(/wins about 6 times in 10 games/);
+    expect(text).not.toMatch(/to win about/);
   });
 
   test('labels a what-if line-up as one', () => {
@@ -40,7 +65,9 @@ describe('the pasteable summary', () => {
 
   test('includes the top factors and the link, and ends on the caveat', () => {
     const text = shareSummary(sample, { url: 'http://localhost:3000/?home=bos&away=den' });
-    expect(text).toMatch(/Why: Team strength \(Elo\): Boston Celtics is rated 34 Elo points/);
+    // The two largest contributions in the captured payload, in order.
+    expect(text).toMatch(/Why: Minutes-weighted player quality: /);
+    expect(text).toMatch(/Projected availability: /);
     expect(text).toMatch(/http:\/\/localhost:3000\/\?home=bos&away=den/);
     expect(text.trim().endsWith('nothing here is betting advice.')).toBe(true);
   });

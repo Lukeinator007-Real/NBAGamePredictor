@@ -213,17 +213,31 @@ export const HALO_OVER = INK;
  */
 const COLLISION_RATIO = 1.1;
 
+/**
+ * THE one colour for a team, before any pair is considered.
+ *
+ * Exported because the picker needs the same answer the charts get. The picker
+ * used to read `primary_color` straight out of the team table while every
+ * chart went through the near-ink rejection below, so for 9 of the 30 teams
+ * the disc in the picker was one colour and the same team's bar, code plate and
+ * factor bars were another. The worst case was Utah at home to Milwaukee,
+ * where Milwaukee's picker green is Utah's chart fill: with the logos gone,
+ * colour plus the three-letter code is the whole identity system, and it
+ * disagreed with itself.
+ *
+ * `fallback` is only reached by a team this build does not know, or one whose
+ * primary AND secondary are both near the ink.
+ */
+export function teamFill(code, fallback = NEUTRAL_HOME) {
+  const t = getTeam(code);
+  if (!t) return fallback;
+  const ok = [t.primary_color, t.secondary_color].find((c) => c && !isNearInk(c));
+  return ok || fallback;
+}
+
 export function matchupColors(homeCode, awayCode) {
-  const h = getTeam(homeCode);
-  const a = getTeam(awayCode);
-  const pick = (t, fallback) => {
-    if (!t) return fallback;
-    const candidates = [t.primary_color, t.secondary_color];
-    const ok = candidates.find((c) => c && !isNearInk(c));
-    return ok || fallback;
-  };
-  let home = pick(h, NEUTRAL_HOME);
-  let away = pick(a, NEUTRAL_AWAY);
+  let home = teamFill(homeCode, NEUTRAL_HOME);
+  let away = teamFill(awayCode, NEUTRAL_AWAY);
   if (contrastRatio(home, away) <= COLLISION_RATIO) {
     away = NEUTRAL_AWAY;
     if (contrastRatio(home, away) <= COLLISION_RATIO) home = NEUTRAL_HOME;
