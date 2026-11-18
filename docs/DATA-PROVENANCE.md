@@ -205,17 +205,56 @@ or rules one out.
 
 Stated as a consideration, because it is a real one, and not as legal advice.
 
-What the repository ships today, verified by listing the files:
+### 5.1 The decision taken, 2026-11-18
 
-- Thirty NBA team logos as SVG, at `Front-End/public/assets/team_logos/`
-  (`atl.svg` through `was.svg`). All thirty are Adobe Illustrator exports. None
-  of the thirty carries any copyright notice, licence, attribution or metadata
-  element, and there is no attribution file anywhere in the tree.
-- The NBA league wordmark, at `Front-End/public/assets/logo-nba.svg`.
-- All thirty team names, in `Back-End/nba/api/teams.py` and throughout the
-  interface.
+**The artwork was removed. Team names stay, as nominative use.** Recorded here
+with its date and its reasoning, as the end of this section instructs.
 
-The considerations, in plain terms:
+Commit `0754e3d`, 2026-11-18, deleted the thirty team logo SVGs that had been
+at `Front-End/public/assets/team_logos/` and the league wordmark that had been
+at `Front-End/public/assets/logo-nba.svg`. The reasoning, from that commit and
+from the state of this document at the time: all thirty logos were Adobe
+Illustrator exports carrying no copyright notice, licence, attribution or
+metadata element of any kind, no attribution file existed anywhere in the tree,
+and the MIT licence added twelve minutes earlier in `983c432` grants nothing
+over somebody else's trademarks or artwork. There was therefore no basis on
+file for shipping any of it, and no basis was obtainable cheaply.
+
+Team names stayed, on the reasoning that naming a team in order to say who a
+prediction is about is nominative use, which is a different kind of use from
+shipping that team's logo artwork. What replaced the logos: `TeamPicker` draws
+the team's three letter code on the team's own brand colour, routed through
+`onFillLabel` so the label provably clears 4.5:1 on all thirty fills, and the
+header, favicon and PWA icon use `Front-End/public/assets/app-mark.svg`, which
+is the split probability bar with a dashed baseline tick. That mark is this
+project's own and carries no league or club iconography.
+
+The deleted files went to the Recycle Bin rather than being destroyed, and they
+remain in git history before that commit.
+
+### 5.2 What the repository ships today
+
+Verified by listing the files on 2026-11-18, and asserted by
+`Back-End/tests/test_docs_truth.py` so the list cannot quietly go stale again:
+
+- `Front-End/public/assets/` holds exactly one file, `app-mark.svg`, which is
+  this project's own artwork.
+- All thirty team names and three letter codes, in `Back-End/nba/api/teams.py`
+  and throughout the interface.
+- All thirty team brand colours, in `Front-End/src/data/team_info.json`, now
+  rendered as the fill behind each team's code rather than as artwork.
+
+### 5.3 The question that remains open
+
+It is the names and the colours, not the artwork. A public release of this
+interface would still be making trademark use of thirty marks, and trade dress
+use of thirty teams' colour pairs, with no licence on file. That is narrower
+than the question this section used to describe, and it is narrow enough to ask
+cheaply: thirty team names, three letter codes and brand colours, no logos and
+no wordmark, in a free application that makes game predictions. It is still a
+thing to resolve before distribution rather than after it is noticed.
+
+The considerations behind it, in plain terms:
 
 - Team names, team logos and the league wordmark are trademarks, and the logo
   artwork is also somebody's copyrighted design. Neither the trademarks nor the
@@ -229,24 +268,27 @@ The considerations, in plain terms:
   professional would want to apply to the specific plan. Today this is a private
   single user application, which is the mildest end of that range.
 - The practical point: a public release of this interface would be making
-  trademark use of thirty marks and the league's own wordmark, with no licence
-  on file and nothing in the repository recording where the artwork came from
-  (U7). That is a thing to resolve before distribution, not after it is noticed.
+  trademark use of thirty marks, with no licence on file. U7, which asked where
+  the logo artwork came from, is closed by removal rather than by an answer: the
+  artwork is gone and nobody ever established its origin.
 
-Options worth knowing about before that point, in increasing order of effort:
+Options still worth knowing about, in increasing order of effort:
 
-- Ship without the marks. Use the existing three letter codes and team colours,
-  which the interface already has, and drop the logo files. This removes the
-  question entirely and costs some polish.
-- Keep the marks for private use only, and gate the logo assets out of any
-  public build.
+- ~~Ship without the marks.~~ TAKEN for the artwork, 2026-11-18, see 5.1. The
+  logo files are gone and the interface uses the three letter codes and team
+  colours it already had. It cost some polish, as predicted.
+- Ship without the colours too, using a neutral palette, if the brand colours
+  are judged to be trade dress worth avoiding. The interface would still name
+  the teams.
 - Get advice specific to the actual plan, if the plan is public distribution or
   revenue. That is the only route that ends in an authoritative answer, and the
-  question is narrow enough to ask cheaply: thirty team logos and one league
-  wordmark, in a free application that makes game predictions.
+  remaining question is narrow enough to ask cheaply, as stated in 5.3.
 
-Whatever is chosen, record it here with the date and the reasoning, so the next
-person to look does not have to start from nothing.
+Whatever is chosen next, record it in 5.1 with the date and the reasoning, so
+the next person to look does not have to start from nothing. That instruction
+was already here when the artwork was removed and was not followed for a day,
+which is why `Back-End/tests/test_docs_truth.py` now checks the parts of this
+section that a file listing can settle.
 
 ---
 

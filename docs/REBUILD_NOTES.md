@@ -4,10 +4,15 @@ Running log of analysis, decisions, and progress. Newest phase at the bottom.
 
 **Metric provenance.** Figures in the development and validation sections are measurements made
 during the rebuild on the validation seasons 2013 to 2020, and they are not re-measured. The
-final holdout table is from build `20260908T202607Z_c08071d`, the bundle named by
+final holdout table is from build `20261118T162425Z_c08071d`, the bundle named by
 `Back-End/artifacts/CURRENT`, re-read on 2026-11-18. Anywhere this file and that bundle's
 `metrics.json` disagree, the bundle wins; `Back-End/tests/test_docs_truth.py` enforces that for
-the headline table in `README.md`.
+the headline table in `README.md` and for the build id quoted in this file.
+
+This file is a running log, so most of it is a record of a particular day's work and is meant
+to stay as written. The two parts that are not are the final holdout table and the "Still
+open" list at the end: both make claims about the present, and both had gone stale by
+the 2026-11-19 review round. They are now pinned by `test_docs_truth.py`.
 
 ---
 
@@ -200,28 +205,37 @@ plusMinusPoints varies is 0.0000 for every season 1990-1995 and 0.9984+ from 199
 
 ### FINAL HOLDOUT (seasons 2021-2024, opened once, 4,913 games)
 
-Source: build `20260908T202607Z_c08071d`, the bundle named by `Back-End/artifacts/CURRENT`.
+Source: build `20261118T162425Z_c08071d`, the bundle named by `Back-End/artifacts/CURRENT`.
 Figures re-read from its `metrics.json` on 2026-11-18.
+
+<!-- docs-truth: metrics-begin holdout,holdout_elo log_loss accuracy brier auc ece -->
 
 | Model | Log loss | Accuracy | Brier | AUC | ECE |
 |---|---|---|---|---|---|
 | always-home | 0.6875 | 0.5530 | n/a | n/a | n/a |
 | raw Elo formula | 0.6273 | 0.6483 | 0.2188 | 0.6971 | 0.0278 |
-| **shipped model** | **0.6176** | **0.6609** | 0.2145 | 0.7081 | 0.0148 |
+| **shipped model** | **0.6173** | **0.6609** | 0.2144 | 0.7086 | 0.0120 |
 
-Correction, 2026-11-18: this row previously read Brier 0.2153. The bundle's `metrics.json`
-says 0.2145. The always-home log loss is the base-rate entropy at a 0.5530 home win rate, not
-a measured model output. The raw Elo Brier, AUC and ECE were blank here and are filled in from
+<!-- docs-truth: metrics-end -->
+
+Correction, 2026-11-18: this row carried the pre-refit figures 0.6176, 0.2145, 0.7081, 0.0148
+from build `20260908T202607Z_c08071d`, which `CURRENT` no longer names. The promoted bundle
+reads 0.6173, 0.2144, 0.7086 and 0.0120, and those are the numbers above. Accuracy is unchanged
+at 0.6609. The always-home log loss is the base-rate entropy at a 0.5530 home win rate, not a
+measured model output. The raw Elo Brier, AUC and ECE were blank here and are filled in from
 `holdout_elo`.
 
-Brier skill vs base rate **0.1321**. Beats the raw Elo formula, which is the "has it learned
+<!-- docs-truth: metrics-begin holdout,validation log_loss accuracy brier_skill -->
+Brier skill vs base rate **0.1327**. Beats the raw Elo formula, which is the "has it learned
 anything" gate.
 
-**Honest note on the gates.** Accuracy 0.6609 clears the >=0.655 gate. Log loss 0.6176 **misses**
-the <=0.615 gate by 0.0026. I did not retune to fix this — tuning against a holdout is exactly the
-D2 defect. The validation block reads 0.6078 and the holdout 0.6176; the gap is real and is driven
-by 2022 (log loss 0.6420, the worst of the four). The pre-registered target band was 0.605-0.615, so
-we land just outside it. That is the honest number.
+**Honest note on the gates.** Accuracy 0.6609 clears the >=0.655 gate. Log loss 0.6173 **misses**
+the <=0.615 gate by 0.0023. I did not retune to fix this, because tuning against a holdout is
+exactly the D2 defect. The validation block reads 0.6074 at accuracy 0.6668 and Brier skill
+0.1396, against the holdout's 0.6173; the gap is real and is driven by 2022 (log loss 0.6421,
+the worst of the four). The pre-registered target band was 0.605-0.615, so we land just outside
+it. That is the honest number, and `README.md` states the same miss of 0.0023.
+<!-- docs-truth: metrics-end -->
 
 ### Decisions made on measurement, and the ones that went against the plan
 
@@ -243,8 +257,9 @@ we land just outside it. That is the honest number.
   used his last appearance's rating, which excludes that appearance. Both leak-free, but they
   disagreed — and the training value is unreproducible at serve time because the game hasn't
   happened. Both paths now use the POST-game rating of the most recent prior appearance: identical,
-  and strictly fresher. Metrics unchanged (0.6176/0.6609), confirming a correctness fix rather than
-  a performance hack.
+  and strictly fresher. Metrics unchanged over that change, confirming a correctness fix rather
+  than a performance hack. The figures as measured at the time are not quoted here, because the
+  build they described has been superseded; the live ones are in the table above.
 
 ### Verified outcomes
 
@@ -256,23 +271,55 @@ we land just outside it. That is the honest number.
   **+14.75 points**, and drops Denver's talent from 13.93 to 12.10.
 - **Explanation reconciles exactly**: base 0.311 + group sum 0.2005 = 0.5115, sigma(0.5115) = 0.6252.
   Asserted every request and in tests.
-- **Latency**: server-side p50 **0.9 ms** (old code spent 0.61 s per request just reading a CSV).
-- **31 tests pass**, including the leakage detector validated against the OLD artifact — it catches
-  the known-bad `season_*`/`roster_*` families without false-positiving on the correctly-shifted
-  `rolling_*` ones.
+- **Latency**: server-side p50 **0.9 ms** when this line was written in September 2026, against
+  old code that spent 0.61 s per request just reading a CSV. That number is no longer current and
+  was not re-measured for this entry. The most recent measurement on record is p50 **2.01 ms**
+  (p95 2.59, max 3.83, n=300 after 20 warm calls), taken in the 2026-11-19 review round and
+  `docs/reviews/2026-11-19/13-performance.md`. The regression is owned separately; this line
+  exists so the file does not advertise a figure nobody has measured since.
+- **The suite**: 537 tests collected, 512 executed and passing, 25 skipped on files that are not
+  in git, measured on 2026-11-18 with `python -m pytest -q` from `Back-End`. The "31 tests pass"
+  this line used to claim was the September 2026 count. Among them is the leakage detector
+  validated against the OLD artifact: it catches the known-bad `season_*` and `roster_*` families
+  without false-positiving on the correctly-shifted `rolling_*` ones.
 - **Originals preserved**: `data/raw` and `data/processed` are byte-identical to the OneDrive
   source. The only addition under `data/` is the new `interim/` directory.
 
+### Closed since this list was written
+
+Kept rather than deleted, because a reader who followed the old list would have redone this
+work. Each line names the file that settles it.
+
+- **Sweep the Elo hyperparameters.** DONE, 2026-11-18, 20 configurations on the validation
+  block with paired per-season deltas, conclusion: no change. The recorded result is in
+  `Back-End/nba/config.py`, above `ELO_K`. Two findings worth keeping: HFA is nearly inert
+  because the home term is absorbed by the intercept once `D_elo` is present, and
+  `ELO_MOV_EXPONENT` is the load-bearing one.
+- **Sweep the player-rating shrinkage.** DONE, 2026-11-18, conclusion: no change. The recorded
+  result is in `Back-End/nba/config.py`, above `SHRINK_MINUTES`. It also settled a reviewer
+  proposal to raise `LEAGUE_GS36` to the measured league mean, which measured worse.
+- **An 80 percent probability interval.** BUILT, MEASURED AND REFUSED.
+  `Back-End/nba/evaluate/intervals.py` builds the bucket-coverage construction, measures its
+  coverage leave-one-season-out, and declines to let the UI draw a band. The verdict, the
+  construction and the measured coverage are in
+  `Back-End/artifacts/20261118T162425Z_c08071d/probability_intervals.json` under `verdict` and
+  `coverage`; read the figure there rather than from this file, so there is one copy of it.
+  `/api/coverage` serves the same artifact, including its own refusal.
+
 ### Still open
 
-- Log loss sits 0.0026 outside the pre-registered band. Legitimate next moves, all requiring
-  fresh validation work and none of them touching the holdout: sweep the Elo hyperparameters
-  (K, HFA, carryover were defaults, never tuned), sweep the player-rating shrinkage
-  (K=400 minutes, LG=8.0 and the 5-game window were chosen by inspection), and test interaction
-  terms (talent x availability, pace mismatch x rest) which were never tried.
+- Log loss sits 0.0023 outside the pre-registered band. The two sweeps above came back inside
+  the noise, so the band is not closed by tuning the constants that were suspected. The one
+  candidate from the original list that is not settled is **interaction terms** (talent x
+  availability, pace mismatch x rest). The harness for it exists and is tested:
+  `Back-End/nba/experiments/sweeps.py::sweep_interactions` runs the candidates declared in
+  `Back-End/nba/experiments/features.py`, each with a pre-registered expected sign, and
+  `Back-End/tests/test_experiments.py` asserts every candidate builds and declares one. What
+  does not exist is a recorded result: `Back-End/reports/` is gitignored, so no sweep report is
+  in the repository, and this file therefore cannot say what the interaction terms measured.
+  To verify: run `python -m nba.experiments.sweeps` from `Back-End` and commit the report
+  somewhere tracked. The holdout is not read by that run.
 - Training excludes playoffs, so playoff home advantage (0.6447 vs 0.6164) is uncaptured.
-- No 80% probability interval yet. The honest construction is the empirical spread of holdout
-  outcomes per predicted-probability bin; it must be built and validated before the UI draws one.
 - The snapshot ends 2025-12-07. Correction, 2026-11-18: this line previously claimed "every
   panel states its as-of date", which is false. The date appears on the Model tab, in the
   `limitations` list the API returns, and in the closing sentence of the Why tab. It is not on

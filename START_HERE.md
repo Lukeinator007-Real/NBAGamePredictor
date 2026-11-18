@@ -2,10 +2,12 @@
 
 Predicts NBA game outcomes from player-level data, and **shows its reasoning**.
 
+<!-- docs-truth: metrics-begin holdout log_loss ece -->
 Measured walk-forward on 4,913 games from the holdout seasons 2021 to 2024, which
 were opened once: **66.1% accuracy, 0.6173 log loss, 0.0120 calibration error**,
 against an always-pick-the-home-team baseline of 55.3% and the raw Elo formula at
 64.8%.
+<!-- docs-truth: metrics-end -->
 
 Those figures come from build `20261118T162425Z_c08071d`
 (`Back-End/artifacts/20261118T162425Z_c08071d/metrics.json`), as of 2026-11-18. The
@@ -148,11 +150,27 @@ Back-End/
       state_store.py  precomputed serving state
     train/            walk-forward training, Platt calibration, leakage checks
     explain/          exact additive contributions + sentence templates
+    evaluate/         the backtest record and the probability-interval report
+                      (track_record.py, intervals.py, tiers.py, binning.py,
+                      backtest.py, wilson.py, artifacts.py) -- 1,942 lines
+    replay/           replays the old pipeline against the new one, with a guard
+                      that refuses to touch the holdout -- 2,149 lines
+    experiments/      the four pre-registered sweeps and their paired statistics,
+                      validation block only -- 1,629 lines
+    bundle_format.py  the checksummed, pickle-free text bundle
     api/              artifact bundle loading
   api/app.py          Flask API
-  tests/              pytest suite: leakage, train/serve parity, docs truth
+  tests/              pytest suite, 22 modules: leakage, train/serve parity, the
+                      API contract, the record artifacts, the sweep harness, and
+                      docs truth
   scripts/refresh_state.py   incremental-update seam
+  scripts/data_manifest.py   hashes every input file, read only
 ```
+
+Those three subpackages are 5,720 of the package's 10,886 lines, slightly over half, and
+they are where the backtest record, the interval refusal and the hyperparameter sweeps live.
+`docs/PROJECT_STRUCTURE.md` lists them file by file, and
+`Back-End/tests/test_docs_truth.py` checks that listing against the tree.
 
 Design notes and the full measured record: [docs/REBUILD_NOTES.md](docs/REBUILD_NOTES.md)
 and [docs/ARCHITECTURE_PLAN.md](docs/ARCHITECTURE_PLAN.md).

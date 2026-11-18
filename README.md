@@ -21,6 +21,7 @@ Single entry point for setup and usage: **[START_HERE.md](START_HERE.md)**.
 
 ## Measured performance
 
+<!-- docs-truth: metrics-begin holdout,validation log_loss accuracy brier auc ece -->
 All figures below are read from `Back-End/artifacts/20261118T162425Z_c08071d/metrics.json`
 and `metadata.json`, the bundle named by `Back-End/artifacts/CURRENT`.
 
@@ -47,6 +48,8 @@ scored, with Platt calibration on season 2025. Holdout games are therefore in-sa
 final weights: the holdout numbers estimate the recipe, measured walk-forward, not that
 particular fit. Every matchup a user can query is dated after the training window.
 
+<!-- docs-truth: metrics-end -->
+
 Two caveats on the numbers above, both recorded rather than hidden:
 
 - Log loss 0.6173 misses the pre-registered gate of 0.615 by 0.0023. It was not retuned to
@@ -70,9 +73,14 @@ fetcher does not exist.
 NBAGamePredictor/
   Back-End/
     nba/                  the maintained package: ids, paths, config, ingest,
-                          features, train, explain, api (bundle loading)
+                          features, train, explain, api (bundle loading), and
+                          evaluate (the backtest record and the interval
+                          report), replay (the old pipeline against the new
+                          one) and experiments (the pre-registered sweeps),
+                          which are together over half of its 10,886 lines
     api/app.py            Flask API (binds 127.0.0.1:5000)
-    tests/                pytest suite, including leakage and train/serve parity
+    tests/                pytest suite, 22 modules, including leakage,
+                          train/serve parity and docs truth
     scripts/              refresh_state.py, the incremental-update seam
     artifacts/            one directory per build, plus the CURRENT pointer
     data/                 raw/ and processed/ are read-only originals

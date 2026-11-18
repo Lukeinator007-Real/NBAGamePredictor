@@ -26,9 +26,10 @@ py -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r config\requirements.txt
 ```
 
-`config/requirements.txt` is the pre-rebuild list and installs more than the maintained code
-needs (xgboost, matplotlib, seaborn are unused). The code needs flask, flask-cors, pandas,
-numpy, scikit-learn and pytest.
+`config/requirements.txt` is the serving set, six exact pins and nothing the API does not
+import. `config/requirements-train.txt` includes it and adds `xgboost`, `matplotlib` and
+`seaborn` for rebuilding features and retraining; `config/requirements-dev.txt` adds `pytest`
+for the suite. Install the serving file alone if you only want to run the API.
 
 Or use `scripts\install_dependencies.bat` from the repo root.
 
