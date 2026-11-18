@@ -120,6 +120,39 @@ EXTRAPOLATION_SIGMA_THRESHOLD = 4.0
 #: the tier rather than joining it.
 CONFIDENCE_TIER_EXTRAPOLATED = "extrapolated"
 
+#: The confidence tier for a prediction whose PLAYER layer is carried across a
+#: season boundary. Like the extrapolated tier it is a statement about the
+#: inputs rather than a band on the probability, and for the same reason it
+#: supersedes the probability-derived adjective. It is the weaker of the two, so
+#: "extrapolated" wins when both apply.
+CONFIDENCE_TIER_STALE_PLAYER_LAYER = "stale_player_layer"
+
+#: The user-facing limitation for that case, in plain words.
+#:
+#: Why it exists. nba/features/rotation.py groups its rollup by
+#: (teamId, season_start) and uses strictly-prior rolling means INSIDE the
+#: season, so a team's first game of a season carries NaN talent, NaN
+#: pm_weighted, NaN avail_share and NaN hhi, which nba/features/assemble.py
+#: imputes to the declared prior of exactly 0.0. nba/features/state_store.py
+#: builds a team's whole state from its latest season of play instead, so at a
+#: season boundary it serves a real, full player layer where training wrote the
+#: prior. Measured on the shipped data by truncating the spine to before the
+#: first 2025 tipoff: all 30 teams get a finite served talent between 9.39 and
+#: 15.67 where the training row carries NaN, and across the 435 opening-night
+#: pairings the served absolute D_talent averages 2.074 and reaches 6.276, which
+#: at the fitted coefficient 0.2094 and scale 1.3307 is 0.326 log-odds on
+#: average and 0.988 at worst. The extrapolation guard cannot catch it, because
+#: it measures distance from the mean of the WHOLE training distribution and
+#: these values sit near that mean; the subpopulation they are far from is
+#: opening night.
+STALE_PLAYER_LAYER_LIMITATION = (
+    "The player layer for at least one of these teams is CARRIED FORWARD from "
+    "an earlier season. The model was fitted with a team's first game of a "
+    "season carrying no player ratings at all, so for a game like this one it "
+    "was never shown the numbers it is being shown here. Read the player "
+    "talent, availability and rotation factors as last season's picture, not as "
+    "a measurement of this game, and read the probability as a direction.")
+
 #: Prefix of the user-facing limitation. The named features and their distances
 #: are appended by the API, because they are per request.
 EXTRAPOLATION_LIMITATION_PREFIX = (

@@ -12,12 +12,34 @@ deviation.
 
 The property asserted here is the testable form of the convention:
 
-    every component of a served state equals the value the training pipeline
-    would have written on the row for that team's next game, had it been played.
+    WITHIN A SEASON, every component of a served state equals the value the
+    training pipeline would have written on the row for that team's next game,
+    had it been played.
 
 So the tests play one more game and compare. Nothing here touches the large data
 files: every frame is built by hand, so the whole file runs in a bare checkout.
 The handful of tests that do want real interim tables skip cleanly.
+
+ACROSS A SEASON BOUNDARY THE PROPERTY IS FALSE, DELIBERATELY, AND THE EXCEPTION
+IS NAMED HERE RATHER THAN LEFT AS A CONTRADICTION. The two sides disagree by
+construction: nba/features/rotation.py groups its rollup by
+(teamId, season_start) and rolls strictly INSIDE the season, so a team's first
+game of a season carries NaN talent, pm_weighted, avail_share and hhi, which
+nba/features/assemble.py imputes to the declared prior of exactly 0.0, while
+serving builds a team's whole state from its latest season of play and so hands
+over a real, full player layer. Measured on the real data by truncating the
+spine to before the first 2025 tipoff: all 30 teams get a finite served talent
+between 9.39 and 15.67 against a NaN training row on all 30, and across the 435
+opening-night pairings the served absolute D_talent averages 2.074 and reaches
+6.276, which at the fitted coefficient 0.2094 and scale 1.3307 is 0.326
+log-odds on average and 0.988 at worst.
+
+Serving keeps the carried layer, because an Elo-only opening night is worse, and
+the price of keeping it is that the API must SAY SO. That is the contract
+test_a_rollover_state_is_not_the_training_row_and_serving_must_say_so pins
+below, and the companion in tests/test_api_contract.py pins the response.
+Changing training to carry forward as well is a refit and is the owner's
+decision, not this file's.
 """
 import json
 
@@ -326,12 +348,18 @@ def _frames_for_one_team(n_played=10, season=2025):
     return spine, pg
 
 
-def test_every_served_component_is_the_next_games_training_row():
+def test_every_served_component_is_the_next_games_training_row_within_a_season():
     """THE PROPERTY: the state is the row the next game would have carried.
 
     One team, ten played games. Play an eleventh, rebuild the TRAINING tables
     over all eleven, and compare every component of the state that was served
     before that game against the eleventh row.
+
+    All eleven games are in ONE season, which is the scope of the property. The
+    season-boundary case is the named exception, and
+    test_a_rollover_state_is_not_the_training_row_and_serving_must_say_so is
+    where it is pinned. This test asserts `carried_forward is False` below, so
+    it cannot silently start covering that case.
     """
     full = mk_spine(11, team_id=1, season=2025)
     pg_full = mk_pg(full)
@@ -452,6 +480,83 @@ def test_a_team_with_no_games_in_the_new_season_is_carried_whole_and_flagged():
         config.ELO_INIT + config.ELO_CARRYOVER * (1550.0 - config.ELO_INIT))
     # Usable: nothing about the state is missing.
     assert np.isfinite(st["talent"]) and np.isfinite(st["std_net"])
+
+
+def test_a_rollover_state_is_not_the_training_row_and_serving_must_say_so():
+    """The named exception to THE PROPERTY, in one place, stated as a contract.
+
+    Team 2 has a full 2024 and nothing in 2025. Serving hands over its real 2024
+    player layer. Play its first 2025 game and rebuild the TRAINING rollup over
+    that season: rotation.py groups by (teamId, season_start), so the row it
+    writes for that game carries NaN talent, which assemble.py imputes to the
+    declared prior. The two are not the same number and this test says so out
+    loud rather than leaving the file asserting both.
+
+    The price of keeping the carried layer is the disclosure, so the second half
+    checks the flags the API reads to produce it. tests/test_api_contract.py
+    checks that the response actually carries it.
+    """
+    spine, pg, ratings, last_season = _rollover_frames()
+    served = serving_state_from_frames(spine, pg, ratings, last_season)["teams"][2]
+
+    # What training writes for team 2's FIRST 2025 game.
+    first_2025 = mk_spine(1, team_id=2, season=2025, start="2025-10-22",
+                          city="Old", name="Guard")
+    full = pd.concat([spine[spine.teamId == 2], first_2025], ignore_index=True)
+    full_pg = pd.concat([pg[pg.teamId == 2], mk_pg(first_2025)], ignore_index=True)
+    season_games = list(full[full.season_start == 2025].gameId)
+    rows = _team_season_rollup(season_games,
+                              full_pg[full_pg.gameId.isin(set(season_games))],
+                              WINDOW, MIN_EXP, ROT_W)
+    training_talent = rows[0][1]
+
+    assert np.isnan(training_talent), (
+        "rotation.py is expected to carry NaN on a season's first game; if this "
+        "fails, training now carries forward and the exception can be removed")
+    assert np.isfinite(served["talent"])
+    assert served["talent"] != pytest.approx(0.0), (
+        "the served layer is a real measurement, not the imputed prior, which "
+        "is the whole divergence")
+
+    # The disclosure contract: the state must carry enough for a caller to know.
+    v = served[VINTAGE_KEY]
+    assert v["carried_forward"] is True
+    assert v["basis_season"] == 2024
+    assert v["league_latest_season"] == 2025
+    assert v["next_game_season"] == 2025
+    assert v["basis_season"] < v["next_game_season"]
+    # And it survives rehydration, which is the only path a request takes.
+    assert state_from_dict(served).display[VINTAGE_KEY]["carried_forward"] is True
+
+
+def test_a_snapshot_built_before_a_new_season_cannot_flag_itself():
+    """Why carried_forward alone is not the whole detector.
+
+    When the snapshot predates the new season entirely, every team's
+    basis_season IS the snapshot's latest season, so carried_forward is False
+    for all of them and `next_game_season` names the OLD season. Reproduced on
+    the real data: truncating the spine to before the first 2025 tipoff gives
+    latest_season 2025 minus one and carried_forward False on all 30 teams,
+    while every one of those teams' first 2025 training rows carries NaN.
+
+    So the second half of the detector has to come from the REQUESTED tipoff,
+    which only the API has. This test pins the state-side fact that makes that
+    necessary, so nobody later concludes the flag is sufficient.
+    """
+    spine, pg, ratings, last_season = _rollover_frames()
+    before = spine[spine.season_start < 2025]
+    before_pg = pg[pg.gameId.isin(set(before.gameId))]
+
+    snap = serving_state_from_frames(before, before_pg, ratings, last_season)
+    assert snap["latest_season"] == 2024
+    for tid, st in snap["teams"].items():
+        v = st[VINTAGE_KEY]
+        assert v["carried_forward"] is False, tid
+        assert v["basis_season"] == 2024, tid
+        # The giveaway is here, and it is not a flag: the state names 2024 as
+        # the season of the next game, so a tipoff in 2025 is outside it.
+        assert v["next_game_season"] == 2024, tid
+        assert np.isfinite(st["talent"]), tid
 
 
 def test_a_team_one_game_into_the_season_is_usable_and_says_what_is_missing():
