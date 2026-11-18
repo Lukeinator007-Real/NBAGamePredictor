@@ -41,13 +41,50 @@ probability. /api/predict now answers and LABELS the answer:
                                   `extrapolated` flag so the chip can be greyed
 
 The probability itself is never clamped, hidden or refused.
+
+PROVED HEALTH (new). /api/health used to answer "healthy" as soon as the bundle
+object existed, having never called predict_proba. It now runs one fixed
+internal matchup through _predict_payload(), the same function POST
+/api/predict calls, and reports:
+
+  status                "healthy" (a real prediction completed), "degraded"
+                        (the probe could not be set up, so nothing was proved
+                        either way) or "unhealthy", which is served as 503
+  model_can_predict     the claim a supervisor should alert on
+  probe.checks          the named checks, each pass or fail
+  probe.latency_ms      what the probe cost
+  state_age_days        the staleness of the serving state as a NUMBER
+
+The result is cached per build_id, so polling is free; ?probe=fresh forces a
+new run. The probe cannot crash the endpoint: every step is inside a try and a
+failure becomes a reason string.
+
+RECONCILIATION FAILS CLOSED (new). The per-factor contributions must sum, in
+log-odds, to the probability printed beside them. A failure used to return
+HTTP 200 with the probability and `reconciles: false`. It now raises a typed
+503 ModelIntegrity and serves no number at all. See
+_reconciliation_residual() for the argument.
+
+BATCH (new). POST /api/predict/batch takes {"matchups": [...]} (or a bare
+array), up to MAX_BATCH_MATCHUPS, and returns per-item results in request
+order with per-item typed errors, so one bad matchup costs the caller only
+that matchup. Each item goes through the same _predict_payload(), so there is
+one serving path, not two.
+
+TRACK RECORD AND COVERAGE (new). /api/track-record and /api/coverage serve two
+JSON artifacts that are being added to the build by separate work. They find
+the artifact under any plausible filename or metrics.json key, pass the payload
+through untouched, and answer 200 with available=false on a bundle that carries
+none of it, which is every bundle built so far.
 """
 from __future__ import annotations
 
+import json
 import math
 import os
 import sys
 import threading
+import time
 import traceback
 import uuid
 from pathlib import Path
@@ -61,9 +98,12 @@ from flask_cors import CORS
 from werkzeug.exceptions import HTTPException
 
 from nba import config
-from nba.api.bundle import BundleError, StateBundle, load_current
+from nba.api.bundle import (COVERAGE_FILES, COVERAGE_KEYS,
+                            TRACK_RECORD_FILES, TRACK_RECORD_KEYS,
+                            BundleError, StateBundle, load_current)
 from nba.api.teams import CODE_TO_NAME
-from nba.explain.contributions import contributions, grouped, verify_reconciliation
+from nba.explain.contributions import (contributions, grouped, sigmoid,
+                                       verify_reconciliation)
 from nba.explain.narrative import counter_case, sentence_for, uncertainty_phrase
 from nba.features.assemble import FeatureUnavailable, build_matchup_vector
 from nba.features.spec import (CONFIDENCE_TIER_EXTRAPOLATED,
@@ -126,6 +166,18 @@ app.json.allow_nan = False
 #: A roster cannot plausibly exceed this, so a longer list is a client defect.
 MAX_UNAVAILABLE_PER_SIDE = 40
 
+#: Batch cap. Two reviewers asked for a batch route and both named roughly this
+#: number: 32 covers any single night's slate (the league never plays more than
+#: 15 games in a day) with headroom, and at the measured 1.9ms per prediction a
+#: full batch is about 60ms of work, so the cap is about bounding the RESPONSE
+#: and the worst-case request rather than about protecting the model. The byte
+#: cap in MAX_CONTENT_BYTES still applies on top of this and is checked first.
+MAX_BATCH_MATCHUPS = 32
+
+#: Tolerance for the explanation identity, passed explicitly rather than left
+#: to the default so the number appears in the response and in the tests.
+RECONCILIATION_TOLERANCE = 1e-6
+
 #: Fields on TeamState that must be finite for a prediction to mean anything.
 ROSTER_NUMERIC_FIELDS = ("talent", "pm_weighted", "avail_share", "n_rot", "hhi")
 
@@ -156,13 +208,36 @@ class RequestInvalid(ValueError):
         self.message = message
 
 
+class ApiError(Exception):
+    """A typed error raised from inside the serving path.
+
+    This exists so the serving path can be ONE function called by both
+    /api/predict and /api/predict/batch. The single route turns it into the
+    typed error envelope with its own status; the batch route turns it into a
+    per-item error and keeps going, which is the whole point of a batch route:
+    one unknown team code must not cost the caller the other 31 answers.
+    """
+
+    def __init__(self, code, message, status):
+        super().__init__(message)
+        self.code = code
+        self.message = message
+        self.status = int(status)
+
+
 def reset_bundle_cache():
-    """Forget the loaded bundle AND the cached failure. For tests and reloads."""
+    """Forget the loaded bundle AND the cached failure. For tests and reloads.
+
+    The health probe result is forgotten too: it is a statement about one
+    specific bundle, so keeping it across a reload would let /api/health report
+    a prediction that the currently loaded model never made.
+    """
     global BUNDLE, BUNDLE_ERROR, BUNDLE_LOAD_ATTEMPTS
     with _BUNDLE_LOCK:
         BUNDLE = None
         BUNDLE_ERROR = None
         BUNDLE_LOAD_ATTEMPTS = 0
+    reset_probe_cache()
 
 
 def get_bundle():
@@ -236,7 +311,7 @@ def validate_bundle_at_startup(strict=None):
     if strict is None:
         strict = _eager_startup_is_strict()
     try:
-        get_bundle()
+        b = get_bundle()
     except BundleError as exc:
         STARTUP_BUNDLE_ERROR = exc
         sys.stderr.write("FATAL: the model bundle did not validate: "
@@ -246,6 +321,31 @@ def validate_bundle_at_startup(strict=None):
             raise
         return exc
     STARTUP_BUNDLE_ERROR = None
+
+    # Prove at startup that the loaded bundle can actually PREDICT, not merely
+    # that it unpickled. The result is cached, so the first /api/health answers
+    # from it rather than doing the work on a monitor's clock.
+    #
+    # Deliberately NOT fatal, even in strict mode. A failing probe means every
+    # prediction will fail, so refusing to start is defensible, but a dead
+    # process can only be diagnosed from a log, while a running one answers
+    # /api/health with 503, the failing check named, and the probe latency. The
+    # endpoint whose job is to report failure has to stay reachable to do it.
+    # The stderr line below is what a supervisor greps for.
+    try:
+        probe = health_probe(b, refresh=True)
+        if not probe.get("ok"):
+            sys.stderr.write(
+                "WARNING: the startup prediction probe did not pass ("
+                + str(probe.get("status")) + "): "
+                + str(probe.get("reason")) + "\n"
+                + "/api/health will report this. The bundle loaded, but it is "
+                  "not proved able to predict.\n")
+            sys.stderr.flush()
+    except Exception as exc:                  # noqa: BLE001 - never block boot
+        sys.stderr.write("WARNING: the startup prediction probe could not run ("
+                         + type(exc).__name__ + ": " + str(exc) + ")\n")
+        sys.stderr.flush()
     return None
 
 
@@ -687,14 +787,232 @@ def _reject_oversized_body():
     return None
 
 
+# ---------------------------------------------------------------------------
+# Health, proved rather than asserted.
+# ---------------------------------------------------------------------------
+# Before this, /api/health answered {"status": "healthy", "model_loaded": true}
+# as soon as the bundle OBJECT existed. It never called predict_proba, never
+# touched the calibrator and never built a feature vector, so a bundle that
+# unpickles but raises on a real vector, or whose metadata no longer matches
+# its model, reported itself healthy and failed every prediction. A monitor
+# polling it learned only that a file had been read.
+#
+# Health now proves the claim it makes: one fixed internal matchup is run
+# through _predict_payload(), which is the same function POST /api/predict
+# calls, so the probe exercises state assembly, the feature builder, the
+# model, the Platt calibrator, the contribution algebra and the fail-closed
+# reconciliation gate. "healthy" means the model answered.
+#
+# Three properties this has to have:
+#   * FAST. The probe is one prediction, measured at about 2ms, and the result
+#     is cached per build_id, so repeated polling costs nothing. ?probe=fresh
+#     forces a new run for the caller who wants a live measurement.
+#   * CANNOT CRASH THE ENDPOINT. Every step is inside a try, including the
+#     matchup lookup, and any exception becomes a reason string rather than a
+#     500 from the one route whose job is to report failures.
+#   * HONEST ABOUT WHAT IT DID NOT DO. A probe that could not even be set up
+#     (no resolvable matchup, which is what a season rollover produces) is
+#     reported as `degraded`, not as healthy and not as unhealthy: nothing was
+#     disproved, but nothing was proved either.
+
+#: The probe matchup, as team codes. Fixed rather than random so that two
+#: consecutive polls measure the same work, and chosen only because both
+#: franchises have carried the same city and name for the whole dataset. If
+#: either stops resolving, _probe_codes() falls back to the first two codes
+#: this bundle can actually resolve, because the POINT is to exercise the model
+#: rather than to insist on these two teams.
+PROBE_MATCHUP = ("bos", "lal")
+
+HEALTH_HEALTHY = "healthy"
+HEALTH_DEGRADED = "degraded"
+HEALTH_UNHEALTHY = "unhealthy"
+
+#: Query values that force a fresh probe instead of the cached one.
+PROBE_REFRESH_VALUES = ("fresh", "force", "1", "true", "yes", "now")
+
+_PROBE_LOCK = threading.Lock()
+
+#: {"build_id": str, "record": dict} for the last probe, or None.
+_PROBE_CACHE = None
+
+
+def reset_probe_cache():
+    """Forget the cached probe. Called by reset_bundle_cache and by tests."""
+    global _PROBE_CACHE
+    _PROBE_CACHE = None
+
+
+def _probe_codes(b):
+    """The two team codes to probe with, or (None, None) if none resolve."""
+    hc, ac = PROBE_MATCHUP
+    if _resolve(b, hc) is not None and _resolve(b, ac) is not None:
+        return hc, ac
+    usable = [c for c in sorted(CODE_TO_NAME) if _resolve(b, c) is not None]
+    if len(usable) >= 2:
+        return usable[0], usable[1]
+    return None, None
+
+
+def _probe_record(b):
+    """Run one real prediction and grade it. Returns a record, never raises."""
+    started = time.perf_counter()
+    checks = {
+        "probe_matchup_resolved": False,
+        "serving_path_completed": False,
+        "probability_finite": False,
+        "probability_in_open_interval": False,
+        "explanation_reconciles": False,
+    }
+    rec = {
+        "ran": False,
+        "ok": False,
+        "status": HEALTH_UNHEALTHY,
+        "reason": None,
+        "build_id": getattr(b, "build_id", None),
+        "matchup": None,
+        "probability": None,
+        "calibrated": None,
+        "latency_ms": None,
+        "checks": checks,
+        "basis": ("one fixed internal matchup with no overrides, run through "
+                  "the same _predict_payload() that POST /api/predict calls, "
+                  "including the reconciliation gate"),
+    }
+    try:
+        hc, ac = _probe_codes(b)
+        if hc is None:
+            rec["status"] = HEALTH_DEGRADED
+            rec["reason"] = ("no probe matchup could be resolved from this "
+                             "bundle's team state, so the model was never "
+                             "exercised; it is not known to be broken and it "
+                             "is not known to work")
+            return rec
+        checks["probe_matchup_resolved"] = True
+        rec["matchup"] = {"homeTeam": hc, "awayTeam": ac}
+        rec["ran"] = True
+
+        payload = _predict_payload(b, {"homeTeam": hc, "awayTeam": ac})
+        checks["serving_path_completed"] = True
+
+        prob = payload.get("probability") or {}
+        p = prob.get("home")
+        rec["probability"] = p
+        rec["calibrated"] = prob.get("calibrated")
+        checks["probability_finite"] = bool(
+            isinstance(p, (int, float)) and not isinstance(p, bool)
+            and math.isfinite(float(p)))
+        checks["probability_in_open_interval"] = bool(
+            checks["probability_finite"] and 0.0 < float(p) < 1.0)
+        checks["explanation_reconciles"] = bool(
+            (payload.get("explanation") or {}).get("reconciles") is True)
+
+        failed = [k for k, v in checks.items() if not v]
+        if failed:
+            rec["reason"] = ("the probe prediction ran but failed these checks: "
+                             + ", ".join(failed))
+        else:
+            rec["ok"] = True
+            rec["status"] = HEALTH_HEALTHY
+    except ApiError as exc:
+        # The serving path refused its own canned matchup. That is a real
+        # failure of the model, not of the caller: there is no request body
+        # here to be wrong.
+        rec["reason"] = ("the serving path refused the probe matchup ("
+                         + str(exc.code) + ": " + str(exc.message) + ")")
+    except Exception as exc:                  # noqa: BLE001 - health must not 500
+        rec["reason"] = ("the probe prediction raised " + type(exc).__name__
+                         + ": " + str(exc))
+        sys.stderr.write("HEALTH PROBE FAILED: " + rec["reason"] + "\n")
+        sys.stderr.flush()
+    finally:
+        rec["latency_ms"] = round((time.perf_counter() - started) * 1000.0, 3)
+    return rec
+
+
+def health_probe(b, refresh=False):
+    """The probe record for this bundle, cached per build_id."""
+    global _PROBE_CACHE
+    build = getattr(b, "build_id", None)
+    cached = _PROBE_CACHE
+    if not refresh and cached is not None and cached.get("build_id") == build:
+        return cached["record"]
+    with _PROBE_LOCK:
+        cached = _PROBE_CACHE
+        if not refresh and cached is not None and cached.get("build_id") == build:
+            return cached["record"]
+        rec = _probe_record(b)
+        _PROBE_CACHE = {"build_id": build, "record": rec}
+    return rec
+
+
+def _state_age_days(b):
+    """Age of the served state in days, or None if the date cannot be read.
+
+    Reported because a monitor cannot act on a date embedded in a sentence,
+    and because the snapshot can be a long way behind today. It is deliberately
+    NOT part of the status: staleness is a property of the DATA, while healthy
+    and unhealthy here are claims about whether the model can answer at all.
+    Mixing them would make the endpoint read unhealthy on a machine whose model
+    is working perfectly.
+    """
+    try:
+        as_of = pd.Timestamp(b.meta.get("state_as_of"))
+        if as_of is pd.NaT or pd.isna(as_of):
+            return None
+        now = (pd.Timestamp.now(tz=as_of.tz) if as_of.tz is not None
+               else pd.Timestamp.now())
+        return float((now - as_of).total_seconds()) / 86400.0
+    except Exception:                         # noqa: BLE001 - never break health
+        return None
+
+
 @app.route("/api/health", methods=["GET"])
 def health():
     try:
         b = get_bundle()
     except BundleError as e:
         return _err("ModelNotLoaded", str(e), 503)
-    return _emit({"status": "healthy", "model_loaded": True,
-                    "build_id": b.build_id, "teams": len(b.teams)})
+
+    try:
+        wanted = str(request.args.get("probe", "")).strip().lower()
+        probe = health_probe(b, refresh=wanted in PROBE_REFRESH_VALUES)
+    except Exception as exc:                  # noqa: BLE001 - belt and braces
+        probe = {"ran": False, "ok": False, "status": HEALTH_UNHEALTHY,
+                 "reason": ("the health probe itself failed ("
+                            + type(exc).__name__ + ": " + str(exc) + ")"),
+                 "checks": {}, "latency_ms": None}
+
+    status = probe.get("status") or HEALTH_UNHEALTHY
+    body = {
+        "status": status,
+        # Kept, and kept meaning exactly what it says: the bundle loaded.
+        "model_loaded": True,
+        # The new claim, and the one a supervisor should alert on.
+        "model_can_predict": bool(probe.get("ok")),
+        "build_id": b.build_id,
+        "teams": len(b.teams),
+        "state_as_of": b.meta.get("state_as_of"),
+        "state_age_days": _num(_state_age_days(b), 1),
+        "reason": probe.get("reason"),
+        "probe": probe,
+        "statuses": [HEALTH_HEALTHY, HEALTH_DEGRADED, HEALTH_UNHEALTHY],
+        "policy": ("healthy means one real prediction completed through the "
+                   "serving path, not merely that the bundle unpickled; "
+                   "degraded means the probe could not be set up; unhealthy "
+                   "means the probe ran and failed, and is served as 503"),
+    }
+    if status == HEALTH_UNHEALTHY:
+        # 503, so a monitor or a load balancer sees it without parsing the
+        # body, and the typed envelope as well, so the front end's error
+        # branch has the same shape here as everywhere else.
+        body["error"] = {
+            "code": "ModelProbeFailed",
+            "message": (probe.get("reason")
+                        or "the model could not produce a usable prediction"),
+            "request_id": uuid.uuid4().hex[:12],
+        }
+        return _emit(body, 503)
+    return _emit(body, 200)
 
 
 @app.route("/api/model", methods=["GET"])
@@ -786,32 +1104,32 @@ def _side_block(code, tid, name, raw, st, schedule_assumed):
     }
 
 
-@app.route("/api/predict", methods=["POST"])
-def predict():
-    try:
-        b = get_bundle()
-    except BundleError as e:
-        return _err("ModelNotLoaded", str(e), 503)
+def _predict_payload(b, data):
+    """The entire single-matchup serving path, as a payload dict.
 
-    data = request.get_json(silent=True)
-    if data is None:
-        data = {}
-    if not isinstance(data, dict):
-        return _err("BadRequest", "the request body must be a JSON object", 400)
+    Lifted out of the /api/predict view unchanged so that the batch route runs
+    the SAME code rather than a second copy of it: the same validation, the
+    same 404 on an unknown code, the same 422 on a degenerate roster, the same
+    out-of-support labelling and the same fail-closed reconciliation check. A
+    batch route built by duplicating this would be a second serving path that
+    drifts, which is the defect class this programme exists to remove.
 
+    Every refusal leaves here as an ApiError. Nothing in here touches `request`
+    or returns a Flask response, so it is callable once per item in a loop.
+    """
     hc = _team_code(data.get("homeTeam"))
     ac = _team_code(data.get("awayTeam"))
     if not hc or not ac:
-        return _err("BadRequest", "homeTeam and awayTeam are required", 400)
+        raise ApiError("BadRequest", "homeTeam and awayTeam are required", 400)
     if hc == ac:
-        return _err("BadRequest", "a team cannot play itself", 400)
+        raise ApiError("BadRequest", "a team cannot play itself", 400)
 
     h_id = _resolve(b, hc)
     a_id = _resolve(b, ac)
     if h_id is None:
-        return _err("UnknownTeam", "unknown team code: " + hc, 404)
+        raise ApiError("UnknownTeam", "unknown team code: " + hc, 404)
     if a_id is None:
-        return _err("UnknownTeam", "unknown team code: " + ac, 404)
+        raise ApiError("UnknownTeam", "unknown team code: " + ac, 404)
 
     # Validate the body BEFORE it reaches pandas or state_from_dict: a garbage
     # gameDate, a non-dict overrides, a scalar in place of a list or a
@@ -822,7 +1140,7 @@ def predict():
         out_home = _out_list(ov, "homeUnavailable")
         out_away = _out_list(ov, "awayUnavailable")
     except RequestInvalid as e:
-        return _err("BadRequest", e.message, 400)
+        raise ApiError("BadRequest", e.message, 400)
 
     ht = b.teams[h_id]
     at = b.teams[a_id]
@@ -842,26 +1160,26 @@ def predict():
         home = state_from_dict(ht, as_of=gd, forced_out=out_home, game_date=supplied_date)
         away = state_from_dict(at, as_of=gd, forced_out=out_away, game_date=supplied_date)
     except RequestInvalid as e:
-        return _err("BadRequest", e.message, 400)
+        raise ApiError("BadRequest", e.message, 400)
     except (TypeError, ValueError, KeyError, AttributeError) as e:
         # Everything the client controls was validated above, so a failure here
         # is a state problem, not a bad request. Typed 422 rather than Flask's
         # HTML 500 page, which the front end reports as a dead backend.
-        return _err("StateUnavailable", "the team state could not be assembled: "
-                                        + str(e), 422)
+        raise ApiError("StateUnavailable", "the team state could not be assembled: "
+                                           + str(e), 422)
 
     # Fail loudly on the degenerate roster instead of serving a confident
     # probability built from all-zero differentials plus bare NaN tokens.
     for team_name, st in ((hn, home), (an, away)):
         problem = _rotation_problem(team_name, st)
         if problem is not None:
-            return _err("RosterUnavailable", problem, 422)
+            raise ApiError("RosterUnavailable", problem, 422)
 
     try:
         ctx = MatchupContext(game_date=gd, home=home, away=away, game_class="2")
         x = build_matchup_vector(ctx, b.spec)
     except FeatureUnavailable as e:
-        return _err("FeatureUnavailable", str(e), 422)
+        raise ApiError("FeatureUnavailable", str(e), 422)
 
     p_raw = float(b.model.predict_proba(x.reshape(1, -1))[0, 1])
     p = p_raw
@@ -870,11 +1188,41 @@ def predict():
         z = float(np.log(c / (1 - c)))
         p = float(b.platt.predict_proba(np.array([[z]]))[0, 1])
     if not math.isfinite(p):
-        return _err("PredictionUnavailable",
-                    "the model returned a non-finite probability for this matchup", 500)
+        raise ApiError("PredictionUnavailable",
+                       "the model returned a non-finite probability for this matchup",
+                       500)
 
     per, base_lo, total_lo = contributions(x, b.spec, b.meta, b.platt)
     groups = grouped(per, b.spec)
+
+    # FAIL CLOSED on the explanation identity. See _reconciliation_residual()
+    # for the argument; in one line: the contributions are computed from
+    # metadata.json and the probability is computed from model.pkl, so a
+    # mismatch does not mean "the explanation is broken but the number is
+    # fine", it means the deployed model and its own declared parameters are
+    # not the same object, and NEITHER output can be trusted. This path is
+    # unreachable from any request body: only a corrupt or tampered artifact
+    # gets here, which is exactly the case where nothing should be shown.
+    residual = _reconciliation_residual(total_lo, p)
+    if not verify_reconciliation(total_lo, p, tol=RECONCILIATION_TOLERANCE):
+        sys.stderr.write(
+            "MODEL INTEGRITY: the explanation does not reconcile with the "
+            "served probability. build_id=" + str(b.build_id)
+            + " total_logodds=" + repr(total_lo)
+            + " sigmoid(total)=" + repr(sigmoid(total_lo))
+            + " p_served=" + repr(p)
+            + " residual=" + repr(residual)
+            + " tolerance=" + repr(RECONCILIATION_TOLERANCE) + "\n")
+        sys.stderr.flush()
+        raise ApiError(
+            "ModelIntegrity",
+            "the model and its own metadata disagree: the per-factor "
+            "contributions sum to a probability "
+            + str(_num(residual, 6)) + " away from the one the model returned, "
+            "and the tolerance is " + str(RECONCILIATION_TOLERANCE)
+            + ". Refusing to serve a number whose explanation is wrong. The "
+              "bundle is corrupt or was edited; rebuild it.",
+            503)
 
     # How far this matchup sits outside the range the model was fitted on. The
     # answer is kept either way; what it is ALLOWED TO CLAIM changes.
@@ -966,7 +1314,7 @@ def predict():
         # number rather than a side panel.
         limitations.insert(0, ext["note"])
 
-    return _emit({
+    return {
         "meta": {
             "build_id": b.build_id, "model": b.meta["model"],
             "state_as_of": b.meta["state_as_of"],
@@ -1024,7 +1372,18 @@ def predict():
             "units": "log_odds",
             "base_value_logodds": _num(base_lo, 4),
             "total_logodds": _num(total_lo, 4),
-            "reconciles": bool(verify_reconciliation(total_lo, p)),
+            # Always true, now BY CONSTRUCTION: a false value cannot be
+            # returned, because the route above refuses the request instead.
+            # The field stays so the existing client check keeps working (and
+            # keeps being a tripwire if this ever regresses), joined by the
+            # measured residual so the claim is checkable rather than asserted.
+            "reconciles": True,
+            "reconciliation_residual": _num(residual, 12),
+            "reconciliation_tolerance": RECONCILIATION_TOLERANCE,
+            "reconciliation_policy": ("the route fails closed with a typed "
+                                      "ModelIntegrity error rather than "
+                                      "serving a probability whose factor "
+                                      "breakdown does not sum to it"),
             "prob_delta_note": ("group values sum exactly in log-odds; probability "
                                 "deltas do NOT sum through the logistic link"),
             "groups": groups,
@@ -1040,7 +1399,475 @@ def predict():
                      "availability_share": _num(away.avail_share, 3)},
         },
         "limitations": limitations,
+    }
+
+
+def _reconciliation_residual(total_lo, p_served):
+    """abs(sigmoid(sum of contributions) - the probability actually served).
+
+    THE DECISION (task 2), stated here because it is the kind of choice a
+    future reader will want argued rather than asserted: a reconciliation
+    failure FAILS CLOSED with a typed 503, it does not return the probability
+    with the explanation suppressed.
+
+    Why. The two quantities come from two independent copies of the model. The
+    probability comes from the pickled sklearn pipeline; the contributions come
+    from `coefficients`, `intercept`, `scaler_mean` and `scaler_scale` in
+    metadata.json, plus the Platt slope. The identity is exact arithmetic for a
+    standardised linear model, so it cannot fail because of rounding at 1e-6,
+    and it cannot fail because of anything in the request body: there is no
+    input a caller can send that breaks it. It fails only when the two copies
+    are not the same model, which means a corrupt, half-written or edited
+    bundle.
+
+    In that state, "suppress the explanation and flag it" assumes the pickle is
+    the trustworthy one and the metadata is the broken one. Nothing establishes
+    that. The pickle is equally likely to be the stale half, in which case the
+    probability is the wrong number and the suppressed explanation was the
+    honest one. Returning the probability would publish a figure of unknown
+    provenance from a product whose entire claim is that the number and its
+    reasons are the same arithmetic.
+
+    It is also the consistent choice. bundle.py already refuses to START on a
+    feature-count or feature-name mismatch between the model and the spec. This
+    is the same class of defect, caught numerically instead of structurally, so
+    it gets the same answer rather than a softer one. 503 rather than 500
+    because it is a deployment condition that a rebuilt bundle fixes, which is
+    how ModelNotLoaded is already reported, and /api/health runs the identical
+    check on its probe matchup, so a monitor sees it before a user does.
+
+    The cost is accepted explicitly: an artifact this broken serves nothing
+    rather than something. That is the correct trade for a tool whose output is
+    a claim about a real game.
+    """
+    try:
+        return abs(sigmoid(float(total_lo)) - float(p_served))
+    except (TypeError, ValueError, OverflowError):
+        return float("inf")
+
+
+@app.route("/api/predict", methods=["POST"])
+def predict():
+    try:
+        b = get_bundle()
+    except BundleError as e:
+        return _err("ModelNotLoaded", str(e), 503)
+
+    data = request.get_json(silent=True)
+    if data is None:
+        data = {}
+    if not isinstance(data, dict):
+        return _err("BadRequest", "the request body must be a JSON object", 400)
+
+    try:
+        return _emit(_predict_payload(b, data))
+    except ApiError as e:
+        return _err(e.code, e.message, e.status)
+
+
+# ---------------------------------------------------------------------------
+# Batch predict.
+# ---------------------------------------------------------------------------
+# The bundle is resident and one prediction measures about 2ms, so "show me
+# tonight's whole slate" costs the client N round trips for work the server
+# could do in one. Two reviewers asked for this independently.
+#
+# The shape, in full:
+#
+#   POST /api/predict/batch
+#   {"matchups": [{"homeTeam": "bos", "awayTeam": "lal",
+#                  "gameDate": "2026-11-18",            (optional)
+#                  "overrides": {"homeUnavailable": [], (optional)
+#                                "awayUnavailable": []}}, ...]}
+#
+#   A bare JSON array of the same objects is also accepted, because that is
+#   what half of callers will send.
+#
+#   200 {"count": n, "ok_count": k, "error_count": n-k, "max_matchups": 32,
+#        "results": [{"index": 0, "ok": true, "request": {...},
+#                     "summary": {...}, "prediction": {<the /api/predict body>}},
+#                    {"index": 1, "ok": false, "request": {...},
+#                     "error": {"code": ..., "message": ..., "status": ...,
+#                               "request_id": ...}}]}
+#
+# PER-ITEM errors are the whole point: one unknown team code or one fully
+# marked-out roster must not cost the caller the other 31 answers. The HTTP
+# status therefore describes the BATCH, not the items. A 4xx comes back only
+# when the envelope itself is unusable (not an object or array, no matchups
+# key, empty, or past the cap), because in that case there is nothing to
+# answer. Every item result carries the same typed code the single route would
+# have returned for that matchup, with the status it would have carried.
+#
+# Validation is not re-implemented here. Each item goes through
+# _predict_payload(), so the team-code check, the overrides type checks, the
+# 40-per-side cap, the gameDate parse, the degenerate-roster 422, the
+# out-of-support labelling and the fail-closed reconciliation gate are the same
+# code, by construction and not by review.
+
+#: The one accepted key for the array, when the body is an object.
+BATCH_KEY = "matchups"
+
+#: Echoed request fields are truncated to this, so a 60KB string in homeTeam
+#: cannot be reflected back 32 times inside a response.
+BATCH_ECHO_CHARS = 16
+
+
+def _batch_error(code, message, status, request_id=None):
+    return {"code": code, "message": message, "status": int(status),
+            "request_id": request_id or uuid.uuid4().hex[:12]}
+
+
+def _echo_request(item):
+    """The identifying fields of one request item, bounded and normalised.
+
+    Echoed so a caller holding 32 results does not have to zip them back
+    against its own request to know which is which. `index` already does that,
+    but a human reading the response needs the codes.
+    """
+    if not isinstance(item, dict):
+        return {"homeTeam": None, "awayTeam": None, "gameDate": None}
+    gd = item.get("gameDate")
+    if isinstance(gd, str):
+        gd_out = gd[:64]
+    elif isinstance(gd, (int, float)) and not isinstance(gd, bool):
+        gd_out = str(gd)
+    else:
+        gd_out = None
+    out = {"homeTeam": None, "awayTeam": None, "gameDate": gd_out}
+    for key in ("homeTeam", "awayTeam"):
+        code = _team_code(item.get(key))
+        out[key] = code[:BATCH_ECHO_CHARS] if code else None
+    return out
+
+
+def _batch_summary(payload):
+    """The handful of fields a slate view actually renders, lifted to the top.
+
+    The full single-matchup body is still returned under `prediction`; this is
+    so a caller ranking 32 matchups does not have to walk 32 full payloads to
+    read 32 probabilities.
+    """
+    prob = payload.get("probability") or {}
+    matchup = payload.get("matchup") or {}
+    groups = (payload.get("explanation") or {}).get("groups") or []
+    top = groups[0] if groups else None
+    return {
+        "home_team": (matchup.get("home") or {}).get("full_name"),
+        "away_team": (matchup.get("away") or {}).get("full_name"),
+        "home_probability": prob.get("home"),
+        "away_probability": prob.get("away"),
+        "favored_side": prob.get("favored_side"),
+        "favored_team": prob.get("favored_team"),
+        "favored_probability": prob.get("favored_probability"),
+        "confidence_tier": prob.get("confidence_tier"),
+        "calibrated": prob.get("calibrated"),
+        "extrapolated": prob.get("extrapolated"),
+        "is_toss_up": prob.get("is_toss_up"),
+        "top_factor": (None if top is None else
+                       {"id": top.get("id"), "label": top.get("label"),
+                        "logodds": top.get("logodds"),
+                        "favors": top.get("favors")}),
+    }
+
+
+def _batch_items(data):
+    """The item list, or an ApiError describing why the envelope is unusable."""
+    if isinstance(data, list):
+        items = data
+    elif isinstance(data, dict):
+        if BATCH_KEY not in data:
+            raise ApiError("BadRequest",
+                           'the request body must carry a "' + BATCH_KEY
+                           + '" array of matchup objects, or be a bare JSON '
+                             'array of them', 400)
+        items = data.get(BATCH_KEY)
+        if not isinstance(items, list):
+            raise ApiError("BadRequest",
+                           '"' + BATCH_KEY + '" must be a JSON array of '
+                           'matchup objects', 400)
+    else:
+        raise ApiError("BadRequest",
+                       'the request body must be a JSON object with a "'
+                       + BATCH_KEY + '" array, or a bare JSON array', 400)
+    if not items:
+        raise ApiError("BadRequest",
+                       "this batch carries no matchups; send at least one", 400)
+    if len(items) > MAX_BATCH_MATCHUPS:
+        raise ApiError("BatchTooLarge",
+                       "this batch carries " + str(len(items))
+                       + " matchups and the limit is "
+                       + str(MAX_BATCH_MATCHUPS)
+                       + "; split it into smaller requests", 400)
+    return items
+
+
+@app.route("/api/predict/batch", methods=["POST"])
+def predict_batch():
+    try:
+        b = get_bundle()
+    except BundleError as e:
+        return _err("ModelNotLoaded", str(e), 503)
+
+    data = request.get_json(silent=True)
+    if data is None:
+        return _err("BadRequest",
+                    'the request body must be JSON: an object with a "'
+                    + BATCH_KEY + '" array, or a bare JSON array of matchups',
+                    400)
+    try:
+        items = _batch_items(data)
+    except ApiError as e:
+        return _err(e.code, e.message, e.status)
+
+    results = []
+    ok_count = 0
+    for i, item in enumerate(items):
+        entry = {"index": i, "ok": False, "request": _echo_request(item)}
+        if not isinstance(item, dict):
+            entry["error"] = _batch_error(
+                "BadRequest", "each matchup must be a JSON object; item "
+                + str(i) + " is a " + type(item).__name__, 400)
+            results.append(entry)
+            continue
+        try:
+            payload = _predict_payload(b, item)
+        except ApiError as exc:
+            entry["error"] = _batch_error(exc.code, exc.message, exc.status)
+            results.append(entry)
+            continue
+        except Exception as exc:              # noqa: BLE001 - see below
+            # A bug on one item must not take the batch down with it: the other
+            # 31 answers are still correct and still useful. The traceback goes
+            # to the log under a request id, exactly as the global 500 handler
+            # does, and the item carries the id so the two can be joined.
+            rid = uuid.uuid4().hex[:12]
+            sys.stderr.write("ERROR " + rid + " batch item " + str(i) + "\n"
+                             + "".join(traceback.format_exception(
+                                 type(exc), exc, exc.__traceback__)))
+            sys.stderr.flush()
+            entry["error"] = _batch_error(
+                "InternalError", "this matchup failed; the details are in the "
+                "server log under this request id", 500, rid)
+            results.append(entry)
+            continue
+        entry["ok"] = True
+        entry["summary"] = _batch_summary(payload)
+        entry["prediction"] = payload
+        ok_count += 1
+        results.append(entry)
+
+    return _emit({
+        "count": len(results),
+        "ok_count": ok_count,
+        "error_count": len(results) - ok_count,
+        "max_matchups": MAX_BATCH_MATCHUPS,
+        "max_content_bytes": MAX_CONTENT_BYTES,
+        "order": ("results are in request order, and each carries the index of "
+                  "the item it answers"),
+        "status_policy": ("200 means the batch was accepted, not that every "
+                          "item succeeded; branch on the per-item ok flag and "
+                          "read the per-item error code, which is the same "
+                          "code POST /api/predict would have returned for that "
+                          "matchup"),
+        "results": results,
     })
+
+
+# ---------------------------------------------------------------------------
+# Read-only routes over two artifacts that do not exist yet.
+# ---------------------------------------------------------------------------
+# A realized backtest track record (accuracy, log loss, calibration, biggest
+# misses, accuracy by confidence tier) and a probability-interval or
+# bucket-coverage table are being added to the build by separate work. Neither
+# is in any bundle on disk today and every bundle built before they land will
+# never carry them, so the ONLY contract these routes can safely offer is:
+#
+#   * find the artifact under any of the plausible names, as a file in the
+#     bundle directory or as a top-level key in metrics.json (see bundle.py)
+#   * pass the payload through UNTOUCHED, so whatever shape the producer chose
+#     is what the client receives, with no field renamed and none dropped
+#   * additionally lift the handful of fields that can be recognised by name
+#     into a `summary` block, so a client can render something without knowing
+#     the producer's exact spelling. Every field there may be null.
+#   * return 200 with available=false and a reason when the bundle has none of
+#     it. An older bundle is a normal condition, not an error, and a UI should
+#     hide a panel rather than show a failure.
+#
+# What was ASSUMED about the shapes, stated so it can be checked against the
+# real artifacts when they land, and so a mismatch is a one-line fix here:
+#   1. Both artifacts are JSON objects at the top level. A top-level ARRAY is
+#      also handled: it is passed through and the summary is left null.
+#   2. Nothing in them is required. Every recognised key is optional and a
+#      missing one yields null rather than an error.
+#   3. Recognised spellings are listed in _TRACK_RECORD_FIELDS and
+#      _COVERAGE_FIELDS below. Unrecognised keys are NOT dropped; they are in
+#      the raw payload.
+#   4. Values may be nested one level inside a container such as "summary",
+#      "overall", "totals" or "headline", which is why _dig looks there too.
+#   5. The payloads are small, in the kilobytes. A payload past
+#      MAX_ARTIFACT_BYTES (a per-game ledger, say) is summarised and the raw
+#      body is withheld with a reason rather than streamed to a browser.
+#   6. These routes are READ ONLY and never write to the bundle.
+
+#: Containers a summary figure might be nested inside.
+_ARTIFACT_CONTAINERS = ("summary", "overall", "totals", "headline", "realized",
+                        "all", "aggregate", "metrics")
+
+#: canonical name -> accepted spellings, in preference order.
+_TRACK_RECORD_FIELDS = {
+    "n": ("n", "n_games", "n_predictions", "count", "games", "resolved"),
+    "accuracy": ("accuracy", "realized_accuracy", "acc", "hit_rate",
+                 "win_rate"),
+    "log_loss": ("log_loss", "logloss", "realized_log_loss", "nll"),
+    "brier": ("brier", "brier_score", "realized_brier"),
+    "ece": ("ece", "calibration_error", "expected_calibration_error"),
+    "baseline_accuracy": ("baseline_accuracy", "always_home", "baseline",
+                          "always_home_accuracy"),
+    "window_start": ("window_start", "since", "start", "start_date", "from",
+                     "first_game"),
+    "window_end": ("window_end", "through", "end", "end_date", "to",
+                   "last_game"),
+    "by_confidence_tier": ("by_confidence_tier", "by_tier", "tiers",
+                           "accuracy_by_tier", "confidence_tiers",
+                           "realized_by_tier"),
+    "biggest_misses": ("biggest_misses", "worst_misses", "misses",
+                       "largest_errors", "worst", "biggest_errors"),
+    "calibration": ("calibration", "reliability", "reliability_bins", "bins",
+                    "calibration_bins"),
+}
+
+#: canonical name -> accepted spellings, in preference order.
+_COVERAGE_FIELDS = {
+    "n": ("n", "n_games", "count", "games"),
+    "buckets": ("buckets", "bins", "rows", "table", "coverage_by_bucket",
+                "bucket_coverage"),
+    "nominal_level": ("nominal_level", "level", "nominal", "nominal_coverage",
+                      "confidence", "alpha"),
+    "observed_coverage": ("observed_coverage", "coverage", "realized_coverage",
+                          "empirical_coverage"),
+    "method": ("method", "interval_method", "basis", "estimator"),
+    "validated": ("validated", "gate_passed", "passes", "ok", "coverage_ok"),
+    "window_start": ("window_start", "since", "start", "start_date", "from"),
+    "window_end": ("window_end", "through", "end", "end_date", "to"),
+}
+
+#: A payload larger than this is summarised rather than served whole.
+MAX_ARTIFACT_BYTES = 2 * 1024 * 1024
+
+
+def _dig(obj, names):
+    """First value found under any of `names`, at the top level or one down."""
+    if not isinstance(obj, dict):
+        return None
+    for n in names:
+        if obj.get(n) is not None:
+            return obj[n]
+    for c in _ARTIFACT_CONTAINERS:
+        inner = obj.get(c)
+        if isinstance(inner, dict):
+            for n in names:
+                if inner.get(n) is not None:
+                    return inner[n]
+    return None
+
+
+def _artifact_summary(payload, fields):
+    """{canonical: value or None} over the spellings this code recognises."""
+    return {canon: _dig(payload, names) for canon, names in fields.items()}
+
+
+def _artifact_size(payload):
+    """Serialised size in bytes, or None when it cannot be measured."""
+    try:
+        return len(json.dumps(payload, default=str))
+    except (TypeError, ValueError):
+        return None
+
+
+def _artifact_response(b, kind, filenames, metrics_keys, fields, include):
+    """One read-only artifact, present or absent, always as a 200 body."""
+    source, payload = b.find_extra(filenames, metrics_keys)
+    problems = b.extra_problems(filenames)
+    looked_for = {"files": list(filenames), "metrics_keys": list(metrics_keys)}
+
+    if payload is None:
+        if problems:
+            state, reason = "unreadable", (
+                "this bundle carries the " + kind + " artifact but it could "
+                "not be read: " + "; ".join(str(p) for p in problems))
+        else:
+            state, reason = "absent", (
+                "build " + str(b.build_id) + " does not carry a " + kind
+                + " artifact. Bundles built before that artifact existed never "
+                  "will, which is expected and not an error.")
+        return {
+            "kind": kind, "available": False, "state": state,
+            "build_id": b.build_id, "source": None, "reason": reason,
+            "looked_for": looked_for, "problems": problems,
+            "summary": {canon: None for canon in fields},
+            "artifact": None,
+            "read_only": True,
+        }
+
+    size = _artifact_size(payload)
+    oversized = bool(size is not None and size > MAX_ARTIFACT_BYTES)
+    body = {
+        "kind": kind, "available": True, "state": "present",
+        "build_id": b.build_id, "source": source, "reason": None,
+        "looked_for": looked_for, "problems": problems,
+        "keys_present": (sorted(payload) if isinstance(payload, dict)
+                         else None),
+        "top_level_type": type(payload).__name__,
+        "summary": (_artifact_summary(payload, fields)
+                    if isinstance(payload, dict)
+                    else {canon: None for canon in fields}),
+        "summary_note": ("every field here is optional and may be null: it is "
+                         "lifted from the artifact by recognising a key name, "
+                         "and the artifact itself is served unchanged under "
+                         "`artifact`"),
+        "artifact_bytes": size,
+        "read_only": True,
+    }
+    if include == "summary":
+        body["artifact"] = None
+        body["artifact_omitted"] = "the caller asked for include=summary"
+    elif oversized:
+        body["artifact"] = None
+        body["artifact_omitted"] = (
+            "the artifact is " + str(size) + " bytes, past the "
+            + str(MAX_ARTIFACT_BYTES) + " byte limit for this route; read it "
+            "from the bundle directly")
+    else:
+        body["artifact"] = payload
+        body["artifact_omitted"] = None
+    return body
+
+
+def _artifact_include():
+    want = str(request.args.get("include", "")).strip().lower()
+    return "summary" if want in ("summary", "meta", "none") else "full"
+
+
+@app.route("/api/track-record", methods=["GET"])
+def track_record():
+    try:
+        b = get_bundle()
+    except BundleError as e:
+        return _err("ModelNotLoaded", str(e), 503)
+    return _emit(_artifact_response(b, "track_record", TRACK_RECORD_FILES,
+                                    TRACK_RECORD_KEYS, _TRACK_RECORD_FIELDS,
+                                    _artifact_include()))
+
+
+@app.route("/api/coverage", methods=["GET"])
+def coverage():
+    try:
+        b = get_bundle()
+    except BundleError as e:
+        return _err("ModelNotLoaded", str(e), 503)
+    return _emit(_artifact_response(b, "coverage", COVERAGE_FILES,
+                                    COVERAGE_KEYS, _COVERAGE_FIELDS,
+                                    _artifact_include()))
 
 
 @app.route("/", methods=["GET"])
@@ -1050,12 +1877,33 @@ def root():
     # HTML 405. This is the cheapest API documentation there is.
     return _emit({"service": "NBA Game Predictor API",
                     "endpoints": ["/api/health", "/api/model", "/api/teams",
-                                  "/api/predict"],
-                    "routes": [{"path": "/api/health", "methods": ["GET"]},
-                               {"path": "/api/model", "methods": ["GET"]},
-                               {"path": "/api/teams", "methods": ["GET"]},
-                               {"path": "/api/predict", "methods": ["POST"]}],
-                    "max_content_bytes": MAX_CONTENT_BYTES})
+                                  "/api/predict", "/api/predict/batch",
+                                  "/api/track-record", "/api/coverage"],
+                    "routes": [
+                        {"path": "/api/health", "methods": ["GET"],
+                         "note": ("proves the model can predict by running one "
+                                  "fixed matchup through the serving path; "
+                                  "?probe=fresh forces a new run")},
+                        {"path": "/api/model", "methods": ["GET"]},
+                        {"path": "/api/teams", "methods": ["GET"]},
+                        {"path": "/api/predict", "methods": ["POST"],
+                         "note": "one matchup"},
+                        {"path": "/api/predict/batch", "methods": ["POST"],
+                         "note": ('{"matchups": [...]} or a bare array, up to '
+                                  + str(MAX_BATCH_MATCHUPS) + " items, with "
+                                  "per-item errors and results in request "
+                                  "order")},
+                        {"path": "/api/track-record", "methods": ["GET"],
+                         "note": ("realized backtest record if this bundle "
+                                  "carries one; 200 with available=false when "
+                                  "it does not")},
+                        {"path": "/api/coverage", "methods": ["GET"],
+                         "note": ("probability-interval or bucket-coverage "
+                                  "table if this bundle carries one; 200 with "
+                                  "available=false when it does not")},
+                    ],
+                    "max_content_bytes": MAX_CONTENT_BYTES,
+                    "max_batch_matchups": MAX_BATCH_MATCHUPS})
 
 
 # Eager validation, at IMPORT, below the routes. Under
