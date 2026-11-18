@@ -11,6 +11,15 @@ const clone = (x) => JSON.parse(JSON.stringify(x));
 /** One group out of the captured payload, by id. */
 const group = (id) => sample.explanation.groups.find((g) => g.id === id);
 
+/**
+ * How the panel writes one contribution, spoken and in the table. Three
+ * decimals and the sign words are the component's contract; the numbers they
+ * are applied to come out of the captured payload, so a regenerated fixture
+ * moves these expectations with it instead of breaking them.
+ */
+const spoken = ({ logodds: n }) => `${n > 0 ? 'plus' : 'minus'} ${Math.abs(n).toFixed(3)} log-odds`;
+const signed = ({ logodds: n }) => `${n > 0 ? '+' : ''}${n.toFixed(3)}`;
+
 /** The payload with a schedule actually loaded, which the fixture does not have. */
 function measuredSchedule(p) {
   ['home', 'away'].forEach((side) => {
@@ -63,12 +72,15 @@ describe('the contribution chart has a text equivalent', () => {
     renderPanel(false);
     const charts = screen.getAllByRole('img');
     const names = charts.map((c) => c.getAttribute('aria-label'));
-    expect(names).toContain('Team strength (Elo): minus 0.091 log-odds, favours Denver Nuggets');
-    expect(names).toContain('Rotation depth and shape: plus 0.067 log-odds, '
+    expect(names).toContain(`Team strength (Elo): ${spoken(group('team_strength'))}, `
+      + 'favours Denver Nuggets');
+    expect(names).toContain(`Rotation depth and shape: ${spoken(group('rotation_shape'))}, `
       + 'favours Boston Celtics');
-    // And the numbers are the payload's, not this test's idea of them.
-    expect(group('team_strength').logodds).toBeCloseTo(-0.0909, 4);
-    expect(group('rotation_shape').logodds).toBeCloseTo(0.0667, 4);
+    // The direction word is the half a reader could be misled by, so the sign
+    // that produced it is pinned rather than the value retyped: a negative
+    // contribution has to say minus and name the away team.
+    expect(group('team_strength').logodds).toBeLessThan(0);
+    expect(group('rotation_shape').logodds).toBeGreaterThan(0);
   });
 
   test('the same data can be read as a table', () => {
@@ -77,8 +89,8 @@ describe('the contribution chart has a text equivalent', () => {
     const table = screen.getByRole('table', { name: /factor contributions in log-odds/i });
     expect(table).toBeInTheDocument();
     expect(screen.getByRole('rowheader', { name: /Team strength/ })).toBeInTheDocument();
-    expect(screen.getByText('-0.091')).toBeInTheDocument();
-    expect(screen.getByText('+0.067')).toBeInTheDocument();
+    expect(screen.getByText(signed(group('team_strength')))).toBeInTheDocument();
+    expect(screen.getByText(signed(group('rotation_shape')))).toBeInTheDocument();
   });
 
   test('the meaning of the sign is static text, not a hover-only tooltip', () => {

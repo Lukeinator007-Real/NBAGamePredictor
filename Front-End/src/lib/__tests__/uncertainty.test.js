@@ -5,6 +5,39 @@ import {
 import sample from '../samplePrediction';
 
 /**
+ * The ddof=1 standard error of the mean of n per-season figures, as a window.
+ *
+ * A predict body serves `holdout_per_season` COMPACT: one object per metric
+ * carrying min, max, pooled and season_mean. The per-season rows themselves
+ * are only on /api/model, so the exact standard error cannot be recomputed
+ * from this payload. What the compact block does determine is a range, because
+ * n values with a known min, a known max and a known mean cannot have an
+ * arbitrary spread: one value sits on min and one on max by definition, and
+ * each of the rest is somewhere inside [min, max], so the sum of squared
+ * deviations is smallest when they all sit on the mean and largest when they
+ * sit at whichever end is further from it.
+ *
+ * Every input is read out of the artifact, so a regenerated fixture moves the
+ * window with it.
+ */
+function semBounds({ min, max, season_mean: mean, n_seasons: n }) {
+  const sem = (sumSq) => Math.sqrt(sumSq / (n - 1)) / Math.sqrt(n);
+  const dMin = (min - mean) ** 2;
+  const dMax = (max - mean) ** 2;
+  const rest = n - 2;
+  if (rest <= 0) {
+    const exact = sem(dMin + dMax);
+    return { lo: exact, hi: exact };
+  }
+  // The mean of whatever is left once one value is at min and one is at max.
+  const restMean = (n * mean - min - max) / rest;
+  return {
+    lo: sem(dMin + dMax + rest * (restMean - mean) ** 2),
+    hi: sem(dMin + dMax + rest * Math.max(dMin, dMax)),
+  };
+}
+
+/**
  * The rule under test is the ordinary one: quote the uncertainty to one
  * significant figure and the figure to the same decimal place. Before this
  * existed the panel printed four decimals of every holdout metric against
@@ -62,7 +95,29 @@ describe('reading the served blocks', () => {
   test('the uncertainty block is found under meta on a prediction payload', () => {
     const u = readUncertainty(sample);
     expect(u.method).toBe('between_season');
-    expect(seFor(u, 'log_loss')).toBeCloseTo(0.010133, 6);
+    // Derived from the fixture rather than hardcoded. The literal that used to
+    // sit here was 0.010133, which matches neither the ddof=1 nor the ddof=0
+    // standard error of the mean, and it survived only because nothing
+    // recomputed it. The served value is 0.0101597, which two independently
+    // written modules agree on (nba/api/uncertainty.py and
+    // nba/release.py::season_mean_se), so the literal was the thing that was
+    // wrong.
+    //
+    // First, the lookup this test is named for: on a predict body the block
+    // sits under `meta` rather than at the root, and the metric is read by
+    // name out of `standard_errors`.
+    const served = sample.meta.holdout_uncertainty.standard_errors.log_loss;
+    expect(seFor(u, 'log_loss')).toBe(served);
+    // Then the check the old literal was there to make: that the served number
+    // really is the season-to-season standard error of the mean of the
+    // per-season log losses. An earlier attempt mapped over
+    // `meta.holdout_per_season`, which throws, because a predict body serves
+    // that block compact as an object and only /api/model carries the rows. So
+    // the rows cannot be recomputed here; the window they allow can, and the
+    // served value has to sit inside it. See semBounds above.
+    const { lo, hi } = semBounds(sample.meta.holdout_per_season.spread.log_loss);
+    expect(served).toBeGreaterThanOrEqual(lo);
+    expect(served).toBeLessThanOrEqual(hi);
   });
 
   test('it is also found at the root, which is where /api/model puts it', () => {
@@ -78,11 +133,13 @@ describe('reading the served blocks', () => {
   });
 
   test('the accuracy interval comes back as two bounds, not a plus or minus', () => {
+    const servedCi = sample.meta.holdout_uncertainty.accuracy_interval;
     const ci = accuracyInterval(readUncertainty(sample));
-    expect(ci).toEqual({ lo: 0.6475, hi: 0.674, level: 0.95 });
+    expect(ci).toEqual({ lo: servedCi.lo, hi: servedCi.hi, level: servedCi.level });
     // Wilson is asymmetric about the point estimate, which is the reason it is
     // rendered as bounds.
-    expect(0.6609 - ci.lo).not.toBeCloseTo(ci.hi - 0.6609, 6);
+    const point = sample.meta.holdout.accuracy;
+    expect(point - ci.lo).not.toBeCloseTo(ci.hi - point, 6);
   });
 
   test('an inverted or half-built interval is refused', () => {
@@ -93,11 +150,18 @@ describe('reading the served blocks', () => {
 
 describe('the per-season spread', () => {
   test('the ECE range and the pooled figure both come through', () => {
+    // Read out of the fixture, not retyped from it. The three literals that
+    // used to be here (min 0.0221, max 0.0512, pooled 0.0148) were a
+    // superseded build's figures: they were measured before the refit, and
+    // nothing moved them when the artifact moved.
+    const served = sample.meta.holdout_per_season.spread.ece;
     const s = spreadFor(readPerSeason(sample), 'ece');
-    expect(s.min).toBe(0.0221);
-    expect(s.max).toBe(0.0512);
-    expect(s.pooled).toBe(0.0148);
-    expect(s.nSeasons).toBe(4);
+    expect(s.min).toBe(served.min);
+    expect(s.max).toBe(served.max);
+    expect(s.pooled).toBe(served.pooled);
+    expect(s.seasonMean).toBe(served.season_mean);
+    expect(s.nSeasons).toBe(served.n_seasons);
+    expect(s.min).toBeLessThan(s.max);
     // The fact that makes this worth rendering at all.
     expect(s.seasonMean / s.pooled).toBeGreaterThan(2);
   });

@@ -2,6 +2,14 @@ import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import CopySummaryButton from '../CopySummaryButton';
 import sample from '../../lib/samplePrediction';
+import { wholePercentPair } from '../../lib/predictionFields';
+
+/**
+ * The two percentages as the page rounds them, read out of the generated
+ * fixture rather than retyped from it. A hand-maintained copy of a served
+ * value is the drift this fixture change closed.
+ */
+const WHOLE = wholePercentPair(sample.probability.home, sample.probability.away);
 
 /** Replace navigator.clipboard, which jsdom does not provide. */
 function withClipboard(writeText) {
@@ -23,7 +31,8 @@ describe('copy summary as text', () => {
 
     expect(writeText).toHaveBeenCalledTimes(1);
     const text = writeText.mock.calls[0][0];
-    expect(text).toMatch(/Boston Celtics 48% at home against Denver Nuggets 52%/);
+    expect(text).toContain(`Boston Celtics ${WHOLE.home}% at home against `
+      + `Denver Nuggets ${WHOLE.away}%`);
     expect(text).toMatch(/No injury or lineup news is in this/);
     expect(text).toMatch(/Team and roster data/);
     expect(text).toMatch(/betting advice/);
@@ -38,7 +47,7 @@ describe('copy summary as text', () => {
     fireEvent.click(screen.getByRole('button', { name: /copy summary as text/i }));
 
     const area = await screen.findByLabelText(/prediction summary, ready to copy/i);
-    expect(area.value).toMatch(/Boston Celtics 48% at home/);
+    expect(area.value).toContain(`Boston Celtics ${WHOLE.home}% at home`);
     expect(screen.getByText(/would not let the page write to the clipboard/))
       .toBeInTheDocument();
   });

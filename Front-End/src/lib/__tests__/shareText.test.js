@@ -1,9 +1,24 @@
 import { shareSummary } from '../shareText';
 import sample from '../samplePrediction';
+import { wholePercentPair } from '../predictionFields';
 import { withProbability } from '../../testUtils/prediction';
 
 const clone = (x) => JSON.parse(JSON.stringify(x));
 const NEWLINE = String.fromCharCode(10);
+
+/**
+ * The served figures, read out of the generated fixture rather than retyped.
+ * `samplePrediction` comes from a captured POST /api/predict body, and a
+ * second hand-maintained copy of a server value is exactly the drift this
+ * fixture change closed.
+ *
+ * The percentages the summary prints are whole, through the same rule the page
+ * uses, and the aggregate accuracy keeps its tenth. Those two rounding rules
+ * are the contract; the numbers they are applied to are the artifact's.
+ */
+const H = sample.meta.holdout;
+const WHOLE = wholePercentPair(sample.probability.home, sample.probability.away);
+const pct = (v) => `${(v * 100).toFixed(1)}%`;
 
 /** The captured matchup with a clear home favourite instead of a toss-up. */
 const favoured = (p) => withProbability(0.62)(p);
@@ -22,7 +37,8 @@ describe('the pasteable summary', () => {
     // so a pasted summary named a pick and then said underneath that the model
     // was barely separating the two teams.
     const text = shareSummary(sample);
-    expect(text).toMatch(/^Boston Celtics 48% at home against Denver Nuggets 52%/);
+    expect(text.split(NEWLINE)[0])
+      .toBe(`Boston Celtics ${WHOLE.home}% at home against Denver Nuggets ${WHOLE.away}%`);
     expect(text.split(NEWLINE)).toContain('Toss-up');
     expect(text).not.toMatch(/Toss-up: /);
     expect(text).toMatch(/close to an even split/);
@@ -30,10 +46,18 @@ describe('the pasteable summary', () => {
 
   test('it carries the bolded no-news line the page puts under the number', () => {
     // It carried the accuracy figure and dropped this, which made the pasted
-    // version more confident than the screen it came from.
+    // version more confident than the screen it came from. Both halves are
+    // asserted here, because the point is that the qualifier travels WITH the
+    // figure and not that either exists on its own.
+    //
+    // The figure's sentence is the corrected one. This assertion used to read
+    // `called 66.1% of games it had never seen`, which is the claim that was
+    // deliberately removed this batch: the holdout games are inside the
+    // shipped weights' training data, so the model had in fact seen them. The
+    // describe block below pins that the retired wording stays gone.
     const text = shareSummary(sample);
     expect(text).toMatch(/No injury or lineup news is in this/);
-    expect(text).toMatch(/called 66.1% of games it had never seen/);
+    expect(text).toContain(`the model called ${pct(H.accuracy)} of games correctly`);
   });
 
   test('carries the date the team data stops on, so the figures cannot travel alone', () => {
@@ -104,11 +128,12 @@ describe('the share text does not claim the model never saw those games', () => 
 
   test('it says the figure is a backtest scored before the refit', () => {
     const text = shareSummary(sample);
-    expect(text).toMatch(/Backtest: the model called 66\.1% of games correctly/);
+    expect(text).toContain(`Backtest: the model called ${pct(H.accuracy)} of games correctly`);
     expect(text).toMatch(/scored one season at a time before the shipped version was refitted/);
   });
 
   test('the always-home baseline still travels with it', () => {
-    expect(shareSummary(sample)).toContain('Always picking the home team gets 55.3%.');
+    expect(shareSummary(sample))
+      .toContain(`Always picking the home team gets ${pct(H.always_home)}.`);
   });
 });

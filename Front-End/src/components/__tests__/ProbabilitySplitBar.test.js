@@ -2,12 +2,21 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import ProbabilitySplitBar from '../ProbabilitySplitBar';
 import sample from '../../lib/samplePrediction';
-import { leanWord, isTossUp } from '../../lib/predictionFields';
+import { leanWord, isTossUp, wholePercentPair } from '../../lib/predictionFields';
 import { withProbability } from '../../testUtils/prediction';
 import { CHART_INK } from '../../theme';
 
 const colors = { home: '#007A33', away: '#0E2240' };
 const clone = (x) => JSON.parse(JSON.stringify(x));
+
+/**
+ * The served figures, read out of the generated fixture rather than retyped
+ * from it. A second hand-maintained copy of a server value is the drift this
+ * fixture change closed. The whole-percentage rule and the baseline's single
+ * decimal are the component's contract; the numbers are the artifact's.
+ */
+const WHOLE = wholePercentPair(sample.probability.home, sample.probability.away);
+const BASE_PCT = `${(sample.meta.baseline_always_home * 100).toFixed(1)}%`;
 
 /**
  * `sample` is now a real captured payload, and the captured matchup (Boston at
@@ -142,14 +151,15 @@ describe('the chart has a text alternative', () => {
     const chart = screen.getByRole('img');
     const name = chart.getAttribute('aria-label');
     expect(name).toMatch(/Win probability bar/);
-    expect(name).toMatch(/Home, Boston Celtics, 48 percent/);
-    expect(name).toMatch(/Away, Denver Nuggets, 52 percent/);
-    expect(name).toMatch(/baseline 55.3 percent/);
+    expect(name).toContain(`Home, Boston Celtics, ${WHOLE.home} percent`);
+    expect(name).toContain(`Away, Denver Nuggets, ${WHOLE.away} percent`);
+    expect(name).toContain(`baseline ${BASE_PCT.replace('%', ' percent')}`);
   });
 
   test('the baseline is also visible text, not only an aria-label', () => {
     renderBar();
-    expect(screen.getByText(/Always picking the home team wins 55.3%/)).toBeInTheDocument();
+    expect(screen.getByText(`Always picking the home team wins ${BASE_PCT}`, { exact: false }))
+      .toBeInTheDocument();
   });
 
   test('the baseline figure appears once in words, not three times', () => {
@@ -159,14 +169,15 @@ describe('the chart has a text alternative', () => {
     // outside the drawing.
     const { container } = renderBar();
     expect(container.querySelectorAll('svg text')).toHaveLength(0);
-    expect(screen.getAllByText(/55\.3%/)).toHaveLength(1);
+    expect(screen.getAllByText(BASE_PCT, { exact: false })).toHaveLength(1);
   });
 });
 
 describe('the card says each thing once', () => {
   test('the frequency sentence and the baseline sentence are one paragraph', () => {
     renderBar();
-    const line = screen.getByText(/Always picking the home team wins 55.3%/);
+    const line = screen.getByText(`Always picking the home team wins ${BASE_PCT}`,
+      { exact: false });
     expect(line.textContent).toMatch(/If these two played 10 times/);
   });
 

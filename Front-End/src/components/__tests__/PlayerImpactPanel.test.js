@@ -13,6 +13,15 @@ const firstOf = (side) => sample.players.find((p) => p.side === side);
 const rowsOf = (side) => sample.players.filter((p) => p.side === side);
 const rowSum = (side) => rowsOf(side).reduce((s, p) => s + p.contribution, 0);
 
+/**
+ * Each side's rotation rating as the chip prints it. Two decimals is the
+ * component's rule; the figures are the captured payload's.
+ */
+const RATING = {
+  home: sample.rotation.home.talent.toFixed(2),
+  away: sample.rotation.away.talent.toFixed(2),
+};
+
 function renderPanel({ forcedOut, outNames, mutate, fromLink } = {}) {
   const prediction = clone(sample);
   if (mutate) mutate(prediction);
@@ -181,14 +190,16 @@ describe('the rating is the model\'s own number', () => {
   test('the chip shows rotation talent, not the sum of the listed rows', () => {
     renderPanel();
     expect(rowSum('home')).not.toBeCloseTo(sample.rotation.home.talent, 2);
-    expect(screen.getByText('rating 12.10 against 13.93')).toBeInTheDocument();
+    expect(screen.getByText(`rating ${RATING.home} against ${RATING.away}`))
+      .toBeInTheDocument();
     expect(screen.queryByText(`rating ${rowSum('home').toFixed(2)}`)).toBeNull();
   });
 
   test('the row sum is labelled as a partial', () => {
     renderPanel();
     expect(screen.getByText(
-      new RegExp(`12 players listed account for ${rowSum('home').toFixed(2)} of the 12.10 rating`),
+      new RegExp(`${rowsOf('home').length} players listed account for `
+        + `${rowSum('home').toFixed(2)} of the ${RATING.home} rating`),
     )).toBeInTheDocument();
   });
 
@@ -201,8 +212,10 @@ describe('the rating is the model\'s own number', () => {
 
   test('the rating is shown against the other team, so the number has a scale', () => {
     renderPanel();
-    expect(screen.getByText('rating 12.10 against 13.93')).toBeInTheDocument();
-    expect(screen.getByText('rating 13.93 against 12.10')).toBeInTheDocument();
+    expect(screen.getByText(`rating ${RATING.home} against ${RATING.away}`))
+      .toBeInTheDocument();
+    expect(screen.getByText(`rating ${RATING.away} against ${RATING.home}`))
+      .toBeInTheDocument();
   });
 });
 

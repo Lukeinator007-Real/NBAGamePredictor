@@ -2,6 +2,24 @@ import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import App from './App';
 import sample from './lib/samplePrediction';
+import { wholePercentPair } from './lib/predictionFields';
+
+/**
+ * The probability on screen, derived from the fixture instead of typed here.
+ *
+ * `samplePrediction` is generated from a captured POST /api/predict body. The
+ * captured matchup is Boston at home to Denver, which is a toss-up, and these
+ * tests used to look for `58%`: a number from the hand-written fixture that
+ * had drifted from the server and that no served payload has ever carried.
+ * Reading it out of the artifact means the next regeneration moves it rather
+ * than breaking the suite again. `wholePercentPair` is the same rule the page
+ * rounds by, so this is the figure as a reader sees it.
+ *
+ * The team names, the player names and the dates below stay literal: they say
+ * which capture this is, not what the model measured.
+ */
+const WHOLE = wholePercentPair(sample.probability.home, sample.probability.away);
+const HOME_PCT = `${WHOLE.home}%`;
 
 /**
  * A fetch that answers by path.
@@ -60,7 +78,7 @@ test('picking both teams renders the verdict with its date', async () => {
   fireEvent.click(screen.getByRole('option', { name: 'Denver Nuggets' }));
 
   await waitFor(() => expect(predictCalls().length).toBeGreaterThan(0));
-  expect(await screen.findByText('48%')).toBeInTheDocument();
+  expect(await screen.findByText(HOME_PCT)).toBeInTheDocument();
   expect(screen.getByText(/Prediction for Dec 7, 2025/)).toBeInTheDocument();
   expect(screen.getByText('Toss-up')).toBeInTheDocument();
 });
@@ -80,7 +98,9 @@ test('the tabs are wired to a panel', async () => {
 
   fireEvent.click(screen.getByRole('tab', { name: 'Players' }));
   expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', 'tab-1');
-  expect(await screen.findByText('rating 12.10 against 13.93')).toBeInTheDocument();
+  // The rotation ratings as the chip prints them, read out of the fixture.
+  expect(await screen.findByText(`rating ${sample.rotation.home.talent.toFixed(2)} `
+    + `against ${sample.rotation.away.talent.toFixed(2)}`)).toBeInTheDocument();
 });
 
 test('a fast response never shows the progress bar', async () => {
@@ -133,10 +153,11 @@ describe('a changed probability is announced, not only the loading state', () =>
     mockFetchOnce(sample);
     render(<App />);
     pickBosDen();
-    await screen.findByText('48%');
+    await screen.findByText(HOME_PCT);
     const spoken = screen.getAllByRole('status').map((r) => r.textContent).join(' | ');
-    expect(spoken).toMatch(/Boston Celtics 48 percent at home/);
-    expect(spoken).toMatch(/Denver Nuggets 52 percent/);
+    // Spoken as whole percentages, the same two the bar draws.
+    expect(spoken).toContain(`Boston Celtics ${WHOLE.home} percent at home`);
+    expect(spoken).toContain(`Denver Nuggets ${WHOLE.away} percent`);
     // The server's own verdict string. On a toss-up it names nobody, and the
     // live region used to reassemble "word: team" and name one.
     expect(spoken).toMatch(/Toss-up/);
@@ -157,7 +178,7 @@ describe('a changed probability is announced, not only the loading state', () =>
     mockFetchOnce(body);
     render(<App />);
     pickBosDen();
-    await screen.findByText('48%');
+    await screen.findByText(HOME_PCT);
     const spoken = screen.getAllByRole('status').map((r) => r.textContent).join(' | ');
     expect(spoken).toMatch(/extrapolation, not a calibrated probability/);
   });
@@ -169,13 +190,13 @@ describe('a stale prediction cannot sit under a different matchup', () => {
     mockFetchControlled(state);
     render(<App />);
     pickBosDen();
-    expect(await screen.findByText('48%')).toBeInTheDocument();
+    expect(await screen.findByText(HOME_PCT)).toBeInTheDocument();
 
     state.fail = true;
     fireEvent.mouseDown(screen.getByRole('combobox', { name: /home team/i }));
     fireEvent.click(screen.getByRole('option', { name: 'Atlanta Hawks' }));
 
-    await waitFor(() => expect(screen.queryByText('48%')).toBeNull());
+    await waitFor(() => expect(screen.queryByText(HOME_PCT)).toBeNull());
     expect(screen.getByText(/Could not reach the prediction service/)).toBeInTheDocument();
     expect(screen.queryByText('Boston Celtics')).toBeNull();
   });
@@ -185,7 +206,7 @@ describe('a stale prediction cannot sit under a different matchup', () => {
     mockFetchControlled(state);
     render(<App />);
     pickBosDen();
-    expect(await screen.findByText('48%')).toBeInTheDocument();
+    expect(await screen.findByText(HOME_PCT)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('tab', { name: 'Players' }));
     state.fail = true;
@@ -194,7 +215,7 @@ describe('a stale prediction cannot sit under a different matchup', () => {
     await screen.findByText(/Could not reach the prediction service/);
     // Same two teams, one tick out of date, so dimming it is right and
     // blanking it would be a worse answer than the slightly stale one.
-    expect(screen.getByText('48%')).toBeInTheDocument();
+    expect(screen.getByText(HOME_PCT)).toBeInTheDocument();
   });
 });
 
@@ -203,7 +224,7 @@ describe('the override is capped at four absences per side', () => {
     mockFetchOnce(withDeepBench());
     render(<App />);
     pickBosDen();
-    await screen.findByText('48%');
+    await screen.findByText(HOME_PCT);
     fireEvent.click(screen.getByRole('tab', { name: 'Players' }));
 
     const four = ['Payton Pritchard', 'Kristaps Porzingis', 'Al Horford', 'Luke Kornet'];
@@ -225,7 +246,7 @@ describe('the override is capped at four absences per side', () => {
     mockFetchOnce(withDeepBench());
     render(<App />);
     pickBosDen();
-    await screen.findByText('48%');
+    await screen.findByText(HOME_PCT);
     fireEvent.click(screen.getByRole('tab', { name: 'Players' }));
     const first = await screen.findByRole('checkbox', { name: /mark Payton Pritchard/ });
     fireEvent.click(first);
@@ -236,7 +257,7 @@ describe('the override is capped at four absences per side', () => {
     mockFetchOnce(withDeepBench());
     render(<App />);
     pickBosDen();
-    await screen.findByText('48%');
+    await screen.findByText(HOME_PCT);
     fireEvent.click(screen.getByRole('tab', { name: 'Players' }));
     fireEvent.click(await screen.findByRole('checkbox', { name: /mark Payton Pritchard/ }));
     expect(await screen.findByText(/What-if scenario: 1 player marked out by you/))
@@ -249,7 +270,7 @@ describe('changing a team says so rather than silently discarding the overrides'
     mockFetchOnce(withDeepBench());
     render(<App />);
     pickBosDen();
-    await screen.findByText('48%');
+    await screen.findByText(HOME_PCT);
     fireEvent.click(screen.getByRole('tab', { name: 'Players' }));
     fireEvent.click(await screen.findByRole('checkbox', { name: /mark Payton Pritchard/ }));
     await screen.findByText(/What-if scenario/);
@@ -273,7 +294,7 @@ describe('the matchup and the overrides live in the URL', () => {
     const body = firstPredictBody();
     expect(body.homeTeam).toBe('bos');
     expect(body.awayTeam).toBe('den');
-    expect(await screen.findByText('48%')).toBeInTheDocument();
+    expect(await screen.findByText(HOME_PCT)).toBeInTheDocument();
   });
 
   test('a what-if line-up in the link is restored and sent to the API', async () => {
@@ -293,7 +314,7 @@ describe('the matchup and the overrides live in the URL', () => {
     mockFetchOnce(sample);
     render(<App />);
     pickBosDen();
-    await screen.findByText('48%');
+    await screen.findByText(HOME_PCT);
     expect(window.location.search).toBe('?home=bos&away=den');
   });
 
@@ -301,7 +322,7 @@ describe('the matchup and the overrides live in the URL', () => {
     mockFetchOnce(withDeepBench());
     render(<App />);
     pickBosDen();
-    await screen.findByText('48%');
+    await screen.findByText(HOME_PCT);
     fireEvent.click(screen.getByRole('tab', { name: 'Players' }));
     fireEvent.click(await screen.findByRole('checkbox', { name: /mark Payton Pritchard/ }));
     await waitFor(() => expect(window.location.search)
@@ -359,7 +380,7 @@ describe('the missing-news caveat sits with the number it qualifies', () => {
     mockFetchOnce(sample);
     render(<App />);
     pickBosDen();
-    await screen.findByText('48%');
+    await screen.findByText(HOME_PCT);
     expect(screen.getByText(/No injury or lineup news is in this/)).toBeInTheDocument();
   });
 });
@@ -369,7 +390,7 @@ describe('swapping home and away', () => {
     mockFetchOnce(sample);
     render(<App />);
     pickBosDen();
-    await screen.findByText('48%');
+    await screen.findByText(HOME_PCT);
     expect(window.location.search).toBe('?home=bos&away=den');
 
     fireEvent.click(screen.getByRole('button', { name: /swap sides/i }));
@@ -402,7 +423,7 @@ describe('a failed request can be retried from the page', () => {
     expect(await screen.findByRole('alert')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /try again/i }));
-    expect(await screen.findByText('48%')).toBeInTheDocument();
+    expect(await screen.findByText(HOME_PCT)).toBeInTheDocument();
     expect(screen.queryByRole('alert')).toBeNull();
     expect(asked).toBe(2);
   });
@@ -413,7 +434,7 @@ describe('the tipoff date reaches the API and is honest about what it bought', (
     mockFetchOnce(sample);
     render(<App />);
     pickBosDen();
-    await screen.findByText('58%');
+    await screen.findByText(HOME_PCT);
     expect(firstPredictBody()).not.toHaveProperty('gameDate');
     expect(window.location.search).toBe('?home=bos&away=den');
   });
@@ -422,7 +443,7 @@ describe('the tipoff date reaches the API and is honest about what it bought', (
     mockFetchOnce(sample);
     render(<App />);
     pickBosDen();
-    await screen.findByText('58%');
+    await screen.findByText(HOME_PCT);
 
     fireEvent.change(screen.getByLabelText(/tipoff date/i), { target: { value: '2025-12-08' } });
     await waitFor(() => expect(predictCalls().length).toBeGreaterThan(1));
@@ -447,7 +468,7 @@ describe('the tipoff date reaches the API and is honest about what it bought', (
     window.history.replaceState(null, '', '/?home=bos&away=den&date=2025-12-09');
     mockFetchOnce(sample);
     render(<App />);
-    await screen.findByText('58%');
+    await screen.findByText(HOME_PCT);
 
     fireEvent.click(screen.getByRole('button', { name: /clear date/i }));
     await waitFor(() => expect(window.location.search).toBe('?home=bos&away=den'));
@@ -476,7 +497,7 @@ describe('the tipoff date reaches the API and is honest about what it bought', (
     mockFetchOnce(body);
     render(<App />);
     pickBosDen();
-    await screen.findByText('58%');
+    await screen.findByText(HOME_PCT);
 
     expect(await screen.findByText(/earlier than the team state/)).toBeInTheDocument();
     // And no day count anywhere, which was the thing that could not ship.
@@ -496,8 +517,11 @@ describe('the tipoff date reaches the API and is honest about what it bought', (
     mockFetchOnce(body);
     render(<App />);
     pickBosDen();
-    await screen.findByText('58%');
+    await screen.findByText(HOME_PCT);
     expect(await screen.findByText(/built from season 2025/)).toBeInTheDocument();
+  });
+});
+
 describe('a caught error does not follow the reader to a healthy tab', () => {
   test('a tab change clears the panel error instead of relabelling it', async () => {
     // The per-panel boundary had no key, so it was the same element across a
@@ -512,7 +536,7 @@ describe('a caught error does not follow the reader to a healthy tab', () => {
     try {
       render(<App />);
       pickBosDen();
-      await screen.findByText('48%');
+      await screen.findByText(HOME_PCT);
 
       fireEvent.click(screen.getByRole('tab', { name: 'Players' }));
       expect(await screen.findByText(/The Players panel could not be displayed/))
@@ -546,7 +570,7 @@ describe('a team is one colour everywhere', () => {
     mockFetchOnce(sample);
     render(<App />);
     pickBosDen();
-    await screen.findByText('48%');
+    await screen.findByText(HOME_PCT);
     // The second rect in the split bar is the home fill drawn over the away
     // one; the first is the away fill behind it.
     const rects = Array.from(document.querySelectorAll('svg[role="img"] rect'));
