@@ -12,7 +12,7 @@ from datetime import datetime, timezone
 import numpy as np
 import pandas as pd
 
-from .. import config, paths
+from .. import bundle_format, config, paths
 from ..evaluate import artifacts as backtest_artifacts
 from ..evaluate import backtest, intervals, track_record
 from ..features.assemble import build_training_frame, matrix_from_frame
@@ -155,6 +155,19 @@ def main(open_holdout: bool = True):
     serving = build_serving_state()
     with open(out / "team_state.pkl", "wb") as f:
         pickle.dump(serving, f)
+
+    # Write the text bundle beside the pickles. This is what the API actually
+    # loads: it is checksummed, fails closed, and loading it executes no pickle.
+    # Both formats are written for now so that a pointer flip back to a build
+    # that predates this change still works; once every retained build has been
+    # converted, the three pickle writes above come out.
+    card = bundle_format.model_card_from_estimators(
+        model, platt, build_id=build_id, feature_names=list(spec.names),
+        model_name=f"logistic_l2_C{config.LOGIT_C}+platt",
+        created_utc=datetime.now(timezone.utc).isoformat(),
+        provenance={"written_by": "nba.train.run_training"})
+    bundle_format.write_model_card(out, card)
+    bundle_format.write_serving_state(out, serving, build_id=build_id)
 
     metrics = {"validation": val, "validation_elo": val_elo,
                "validation_per_season": val_rows}

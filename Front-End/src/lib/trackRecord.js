@@ -55,7 +55,12 @@ function blocksIn(payload) {
     'backtest', 'backtest_record', 'back_test', 'track_record', 'trackRecord',
     'record', 'realized', 'realised', 'replay', 'history',
   ];
-  const roots = [payload, payload.meta, payload.metrics, payload.model];
+  // `artifact` and `summary` are where the API's read-only artifact routes put
+  // the payload and its flattened view. Without them a record served by
+  // /api/track-record was invisible here, because nothing at the response root
+  // carries the numbers.
+  const roots = [payload, payload.artifact, payload.summary,
+                 payload.meta, payload.metrics, payload.model];
   roots.forEach((root) => {
     if (!root || typeof root !== 'object') return;
     names.forEach((n) => push(root[n]));
@@ -65,6 +70,25 @@ function blocksIn(payload) {
   // carry either overall numbers or a tier table, so a payload that merely
   // happens to be an object is not mistaken for a record.
   push(payload);
+  push(payload.summary);
+
+  // A segmented record keeps its numbers under segments[].overall, with one
+  // entry per evaluated block. Holdout first: it is the block no decision was
+  // taken on. The segment itself is pushed too, because the tier table and the
+  // biggest misses sit beside `overall` rather than inside it.
+  [payload, payload.artifact].forEach((root) => {
+    if (!root || typeof root !== 'object') return;
+    const segments = Array.isArray(root.segments) ? root.segments : [];
+    const preferred = ['holdout', 'validation'];
+    const ordered = segments.filter((s) => s && typeof s === 'object').sort(
+      (a, b) => preferred.indexOf(String(a.name || '').toLowerCase())
+              - preferred.indexOf(String(b.name || '').toLowerCase()),
+    );
+    ordered.forEach((seg) => {
+      push(seg.overall);
+      push(seg);
+    });
+  });
   return found;
 }
 

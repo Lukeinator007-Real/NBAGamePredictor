@@ -7,7 +7,7 @@ import re
 
 import pandas as pd
 
-from .. import config, paths
+from .. import bundle_format, config, paths
 from ..features.spec import default_spec
 
 
@@ -104,12 +104,31 @@ class StateBundle:
                 f"`python -m nba.train.run_training`") from e
 
     def _load(self, d):
-        with open(d / "model.pkl", "rb") as f:
-            self.model = pickle.load(f)
-        with open(d / "calibrator.pkl", "rb") as f:
-            self.platt = pickle.load(f)
-        with open(d / "team_state.pkl", "rb") as f:
-            serving = pickle.load(f)
+        # Prefer the text bundle. It is checksummed, fails closed on a mismatch,
+        # and loading it executes no pickle, which matters because the pickles
+        # are tracked in git and CI runs the bundle-gated tests on pull requests:
+        # a swapped pickle would otherwise have its code run on the runner.
+        # The pickles stay readable so that older builds, and a pointer flip
+        # back to one of them, keep working until every retained build has been
+        # converted. Parity is measured at 1.665e-16 on the served probability.
+        text_bundle = ((d / bundle_format.MODEL_FILE).exists()
+                       and (d / bundle_format.STATE_FILE).exists())
+        if text_bundle:
+            card = bundle_format.read_model_card(d)
+            self.model = card.as_pipeline()
+            self.platt = card.as_calibrator()
+            serving = bundle_format.read_serving_state(d)
+            self.card = card
+            self.bundle_format_used = "json"
+        else:
+            with open(d / "model.pkl", "rb") as f:
+                self.model = pickle.load(f)
+            with open(d / "calibrator.pkl", "rb") as f:
+                self.platt = pickle.load(f)
+            with open(d / "team_state.pkl", "rb") as f:
+                serving = pickle.load(f)
+            self.card = None
+            self.bundle_format_used = "pickle"
         self.meta = json.loads((d / "metadata.json").read_text(encoding="utf-8"))
         self.metrics = json.loads((d / "metrics.json").read_text(encoding="utf-8"))
         self.spec = default_spec()

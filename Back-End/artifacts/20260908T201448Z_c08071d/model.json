@@ -1,0 +1,79 @@
+{
+  "format": "nba-serving-bundle",
+  "format_version": 1,
+  "kind": "model_card",
+  "build_id": "20260908T201448Z_c08071d",
+  "integrity": {
+    "algorithm": "sha256",
+    "payload_sha256": "aff7fe9d689bcf0b3f733bb5bda9d979cb841d93001678518f56163ade5819f2"
+  },
+  "payload": {
+    "model": "logistic_l2_C0.05+platt",
+    "created_utc": "2026-09-08T20:14:50.230147+00:00",
+    "positive_class": 1,
+    "scoring": "p_raw = sigmoid(sum_j coef_j * (x_j - scaler_mean_j) / scaler_scale_j + intercept); z = log(c / (1 - c)) with c = clip(p_raw, logit_clip, 1 - logit_clip); p = sigmoid(calibration.a * z + calibration.b)",
+    "logit_clip": 1e-06,
+    "feature_names": [
+      "D_elo",
+      "D_talent",
+      "D_pm",
+      "D_avail",
+      "D_n_rot",
+      "D_hhi",
+      "D_rest",
+      "D_b2b",
+      "D_std_net"
+    ],
+    "feature_count": 9,
+    "coefficients": {
+      "D_elo": 0.4268175930509002,
+      "D_talent": 0.21082584686202266,
+      "D_pm": 0.11788294377264345,
+      "D_avail": 0.06536401406261899,
+      "D_n_rot": 0.0018848995045593416,
+      "D_hhi": -0.037758879187937786,
+      "D_rest": 0.07746870282055342,
+      "D_b2b": -0.0950343921921194,
+      "D_std_net": 0.15556682178950124
+    },
+    "intercept": 0.3425584003399437,
+    "scaler_mean": {
+      "D_elo": -0.17737764420572366,
+      "D_talent": -0.0035995764397025727,
+      "D_pm": -0.014420371996530137,
+      "D_avail": -0.0001237509203451062,
+      "D_n_rot": -0.018389579238431555,
+      "D_hhi": 5.7851496792516764e-05,
+      "D_rest": 0.23137027906408747,
+      "D_b2b": -0.07559049871739348,
+      "D_std_net": -0.1043149077119608
+    },
+    "scaler_scale": {
+      "D_elo": 148.4713196455302,
+      "D_talent": 1.3307467553191412,
+      "D_pm": 2.525517870428569,
+      "D_avail": 0.052790885769192164,
+      "D_n_rot": 1.4225264855767017,
+      "D_hhi": 0.013500569084801881,
+      "D_rest": 1.0756318968298066,
+      "D_b2b": 0.43159851886610273,
+      "D_std_net": 8.454336128159193
+    },
+    "calibration": {
+      "kind": "platt",
+      "a": 1.0833859563966282,
+      "b": -0.06009131148909653
+    },
+    "provenance": {
+      "written_by": "nba.bundle_format.convert_pickled_bundle",
+      "converted_from": [
+        "model.pkl",
+        "calibrator.pkl",
+        "team_state.pkl"
+      ],
+      "source_bundle": "20260908T201448Z_c08071d",
+      "sklearn_version": "1.9.0",
+      "numpy_version": "2.5.3"
+    }
+  }
+}

@@ -1775,9 +1775,58 @@ def _dig(obj, names):
     return None
 
 
+#: Where a segmented artifact keeps its headline numbers. The track record ships
+#: `segments: [{name, overall, by_tier, biggest_misses, ...}]` with one entry per
+#: evaluated block, so the numbers a reader wants are two levels down rather than
+#: at the root. Holdout is preferred because it is the block no decision was
+#: taken on, which is the only one whose figures mean what they claim.
+_SEGMENT_PREFERENCE = ("holdout", "validation")
+
+
+def _preferred_segment(payload):
+    """The segment whose numbers should headline, or None if there are none."""
+    if not isinstance(payload, dict):
+        return None
+    segments = payload.get("segments")
+    if not isinstance(segments, list):
+        return None
+    usable = [s for s in segments if isinstance(s, dict)]
+    if not usable:
+        return None
+    for name in _SEGMENT_PREFERENCE:
+        for s in usable:
+            if str(s.get("name", "")).lower() == name:
+                return s
+    return usable[0]
+
+
 def _artifact_summary(payload, fields):
-    """{canonical: value or None} over the spellings this code recognises."""
-    return {canon: _dig(payload, names) for canon, names in fields.items()}
+    """{canonical: value or None} over the spellings this code recognises.
+
+    Looks at the root first, then at the preferred segment and its `overall`
+    block, so a segmented artifact still yields a flat summary. Without this the
+    summary came back entirely null on a perfectly good track record, because
+    every number sat under segments[0].overall and nothing descended into it.
+    """
+    segment = _preferred_segment(payload)
+    scopes = [payload]
+    if segment is not None:
+        scopes.append(segment)
+        overall = segment.get("overall")
+        if isinstance(overall, dict):
+            scopes.append(overall)
+
+    out = {}
+    for canon, names in fields.items():
+        value = None
+        for scope in scopes:
+            value = _dig(scope, names)
+            if value is not None:
+                break
+        out[canon] = value
+    if segment is not None:
+        out["segment"] = segment.get("name")
+    return out
 
 
 def _artifact_size(payload):
