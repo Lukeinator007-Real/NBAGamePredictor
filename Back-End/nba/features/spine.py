@@ -14,6 +14,43 @@ from ..ingest import readers
 
 OUT = paths.INTERIM / "team_games.pkl"
 
+# League-average bands for the band check in validate_spine. See the comment
+# there for why these numbers and not others.
+PACE_BAND = (90.0, 106.0)
+ORTG_BAND = (100.0, 120.0)
+
+
+def offensive_rebound_rate(orb, opp_drb):
+    """ORB / (ORB + opponent DRB), the share of own misses rebounded.
+
+    The denominator pairs a team's offensive rebounds with the OPPONENT's
+    defensive rebounds, because those two numbers partition the misses of that
+    one team. Pairing them with the team's own DRB would mix in the other
+    team's misses. 0/0 yields NaN rather than a silent 0.
+    """
+    orb = np.asarray(orb, dtype=float)
+    opp_drb = np.asarray(opp_drb, dtype=float)
+    den = orb + opp_drb
+    return np.divide(orb, den, out=np.full(den.shape, np.nan, dtype=float),
+                     where=den != 0)
+
+
+def possessions(fga, fgm, fta, tov, orb_pct):
+    """Oliver possession estimate for ONE side of a game.
+
+    `orb_pct` must be the offensive rebound rate of the side whose possessions
+    are being counted (`offensive_rebound_rate(ORB, opponent DRB)`). Passing the
+    other side's rate, or `1 - orb_pct` (which is the opponent's DEFENSIVE
+    rebound rate, about 0.73 where about 0.27 is wanted), over-subtracts the
+    offensive-rebound credit and understates possessions badly.
+    """
+    fga = np.asarray(fga, dtype=float)
+    fgm = np.asarray(fgm, dtype=float)
+    fta = np.asarray(fta, dtype=float)
+    tov = np.asarray(tov, dtype=float)
+    orb_pct = np.nan_to_num(np.asarray(orb_pct, dtype=float), nan=0.0)
+    return fga + 0.44 * fta - 1.07 * orb_pct * (fga - fgm) + tov
+
 
 def build_spine(min_season: int = config.MIN_SEASON_TEAM, verbose: bool = True) -> pd.DataFrame:
     ts = readers.load_team_stats()
@@ -45,11 +82,13 @@ def build_spine(min_season: int = config.MIN_SEASON_TEAM, verbose: bool = True) 
               f"-> {n3:,} season>={min_season} -> {n4:,} minutes>={config.MIN_TEAM_MINUTES}")
 
     # --- Opponent side, via self-merge on the flipped key ---
-    opp_cols = ["gameId", "teamId", "reboundsDefensive", "fieldGoalsAttempted",
-                "fieldGoalsMade", "freeThrowsAttempted", "turnovers"]
+    opp_cols = ["gameId", "teamId", "reboundsDefensive", "reboundsOffensive",
+                "fieldGoalsAttempted", "fieldGoalsMade", "freeThrowsAttempted",
+                "turnovers"]
     opp = ts[opp_cols].rename(columns={
         "teamId": "opponentTeamId",
         "reboundsDefensive": "opp_DRB",
+        "reboundsOffensive": "opp_ORB",
         "fieldGoalsAttempted": "opp_FGA",
         "fieldGoalsMade": "opp_FGM",
         "freeThrowsAttempted": "opp_FTA",
@@ -83,16 +122,26 @@ def build_spine(min_season: int = config.MIN_SEASON_TEAM, verbose: bool = True) 
     DRB = ts.reboundsDefensive.astype(float)
     TOV = ts.turnovers.astype(float)
     oDRB = ts.opp_DRB.astype(float)
+    oORB = ts.opp_ORB.astype(float)
+    oFGA = ts.opp_FGA.astype(float)
+    oFGM = ts.opp_FGM.astype(float)
+    oFTA = ts.opp_FTA.astype(float)
+    oTOV = ts.opp_TOV.astype(float)
 
-    # Possessions (Oliver). ORB% denominator guarded against 0/0.
-    orb_den = (ORB + oDRB).replace(0, np.nan)
-    orb_pct = ORB / orb_den
-    poss = FGA + 0.44 * FTA - 1.07 * orb_pct.fillna(0.0) * (FGA - FGM) + TOV
-    opp_poss = (ts.opp_FGA.astype(float) + 0.44 * ts.opp_FTA.astype(float)
-                - 1.07 * (1.0 - orb_pct.fillna(0.0)) * (ts.opp_FGA.astype(float) - ts.opp_FGM.astype(float))
-                + ts.opp_TOV.astype(float))
-    pace = ((poss + opp_poss) / 2.0).replace(0, np.nan)
+    # Possessions (Oliver). Each side's possession estimate takes ITS OWN
+    # offensive rebound rate, measured against the OTHER side's defensive
+    # rebounds. ORB% denominators guarded against 0/0.
+    orb_pct = offensive_rebound_rate(ORB, oDRB)
+    opp_orb_pct = offensive_rebound_rate(oORB, DRB)
+    poss = possessions(FGA, FGM, FTA, TOV, orb_pct)
+    opp_poss = possessions(oFGA, oFGM, oFTA, oTOV, opp_orb_pct)
+    # Symmetric by construction: the opponent's own row computes the same pair
+    # the other way round, so both rows of a game share one pace.
+    pace = (poss + opp_poss) / 2.0
+    pace = np.where(pace == 0, np.nan, pace)
 
+    poss = pd.Series(poss, index=df.index)
+    pace = pd.Series(pace, index=df.index)
     df["poss"] = poss
     df["pace"] = pace
     df["ortg"] = 100.0 * df.teamScore / pace
@@ -100,7 +149,7 @@ def build_spine(min_season: int = config.MIN_SEASON_TEAM, verbose: bool = True) 
     df["net_rtg"] = df.ortg - df.drtg
     df["eFG"] = (FGM + 0.5 * TPM) / FGA.replace(0, np.nan)
     df["TOVpct"] = TOV / (FGA + 0.44 * FTA + TOV).replace(0, np.nan)
-    df["ORBpct"] = orb_pct
+    df["ORBpct"] = pd.Series(orb_pct, index=df.index)
     df["FTr"] = FTA / FGA.replace(0, np.nan)
 
     df = df.sort_values(["dt", "gameId", "teamId"]).reset_index(drop=True)
@@ -124,11 +173,53 @@ def validate_spine(df: pd.DataFrame) -> dict:
     if maxnull > 0.002:
         raise ValueError(f"four-factor max null rate {maxnull:.4f} exceeds 0.002")
 
+    # --- Pace symmetry: both rows of a game must share one possession count ---
+    # Each team-game's net rating is its opponent's negation, because ortg and
+    # drtg are both divided by the same pace. If the two rows disagree, one
+    # side's possessions were estimated with the wrong rebound rate, which is
+    # precisely the defect this check exists to catch.
+    agg = df[df.net_rtg.notna()].groupby("gameId")["net_rtg"].agg(["sum", "size"])
+    both = agg[agg["size"] == 2]
+    worst_sym = float(both["sum"].abs().max()) if len(both) else 0.0
+    if worst_sym > 1e-6:
+        raise ValueError(
+            f"net_rtg is not antisymmetric within a game (worst |sum| {worst_sym:.6g}); "
+            "the two rows of a game do not share one pace")
+
+    # --- Band check on league averages over the most recent 10 seasons ---
+    # Bands come from NBA history, not from this dataset, so a formula error
+    # cannot define its own normal. Regular season only, since playoff pace
+    # runs a little slower. Over any recent ten-season window, league-average
+    # pace (possessions per team per 48 minutes) has sat in the high 90s: about
+    # 96 in the mid-2010s rising to about 100 since 2019, never below 89 even
+    # in the slowest season ever recorded (1998-99), and never above 103.
+    # League-average offensive rating has run from about 105 in the mid-2010s
+    # to about 115 at the 2023-25 peak, with 102 the all-time low. The bands
+    # below sit a few points outside those extremes, so legitimate era drift
+    # never trips them, yet they fail loudly at the magnitude of error a wrong
+    # rebound rate produces: the pre-fix formula gave a mean pace of 86.4 and a
+    # mean ortg of 127.4 over 2015-2025, and both are outside.
+    recent = df[(df.game_class == config.CLASS_REGULAR)
+                & (df.season_start >= int(df.season_start.max()) - 9)]
+    mean_pace = float(recent.pace.mean())
+    mean_ortg = float(recent.ortg.mean())
+    if not (PACE_BAND[0] <= mean_pace <= PACE_BAND[1]):
+        raise ValueError(
+            f"league mean pace {mean_pace:.2f} outside plausible band {PACE_BAND}; "
+            "check the possession formula before trusting any rate built on it")
+    if not (ORTG_BAND[0] <= mean_ortg <= ORTG_BAND[1]):
+        raise ValueError(
+            f"league mean ortg {mean_ortg:.2f} outside plausible band {ORTG_BAND}; "
+            "check the possession formula before trusting any rate built on it")
+
     return {
         "team_games": len(df),
         "games": int(df.gameId.nunique()),
         "seasons": f"{int(df.season_start.min())}-{int(df.season_start.max())}",
         "four_factor_max_null": round(maxnull, 6),
+        "recent_mean_pace": round(mean_pace, 2),
+        "recent_mean_ortg": round(mean_ortg, 2),
+        "net_rtg_worst_abs_game_sum": round(worst_sym, 9),
         "home_win_rate_regular": round(
             float(df[(df.home == 1) & (df.game_class == config.CLASS_REGULAR)].win.mean()), 4),
     }
