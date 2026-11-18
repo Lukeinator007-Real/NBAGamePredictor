@@ -47,6 +47,18 @@ Keep this exact roster and these keys every round so grades line up. Add new len
 
 Reviewers 01 to 15 are craft and technical lenses, 16 to 19 are user personas, and 20 to 21 are business and product.
 
+## Erratum, round 1
+
+The brief given to all 21 reviewers quoted the holdout Brier score as **0.2153**. The live
+artifact bundle says **0.2145**. The wrong figure came from `docs/REBUILD_NOTES.md`, which had
+been stale since the September rebuild, and it reached the reviewers through the shared context
+block. Nothing in any finding depends on the difference, and no grade or verdict changes.
+
+The reports in `2026-11-17/` are left exactly as written, because they are the record of what was
+actually said. The number is corrected in `REBUILD_NOTES.md`, in `README.md`, and in
+`Back-End/tests/test_docs_truth.py`, which now fails if the documented metrics and the shipped
+bundle ever disagree again.
+
 ## Grading scale
 
 | Grade | Meaning |
