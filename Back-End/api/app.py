@@ -150,7 +150,11 @@ def _cors_origins():
 
 
 CORS(app,
-     resources={r"/api/*": {"origins": _cors_origins()}},
+     # "/" is listed beside "/api/*" because the front end reads the route list
+     # there to discover optional endpoints. Without it that request is blocked
+     # and discovery silently falls back to guessing paths.
+     resources={r"/api/*": {"origins": _cors_origins()},
+                r"/": {"origins": _cors_origins()}},
      methods=["GET", "POST", "OPTIONS"],
      supports_credentials=False)
 

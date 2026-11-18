@@ -154,7 +154,7 @@ export default function App() {
     <Box className="App">
       <Container component="main" maxWidth="lg" sx={{ py: 3 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 3 }}>
-          <img src="/assets/logo-nba.svg" alt="" width={54} />
+          <img src="/assets/app-mark.svg" alt="" width={54} height={54} />
           <Box>
             <Typography variant="h5" component="h1" sx={{ fontWeight: 700, lineHeight: 1.1 }}>
               Game Predictor

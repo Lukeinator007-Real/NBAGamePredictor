@@ -1,6 +1,6 @@
 import React, { useId } from 'react';
 import { Box, FormControl, InputLabel, MenuItem, Select } from '@mui/material';
-import { allTeams, getTeam } from '../lib/teamColors';
+import { allTeams, getTeam, onFillLabel } from '../lib/teamColors';
 
 /**
  * Team selector.
@@ -14,12 +14,33 @@ import { allTeams, getTeam } from '../lib/teamColors';
 export default function TeamPicker({ label, value, exclude, onChange }) {
   const labelId = useId();
   const team = getTeam(value);
+  // Guarantees the code clears 4.5:1 on whatever fill the team's colour gives.
+  const plate = onFillLabel((team && team.primary_color) || '#6B7280');
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1 }}>
+      {/*
+        The team's own colour and three-letter code, not its logo. The logos and
+        the league wordmark were removed deliberately: they are trademarks and
+        copyrighted artwork that this repository has no licence to redistribute,
+        and the MIT licence on the code grants nothing over them. The code plus
+        the brand colour identifies the team just as well, and teamColors already
+        guarantees the text clears 4.5:1 on whatever fill it picks.
+      */}
       <Box sx={{ height: 110, display: 'flex', alignItems: 'center' }}>
         {team ? (
-          <img src={team.logo} alt="" width={100} height={100} style={{ objectFit: 'contain' }} />
+          <Box
+            aria-hidden="true"
+            sx={{
+              width: 100, height: 100, borderRadius: '50%',
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+              bgcolor: plate.fill, color: plate.text,
+              fontWeight: 700, fontSize: 28, letterSpacing: '0.04em',
+              border: '2px solid', borderColor: 'divider',
+            }}
+          >
+            {team.team.toUpperCase()}
+          </Box>
         ) : (
           <Box sx={{ width: 100, height: 100, borderRadius: '50%', bgcolor: 'action.hover' }} />
         )}

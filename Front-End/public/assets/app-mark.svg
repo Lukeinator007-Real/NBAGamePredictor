@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Game Predictor">
+  <title>Game Predictor</title>
+  <!--
+    The app's own mark, deliberately carrying no league or team iconography.
+    It is the split probability bar the product is actually about: two sides,
+    a dashed baseline tick where always picking the home team would sit.
+  -->
+  <rect width="64" height="64" rx="14" fill="#1D3557"/>
+  <rect x="10" y="26" width="44" height="12" rx="4" fill="#E8A33D"/>
+  <path d="M10 26h24a0 0 0 0 1 0 0v12a0 0 0 0 1 0 0H10a4 4 0 0 1-4-4v-4a4 4 0 0 1 4-4z" fill="#3D8361" transform="translate(4,0)"/>
+  <line x1="37" y1="20" x2="37" y2="44" stroke="#F7F5F2" stroke-width="2.5" stroke-dasharray="3 2.5" stroke-linecap="round"/>
+  <circle cx="16" cy="32" r="2.5" fill="#F7F5F2"/>
+  <circle cx="50" cy="32" r="2.5" fill="#1D3557"/>
+</svg>

@@ -4,7 +4,7 @@
   "description": "Calibrated NBA win probabilities with the reasoning shown.",
   "icons": [
     {
-      "src": "assets/logo-nba.svg",
+      "src": "assets/app-mark.svg",
       "type": "image/svg+xml",
       "sizes": "any",
       "purpose": "any"
