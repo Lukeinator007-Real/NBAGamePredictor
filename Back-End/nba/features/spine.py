@@ -6,11 +6,14 @@ four factors. The original file is preserved and untouched.
 """
 from __future__ import annotations
 
+import time
+
 import numpy as np
 import pandas as pd
 
 from .. import config, paths
 from ..ingest import readers
+from . import vintage
 
 OUT = paths.INTERIM / "team_games.pkl"
 
@@ -227,13 +230,16 @@ def validate_spine(df: pd.DataFrame) -> dict:
 
 def main():
     print("Building team-game spine...")
+    t0 = time.perf_counter()
     df = build_spine()
     stats = validate_spine(df)
     for k, v in stats.items():
         print(f"  {k:26s} {v}")
     paths.ensure_dir(paths.INTERIM)
-    paths.assert_writable(OUT)
-    df.to_pickle(OUT)
+    vintage.atomic_to_pickle(df, OUT)
+    vintage.stamp_stage("spine", rows=len(df), seconds=time.perf_counter() - t0,
+                        inputs=["raw/" + n for n in vintage.RAW_INPUTS],
+                        extra={"written_by": "nba.features.spine.main"})
     print(f"  wrote {OUT}  ({OUT.stat().st_size/1e6:.1f} MB)")
     return df
 

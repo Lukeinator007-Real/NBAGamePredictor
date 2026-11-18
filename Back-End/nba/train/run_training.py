@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from .. import bundle_format, config, paths
+from .. import bundle_format, config, paths, release
 from ..api import bundle as api_bundle
 from ..evaluate import artifacts as backtest_artifacts
 from ..evaluate import backtest, intervals, track_record
@@ -25,10 +25,50 @@ from .evaluate import evaluate, log_loss
 from .train import apply_model, fit_fold, walk_forward
 
 
+#: Label on the digest half of a build id. The digest used to be seven bare
+#: hex characters, which reads exactly like a git short sha and is not one:
+#: `git cat-file -t c08071d` answers "Not a valid object name", and two
+#: different 2026-09-08 builds shared that same suffix because the digest is
+#: over the feature spec and the row count, not over the tree. A reader in an
+#: incident will try to check it out. The prefix makes the digest say what it
+#: is, and `metadata.json` carries the real commit under
+#: `nba.release.CODE_IDENTITY_KEY`.
+BUNDLE_ID_DIGEST_PREFIX = "spec"
+
+#: What the digest is taken over, recorded in the build so a reader does not
+#: have to find this function to learn it.
+BUNDLE_ID_DIGEST_BASIS = ("sha256 of the feature spec names joined by '|', "
+                          "plus the training row count")
+
+
 def _bundle_id(spec, n_games):
+    """``<utc stamp>_spec<8 hex>``. The digest is NOT a git commit.
+
+    The commit, the dirty flag, the config hash and the library versions are
+    recorded in metadata.json instead, because a dirty tree would make a commit
+    embedded in a directory name a half-truth and the name has to stay stable.
+    """
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    h = hashlib.sha256(("|".join(spec.names) + f"|{n_games}").encode()).hexdigest()[:7]
-    return f"{stamp}_{h}"
+    h = hashlib.sha256(("|".join(spec.names) + f"|{n_games}").encode()).hexdigest()[:8]
+    return f"{stamp}_{BUNDLE_ID_DIGEST_PREFIX}{h}"
+
+
+def bundle_id_parts(build_id, spec, n_games) -> dict:
+    """The build id, taken apart, so nobody has to guess what its halves mean."""
+    stamp, _, digest = str(build_id).partition("_")
+    return {
+        "build_id": str(build_id),
+        "stamp_utc": stamp,
+        "digest": digest,
+        "digest_prefix": BUNDLE_ID_DIGEST_PREFIX,
+        "digest_basis": BUNDLE_ID_DIGEST_BASIS,
+        "digest_inputs": {"feature_names": list(spec.names),
+                          "n_training_rows": int(n_games)},
+        "is_a_git_commit": False,
+        "warning": ("the digest is NOT a git object. Do not try to check it "
+                    "out. The commit this build was made from is recorded "
+                    "under the " + repr(release.CODE_IDENTITY_KEY) + " key."),
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -217,7 +257,7 @@ def main(open_holdout: bool = True):
           f"auc {val['auc']:.4f}  ece {val['ece']:.4f}")
 
     # ---------- Holdout: opened exactly once ----------
-    hold = hold_elo = None
+    hold = hold_elo = ship = None
     yh = ph = None
     if open_holdout:
         print(f"\nHOLDOUT {config.HOLDOUT_SEASONS[0]}-{config.HOLDOUT_SEASONS[-1]}  (opened once)")
@@ -232,13 +272,29 @@ def main(open_holdout: bool = True):
               f"auc {hold['auc']:.4f}  ece {hold['ece']:.4f}")
         print(f"    brier skill vs base  {hold['brier_skill']:.4f}")
 
-        ok_ll = hold["log_loss"] <= config.MAX_HOLDOUT_LOGLOSS
-        ok_acc = hold["accuracy"] >= config.MIN_HOLDOUT_ACCURACY
-        beats_elo = hold["log_loss"] < hold_elo["log_loss"]
-        print(f"\n  GATES: logloss<={config.MAX_HOLDOUT_LOGLOSS} {'PASS' if ok_ll else 'FAIL'}"
-              f" | acc>={config.MIN_HOLDOUT_ACCURACY} {'PASS' if ok_acc else 'FAIL'}"
-              f" | beats raw Elo {'PASS' if beats_elo else 'FAIL'}")
-        if not beats_elo:
+        # The acceptance comparison, with its uncertainty, and the verdict.
+        #
+        # This used to be a banner printing PASS or FAIL for two thresholds
+        # that nothing ever read again, above a pointer flip that happened
+        # regardless. A repository-wide grep for either name returned only
+        # those lines. The thresholds are now named TARGET_HOLDOUT_* because
+        # that is what they are, the comparison carries both standard errors so
+        # a reader can see whether a miss is resolvable at all, and
+        # `ship_decision` is written into metadata.json below so the build
+        # carries its own decision rather than leaving it in a console
+        # scrollback. See nba/config.py for why this is reported rather than
+        # enforced, and why the numbers are NOT widened to something the model
+        # clears.
+        #
+        # `yh` and `ph` are the predictions this walk-forward pass already
+        # produced. Passing them here opens no holdout and rescores nothing; it
+        # is what makes the per-game standard error computable at all.
+        ship = release.acceptance_report(hold, per_season=h_rows,
+                                         holdout_elo=hold_elo, y=yh, p=ph)
+        print("")
+        for line in release.acceptance_lines(ship):
+            print(line)
+        if ship["binding_condition"]["passed"] is False:
             raise SystemExit("Model does not beat the raw Elo formula, so it has "
                              "learned nothing.")
 
@@ -337,6 +393,40 @@ def main(open_holdout: bool = True):
     }
     if data_fingerprint is not None:
         meta[api_bundle.FINGERPRINT_KEY] = data_fingerprint
+
+    # WHAT CODE MADE THIS BUILD. The first question in any incident, and until
+    # now the repository could not answer it: metadata.json carried no commit,
+    # no dirty flag, no config hash and no library versions, while the only
+    # hash in the build id was over the feature spec and read exactly like a
+    # git short sha without being one. All four are recorded here, the build id
+    # is taken apart beside them, and every build that predates this carries
+    # `nba.release.CODE_IDENTITY_ABSENT` when read through
+    # `nba.release.describe_code_identity`, so an absence reads as an absence.
+    #
+    # Wrapped for the same reason the data fingerprint is: provenance must not
+    # cost a trained model. A build with no code identity is a legal build and
+    # every reader treats it as not recorded.
+    try:
+        meta[release.CODE_IDENTITY_KEY] = release.code_identity()
+        meta["build_id_parts"] = bundle_id_parts(build_id, spec, int(tr.sum()))
+    except Exception as exc:                       # noqa: BLE001 - see above
+        print(f"  WARNING: no code identity recorded "
+              f"({type(exc).__name__}: {exc})")
+        print("  The bundle is unaffected, but nothing will tie it to a commit.")
+
+    # The build's own ship decision: what it measured, what it was aiming at,
+    # how big the difference is in standard errors, and the verdict. Written
+    # here so a build can be asked later why it shipped.
+    if ship is not None:
+        meta[release.SHIP_DECISION_KEY] = ship
+    else:
+        meta[release.SHIP_DECISION_KEY] = {
+            "decision": "not assessed",
+            "decision_reason": ("the holdout was not opened on this run, so "
+                                "there is no holdout measurement to compare "
+                                "against the targets"),
+            "recorded_by": "nba.train.run_training",
+        }
     (out / "metadata.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
 
     # ---------- Backtest artifacts (optional, never fatal) ----------
@@ -362,12 +452,30 @@ def main(open_holdout: bool = True):
         print("  The model bundle is unaffected. Rebuild what is recoverable with")
         print(f"  `python -m nba.evaluate {build_id}`.")
 
-    # Atomic promotion; rollback is a pointer flip and deletes nothing.
-    ptr = paths.ARTIFACTS / "CURRENT"
-    tmp = paths.ARTIFACTS / "CURRENT.tmp"
-    tmp.write_text(build_id, encoding="utf-8")
-    import os
-    os.replace(tmp, ptr)
+    # VERIFY, THEN PROMOTE. The sequence used to be write, write, write, flip,
+    # with nothing between the last write and the flip: a corrupt payload, a
+    # spec drift or an empty serving state became CURRENT and was discovered at
+    # the next process start, by whoever started the server. `release.promote`
+    # constructs the bundle through the real loader, runs the health probe
+    # through the real serving path, and requires the same home team against
+    # the weakest and the strongest opponent to give two different
+    # probabilities, which is the signature of the original away-team-ignored
+    # defect. On any failure it raises, CURRENT is left exactly where it was,
+    # and this run exits non-zero naming the build so it can be inspected.
+    #
+    # The build directory is NOT removed on a failed verification: a bundle
+    # that failed its checks is the evidence, and nothing in this project
+    # deletes an artifact.
+    try:
+        release.promote(build_id, reason="written by nba.train.run_training",
+                        verbose=True)
+    except release.ReleaseError as exc:
+        print(str(exc))
+        raise SystemExit(
+            "the new build did not verify, so artifacts/CURRENT was not "
+            "changed. The build is on disk at artifacts/" + build_id
+            + " for inspection: `python -m nba.release verify " + build_id
+            + "`.") from exc
 
     print(f"\nWrote artifacts/{build_id}/  and promoted to CURRENT")
     print("\nCoefficients (standardised, log-odds per SD):")
