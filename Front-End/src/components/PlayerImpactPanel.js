@@ -1,33 +1,73 @@
 import React from 'react';
 import {
-  Box, Checkbox, Chip, Table, TableBody, TableCell,
+  Box, Button, Checkbox, Chip, Table, TableBody, TableCell,
   TableHead, TableRow, Typography,
 } from '@mui/material';
+import { rotationTalent, formatDay } from '../lib/predictionFields';
 
 /**
  * Who actually drives each team's rating.
  *
- * This panel needs no attribution machinery: minute_share * gs36 sums EXACTLY to
- * the team's talent number, so the arithmetic shown is the arithmetic the model
- * used. That makes it the most literally honest view in the product.
+ * Two things this panel must not do, both of which it used to do.
+ *
+ * It must not print a rating it computed itself. The API shares each player's
+ * minutes against the WHOLE roster and then sends only the top 12, so summing
+ * the visible rows gives a number a few percent below the one the model used.
+ * The rating chip now shows `rotation.<side>.talent`, which is the model's own
+ * value, and the row sum is labelled as the part that is listed.
+ *
+ * It must not let an override become unreachable. A player marked out has his
+ * weight zeroed, sorts last, and falls outside the top 12, so his row (and his
+ * checkbox) disappears on the 24 of 30 teams with more than 12 projected
+ * players. Every marked-out player therefore also appears as a removable chip
+ * above the table, driven by the local override list rather than by the
+ * payload, plus a reset for the whole side.
  *
  * The checkbox is a user override, not a data feed. There is no injury source in
  * this dataset, so the only way to model "he sits tonight" is for a human to say so.
  */
-function Side({ players, side, color, teamName, onToggleOut, forcedOut }) {
+function Side({
+  players, side, color, teamName, onToggleOut, onResetSide, forcedOut, outNames, talent,
+}) {
   const rows = players.filter((p) => p.side === side);
-  if (rows.length === 0) return null;
-  const total = rows.reduce((s, p) => s + p.contribution, 0);
+  if (rows.length === 0 && forcedOut.length === 0) return null;
+  const rowSum = rows.reduce((s, p) => s + p.contribution, 0);
+  const rating = talent != null ? talent : rowSum;
+  const missing = rating - rowSum;
+  const nameOf = (id) => outNames[id] || `player ${id}`;
 
   return (
     <Box sx={{ flex: '1 1 340px', minWidth: 300 }}>
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1, flexWrap: 'wrap' }}>
         <Box sx={{ width: 12, height: 12, borderRadius: '2px', bgcolor: color }} />
-        <Typography variant="subtitle1">{teamName}</Typography>
-        <Chip size="small" variant="outlined" label={`rating ${total.toFixed(2)}`} />
+        <Typography variant="subtitle1" component="h3">{teamName}</Typography>
+        <Chip size="small" variant="outlined" label={`rating ${rating.toFixed(2)}`} />
       </Box>
-      <Box sx={{ overflowX: 'auto' }}>
-        <Table size="small">
+
+      {forcedOut.length > 0 && (
+        <Box sx={{ mb: 1.5, display: 'flex', gap: 0.75, alignItems: 'center', flexWrap: 'wrap' }}>
+          <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+            Marked out by you:
+          </Typography>
+          {forcedOut.map((id) => (
+            <Chip
+              key={id}
+              size="small"
+              label={nameOf(id)}
+              onClick={() => onToggleOut(side, id, nameOf(id))}
+              onDelete={() => onToggleOut(side, id, nameOf(id))}
+              aria-label={`put ${nameOf(id)} back in the ${teamName} rotation`}
+            />
+          ))}
+          <Button size="small" onClick={() => onResetSide(side)}>
+            Reset {teamName} availability
+          </Button>
+        </Box>
+      )}
+
+      <Box sx={{ overflowX: 'auto' }} tabIndex={0} role="group"
+           aria-label={`${teamName} rotation table, scrollable`}>
+        <Table size="small" aria-label={`${teamName} rotation and rating contributions`}>
           <TableHead>
             <TableRow>
               <TableCell>Player</TableCell>
@@ -39,10 +79,10 @@ function Side({ players, side, color, teamName, onToggleOut, forcedOut }) {
           </TableHead>
           <TableBody>
             {rows.map((p) => {
-              const out = forcedOut.includes(p.person_id);
+              const out = forcedOut.includes(p.person_id) || p.status === 'user_marked_out';
               return (
                 <TableRow key={p.person_id} sx={{ opacity: out ? 0.45 : 1 }}>
-                  <TableCell>
+                  <TableCell component="th" scope="row">
                     {p.name}
                     {p.participation_rate < 0.8 && (
                       <Chip size="small" variant="outlined" sx={{ ml: 0.75, height: 18 }}
@@ -54,8 +94,8 @@ function Side({ players, side, color, teamName, onToggleOut, forcedOut }) {
                   <TableCell align="right">{p.contribution.toFixed(2)}</TableCell>
                   <TableCell align="center" padding="none">
                     <Checkbox size="small" checked={out}
-                              onChange={() => onToggleOut(side, p.person_id)}
-                              inputProps={{ 'aria-label': `mark ${p.name} out` }} />
+                              onChange={() => onToggleOut(side, p.person_id, p.name)}
+                              inputProps={{ 'aria-label': `mark ${p.name}, ${teamName}, out` }} />
                   </TableCell>
                 </TableRow>
               );
@@ -63,30 +103,46 @@ function Side({ players, side, color, teamName, onToggleOut, forcedOut }) {
           </TableBody>
         </Table>
       </Box>
+
+      <Typography variant="caption" component="p" sx={{ mt: 0.75, color: 'text.secondary' }}>
+        Partial: the {rows.length} players listed account for {rowSum.toFixed(2)} of the{' '}
+        {rating.toFixed(2)} rating
+        {Math.abs(missing) >= 0.005
+          ? `, and ${missing.toFixed(2)} comes from players outside this list.`
+          : '.'}
+      </Typography>
     </Box>
   );
 }
 
-export default function PlayerImpactPanel({ prediction, colors, forcedOut, onToggleOut }) {
+export default function PlayerImpactPanel({
+  prediction, colors, forcedOut, outNames, onToggleOut, onResetSide,
+}) {
   if (!prediction) return null;
-  const { players, matchup } = prediction;
+  const { players, matchup, meta } = prediction;
+  const stateDay = formatDay(meta && meta.state_as_of);
 
   return (
     <Box>
-      <Typography variant="h6" gutterBottom>Players</Typography>
+      <Typography variant="h6" component="h2" gutterBottom>Players</Typography>
       <Typography variant="body2" sx={{ color: 'text.secondary', mb: 2 }}>
-        Projected minutes come from each player&apos;s share of his team&apos;s last 5 games.
-        &ldquo;Share of rating&rdquo; is projected-minute share multiplied by career production
-        per 36 minutes — these add up exactly to the team rating shown beside each name.
-        Tick <em>Out</em> to see the prediction without a player.
+        Projected minutes come from each player&apos;s share of his team&apos;s last 5 games
+        {stateDay ? ` as of ${stateDay}` : ''}. &ldquo;Share of rating&rdquo; is
+        projected-minute share multiplied by career production per 36 minutes. Only the top 12
+        players are listed, so the rows add up to most of the team rating rather than all of
+        it. The rating beside each team name is the one the model used.
+        Tick <em>Out</em> to see the prediction without a player, then untick the box or
+        remove the chip to put him back.
       </Typography>
       <Box sx={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
         <Side players={players} side="home" color={colors.home}
               teamName={matchup.home.full_name} onToggleOut={onToggleOut}
-              forcedOut={forcedOut.home} />
+              onResetSide={onResetSide} forcedOut={forcedOut.home} outNames={outNames}
+              talent={rotationTalent(prediction, 'home')} />
         <Side players={players} side="away" color={colors.away}
               teamName={matchup.away.full_name} onToggleOut={onToggleOut}
-              forcedOut={forcedOut.away} />
+              onResetSide={onResetSide} forcedOut={forcedOut.away} outNames={outNames}
+              talent={rotationTalent(prediction, 'away')} />
       </Box>
     </Box>
   );
