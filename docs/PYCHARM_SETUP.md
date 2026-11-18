@@ -56,14 +56,20 @@ Prefer Solution 1.
 ### Quick Fix: Install the Dependencies in the Current Interpreter
 
 1. Open PyCharm's terminal (View → Tool Windows → Terminal)
-2. Run:
+2. Run one of these, depending on what you are doing:
    ```bash
-   pip install flask flask-cors pandas numpy scikit-learn pytest
+   pip install -r Back-End/config/requirements.txt                    # run the API
+   pip install -r Back-End/config/requirements-train.txt              # also rebuild and retrain
+   pip install -r Back-End/config/requirements-train.txt -r Back-End/config/requirements-dev.txt
    ```
 
-Those six are what the maintained code needs. `Back-End\config\requirements.txt` is still the
-pre-rebuild list and also pulls in xgboost, matplotlib and seaborn, which nothing under
-`Back-End\nba` or `Back-End\api` imports.
+Always install from a requirements file. Typing package names directly installs whatever is
+newest that day, which is how this project ended up on pandas 3 and scikit-learn 1.9 without
+anyone deciding to, and the model artifact is unpickled by scikit-learn, so the version matters.
+
+The files are split by what actually imports what. Nothing under `Back-End\nba` or
+`Back-End\api` imports xgboost, matplotlib or seaborn, so they live in `requirements-train.txt`
+and a serving install skips roughly 200 MB.
 
 ### Verify Fix
 

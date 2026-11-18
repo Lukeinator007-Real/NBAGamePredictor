@@ -1,0 +1,12 @@
+# Training and analysis requirements: everything in requirements.txt, plus the
+# packages only the offline pipeline needs. The serving path never imports
+# these, so a deployment installs requirements.txt alone and skips roughly
+# 200 MB of plotting and gradient boosting.
+#
+# PINNED for the same reason, and verified the same way.
+
+-r requirements.txt
+
+xgboost==3.4.1
+matplotlib==3.11.1
+seaborn==0.13.2

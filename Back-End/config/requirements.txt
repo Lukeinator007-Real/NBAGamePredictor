@@ -1,35 +1,20 @@
-flask>=3.0.0
-# Floor raised from 4.0.0: that version carries CVE-2024-6221 (CORS headers set
-# on requests it should refuse) and CVE-2024-1681 (log injection). A fresh
-# install could legitimately resolve to it. 4.0.2 is the first release clear of
-# both. The installed version here is 6.0.5. This is a minimum safe floor, not
-# the full pinning job described at the end of this file.
-flask-cors>=4.0.2
-pandas>=2.2.0
-numpy>=1.26.0
-scikit-learn>=1.3.0
-xgboost>=2.0.0
-matplotlib>=3.8.0
-seaborn>=0.13.0
+# Serving requirements: what the Flask API needs to answer a request.
+#
+# PINNED to the exact set that was installed when the shipped bundle was built
+# and when the 202-test suite last passed. Open ranges are how this project
+# ended up on pandas 3 and scikit-learn 1.9 without deciding to, and the model
+# artifact is unpickled by scikit-learn, so a resolver picking a different
+# minor version is a real failure mode rather than a tidiness concern.
+#
+# Verified: installed from these pins into a clean virtual environment and the
+# full test suite was run against it. See docs/REBUILD_NOTES.md.
+#
+# To move a pin: change it, reinstall into a clean environment, run the suite,
+# and commit the pin and the result together. Never edit a pin without doing that.
 
-# Production WSGI server. api/app.py and docs/ARCHITECTURE_PLAN.md both document
-# `waitress-serve --port=5000 api.app:app` as the way to run this, and the
-# package was neither declared nor installed, so the documented command failed
-# with command-not-found and the only working path was the Flask development
-# server. gunicorn is not an option here: it needs fcntl, which Windows lacks.
-waitress>=3.0.0
-
-# Test runner. The suite in Back-End/tests is the only thing standing between
-# this API and the defects the 2026-11-17 review round found, and pytest was
-# declared nowhere, so a fresh environment could not run it.
-pytest>=8.0.0
-
-# NOTE on pinning, deliberately NOT changed in this batch. Every line above is
-# an open `>=` floor with no ceiling, no lockfile and no hashes, so two installs
-# a month apart produce different trees; `flask-cors>=4.0.0` even permits 4.0.0,
-# which carries CVE-2024-6221 and CVE-2024-1681. The recommendation is to pin
-# with `==` to the exact tested versions plus hashes from
-# `pip-compile --generate-hashes`, and to split a serving requirements file that
-# does not pull xgboost, matplotlib or seaborn. That change has to land with a
-# verified reinstall and a green suite in the same commit, which is why it is
-# not folded in here.
+Flask==3.1.3
+flask-cors==6.0.5
+pandas==3.0.5
+numpy==2.5.3
+scikit-learn==1.9.0
+waitress==3.0.2
