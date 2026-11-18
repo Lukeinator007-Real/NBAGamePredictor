@@ -1,0 +1,49 @@
+MIT License
+
+Copyright (c) 2026 Luke Graham
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+---
+
+The text above is the MIT License, verbatim. Everything below this line is a
+scope note from the repository owner and is not part of the licence.
+
+WHAT THIS COVERS. The source code in this repository, its documentation, and
+the trained model's parameters as published in `Back-End/artifacts` (the
+coefficients, the calibration parameters, the feature specification and the
+measured metrics). Opening those numbers is deliberate: they are the project's
+honesty asset, and a claim about accuracy that cannot be inspected is not worth
+much.
+
+WHAT THIS DOES NOT COVER, because it is not the owner's to license.
+
+* The input data. The CSV files under `Back-End/data` are not in this
+  repository and are not distributed with it. Their origin and terms are not
+  established. See `docs/DATA-PROVENANCE.md`, which records exactly what is
+  known, what is unverified, and how to settle it. Do not assume this licence
+  grants anything over that data.
+* The NBA team logos and the league wordmark shipped under
+  `Front-End/public/assets`. Those are third party trademarks and artwork. This
+  licence does not grant any right to them, and this notice is not a claim that
+  their inclusion here is permitted. Again, see `docs/DATA-PROVENANCE.md`.
+
+Anyone redistributing this software should read that document first and, if they
+are distributing a build rather than reading the code, should expect to replace
+those assets.
