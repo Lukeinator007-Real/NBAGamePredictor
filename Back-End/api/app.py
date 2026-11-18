@@ -209,12 +209,12 @@ def _install_cors(flask_app):
 
 #: Batch cap. Two reviewers asked for a batch route and both named roughly this
 #: number: 32 covers any single night's slate (the league never plays more than
-#: 15 games in a day) with headroom, and at a measured p50 of 1.2 ms per
-#: prediction a full batch is about 38 ms of work, so the cap is about bounding
+#: 15 games in a day) with headroom, and at a measured p50 of 1.05 ms per
+#: prediction a full batch is about 34 ms of work, so the cap is about bounding
 #: the RESPONSE and the worst-case request rather than about protecting the
 #: model. The byte cap in MAX_CONTENT_BYTES still applies and is checked first.
 #:
-#: THE FIGURE, and what is actually known about it. 1.2 ms is the p50 over 300
+#: THE FIGURE, and what is actually known about it. 1.05 ms is the p50 over 300
 #: requests after 60 warmups on the development machine, idle, with
 #: tests/test_performance_budget.py keeping it from drifting. An earlier
 #: version of this comment said "1.9ms per prediction" while
@@ -222,8 +222,8 @@ def _install_cors(flask_app):
 #: in one repository with nothing measuring either.
 #:
 #: The round 2 review reported a 2.1x regression on this route, 0.95 ms to
-#: 2.01 ms. The CAUSE it named was real and is fixed, worth a measured 18 to
-#: 19 percent at the latency floor. The 2.1x itself is NOT supported by a
+#: 2.01 ms. The CAUSE it named was real and is fixed, worth a measured 15 to
+#: 18 percent at the p50 on the tree as it now stands. The 2.1x itself is NOT supported by a
 #: second observer: the same serving code measured p50 1.01 ms idle on this
 #: machine, and 2.03 to 2.50 ms on this machine under load, which is the
 #: reviewer's figure almost exactly. Treat the magnitude as unestablished and

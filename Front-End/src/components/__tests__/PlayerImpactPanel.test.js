@@ -12,6 +12,10 @@ const firstOf = (side) => sample.players.find((p) => p.side === side);
 /** The captured rotation figures, read rather than quoted. */
 const rowsOf = (side) => sample.players.filter((p) => p.side === side);
 const rowSum = (side) => rowsOf(side).reduce((s, p) => s + p.contribution, 0);
+/** The NAMED players, which is what the caption counts: the synthetic row
+ *  carries the minutes the table does not list and is not a player. */
+const namedOf = (side) => rowsOf(side)
+  .filter((p) => p.status !== 'minutes_not_listed');
 
 /** The synthetic row the API appends when a side has more slots than rows. */
 const unlistedRow = (side) => ({
@@ -28,6 +32,15 @@ const unlistedRow = (side) => ({
   contribution: 0.0,
   status: 'minutes_not_listed',
 });
+
+/**
+ * Each side's rotation rating as the chip prints it. Two decimals is the
+ * component's rule; the figures are the captured payload's.
+ */
+const RATING = {
+  home: sample.rotation.home.talent.toFixed(2),
+  away: sample.rotation.away.talent.toFixed(2),
+};
 
 function renderPanel({ forcedOut, outNames, mutate, fromLink } = {}) {
   const prediction = clone(sample);
@@ -203,20 +216,24 @@ describe('the rating is the model\'s own number', () => {
   // It adds up now, so the old assertions pinned the defect. The INTENT they
   // were written for is preserved below and is the thing worth keeping: the
   // chip must be the model's own figure, not a number this component computed.
+  // The figures are read from the captured payload, as the rest of this file
+  // now does, so a regenerated fixture moves them.
   test('the chip is the payload figure, not a sum this component computed', () => {
     // Proved by divergence rather than by coincidence: knock a contribution
     // out of the payload and the chip must not move, because it never read the
     // rows in the first place.
     renderPanel({ mutate: (p) => { p.players[0].contribution = 99; } });
-    expect(screen.getByText('rating 12.10 against 13.93')).toBeInTheDocument();
-    expect(screen.queryByText(/rating 111/)).toBeNull();
+    expect(screen.getByText(`rating ${RATING.home} against ${RATING.away}`))
+      .toBeInTheDocument();
+    expect(screen.queryByText(/rating 1[0-9][0-9]/)).toBeNull();
   });
 
   test('the caption says the column adds up, because it does', () => {
     renderPanel();
     expect(rowSum('home')).toBeCloseTo(sample.rotation.home.talent, 2);
     expect(screen.getByText(
-      /These 12 rows add up to the 12.10 rating the model used/,
+      new RegExp(`These ${namedOf('home').length} rows add up to the `
+        + `${RATING.home} rating the model used`),
     )).toBeInTheDocument();
     expect(screen.queryByText(/Partial:/)).toBeNull();
   });
@@ -238,8 +255,10 @@ describe('the rating is the model\'s own number', () => {
 
   test('the rating is shown against the other team, so the number has a scale', () => {
     renderPanel();
-    expect(screen.getByText('rating 12.10 against 13.93')).toBeInTheDocument();
-    expect(screen.getByText('rating 13.93 against 12.10')).toBeInTheDocument();
+    expect(screen.getByText(`rating ${RATING.home} against ${RATING.away}`))
+      .toBeInTheDocument();
+    expect(screen.getByText(`rating ${RATING.away} against ${RATING.home}`))
+      .toBeInTheDocument();
   });
 });
 

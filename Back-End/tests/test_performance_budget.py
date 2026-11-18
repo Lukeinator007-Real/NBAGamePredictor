@@ -12,7 +12,9 @@ e7412c2. The CAUSE it identified was real and is fixed: response shaping was
 one of about 540 nodes to name a list that is empty on every healthy response,
 and `_sigma_rows` built nine twelve-field dictionaries per request in order to
 publish an empty list and two scalars. Removing both is worth a measured 18 to
-19 percent at the latency floor, A/B in one process, interleaved.
+19 percent at the latency floor, A/B in one process, interleaved: 15 to 18 percent at the
+p50 and 10 to 15 percent at the floor on the fully merged tree, and 18 to 19
+percent before seven other agents' round 2 work landed in the same route.
 
 The 2.1x figure itself is NOT supported by a second observer and should not be
 repeated as though it were. Measured on the development machine at 704e372,
@@ -38,9 +40,9 @@ they matter.
    interpreter-bound loop; the budget is multiplied by how much slower that
    loop is here than on the machine the budgets were set on. This is not
    theoretical: during development this file's own reference loop measured
-   0.0080 s on an idle machine and 0.0193 s on the same machine under load,
+   0.0076 s on an idle machine and 0.0193 s on the same machine under load,
    and the route's floor moved 0.90 ms to 1.85 ms with it, which is 1.9x
-   against the factor's 2.4x.
+   against the factor's 2.5x.
 3. The warmup is explicit and generous, so the first-request bundle load,
    the import of the JSON encoder and the CPU's own ramp are all outside the
    measurement.
@@ -48,7 +50,7 @@ they matter.
 WHAT THE BUDGETS ARE WORTH. The floor budget is a little over twice the figure
 measured when it was set, so it catches a doubling. It does NOT catch a 20
 percent regression, and it is not meant to: a budget that tight on a laptop
-and a shared CI runner at once does not exist, and the 19 percent win this
+and a shared CI runner at once does not exist, and the 15 percent win this
 batch measured would itself have been invisible to it. That is the honest
 limit of a timing assertion here, and it is why the two deterministic tests at
 the bottom of this file exist: they pin the two fixes directly, cost no timing
@@ -91,11 +93,11 @@ needs_bundle = pytest.mark.skipif(
 # --------------------------------------------------------------------------
 
 #: `_reference_seconds()` on the development machine, idle, 2026-11-18.
-#: Python 3.14, Windows. Anchored on the FASTEST reading observed, 0.0080 s
+#: Python 3.14, Windows. Anchored on the FASTEST reading observed, 0.0076 s
 #: over several runs, because a factor computed against a slow baseline would
 #: silently widen every budget below. Re-measure when the budgets are next
 #: revised, and say on what.
-REFERENCE_SECONDS = 0.0080
+REFERENCE_SECONDS = 0.0076
 
 #: Never scale the budget DOWN on a faster machine: a fast machine gets a
 #: tighter effective budget than the one the numbers were set on, which would
@@ -103,10 +105,10 @@ REFERENCE_SECONDS = 0.0080
 #: slow reading disable the test altogether.
 MACHINE_FACTOR_CAP = 6.0
 
-#: Measured floor over 300 requests after warmup, on the machine above: 1.013
-#: to 1.047 ms across runs, with every fix in this batch and every other
-#: agent's work in the tree. The budget is a little over 2x the top of that, so
-#: it catches a doubling and tolerates ordinary variation.
+#: Measured floor over 300 requests after warmup, on the machine above: 0.919
+#: to 0.924 ms across runs, with every fix in this batch and every other
+#: agent's work in the tree. The budget is well over 2x that, so it catches a
+#: doubling and tolerates ordinary variation.
 #:
 #: It was 2.0 against a floor of 0.84 to 0.91 before this tree merged seven
 #: other agents' work, which added the warnings array, the player-layer block,
@@ -114,7 +116,7 @@ MACHINE_FACTOR_CAP = 6.0
 #: route does more now and the budget says so, which is the mechanism working.
 PREDICT_FLOOR_BUDGET_MS = 2.2
 
-#: Measured p50 over the same runs: 1.12 to 1.27 ms idle, and 2.03 to 2.50 ms
+#: Measured p50 over the same runs: 1.03 to 1.07 ms idle, and 2.03 to 2.50 ms
 #: on the same machine under load, which is what the factor is for. The budget
 #: is loose because a percentile on a shared runner is a noisy statistic and
 #: this assertion exists only to catch a regression that is slow on EVERY
@@ -122,7 +124,7 @@ PREDICT_FLOOR_BUDGET_MS = 2.2
 PREDICT_P50_BUDGET_MS = 4.5
 
 #: Measured body, compact JSON, DEN at home to BOS with no overrides:
-#: 18,183 bytes. The reviewer measured 9.4 KB at 4be4a16 and 13.4 KB at
+#: 18,173 bytes. The reviewer measured 9.4 KB at 4be4a16 and 13.4 KB at
 #: e7412c2, a 43 percent growth nothing had an opinion about; it has roughly
 #: doubled again since, and this is the first number that will object.
 #: 19,500 is about 7 percent of headroom: a new field is fine, another 40
