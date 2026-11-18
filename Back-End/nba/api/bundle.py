@@ -30,6 +30,60 @@ _LOAD_FAILURES = (OSError, pickle.UnpicklingError, EOFError, ValueError,
                   KeyError, AttributeError, ImportError, IndexError, TypeError)
 
 
+# ---------------------------------------------------------------------------
+# Optional, forward-compatible JSON artifacts.
+# ---------------------------------------------------------------------------
+# Two artifacts are being added to the build by separate work: a realized
+# backtest track record, and a probability-interval / bucket-coverage table.
+# Neither is in any bundle on disk today, every bundle built before they land
+# will never have them, and the exact filename each one ships under is not
+# settled. So this loader does three things and no more:
+#
+#   * it looks for EVERY plausible filename, not one
+#   * it also accepts the same payload as a top-level key inside metrics.json,
+#     because "add it to metrics.json" is the other obvious landing spot and one
+#     reviewer proposed exactly that
+#   * it NEVER fails the bundle. A missing file is absence. A present but
+#     unreadable or non-JSON file is recorded as a problem string and the
+#     bundle still loads and still serves predictions, because a broken
+#     track-record table is not a reason to stop answering the question the
+#     model exists to answer.
+#
+#: Candidate filenames for the realized backtest track record.
+TRACK_RECORD_FILES = ("track_record.json", "backtest_track_record.json",
+                      "backtest.json", "realized.json",
+                      "realized_track_record.json")
+
+#: Candidate top-level keys for the same payload inside metrics.json.
+TRACK_RECORD_KEYS = ("track_record", "backtest_track_record", "backtest",
+                     "realized", "realized_track_record")
+
+#: Candidate filenames for the probability-interval / bucket-coverage table.
+COVERAGE_FILES = ("coverage.json", "bucket_coverage.json",
+                  "interval_coverage.json", "intervals.json",
+                  "probability_intervals.json", "buckets.json")
+
+#: Candidate top-level keys for the same payload inside metrics.json.
+COVERAGE_KEYS = ("coverage", "bucket_coverage", "interval_coverage",
+                 "intervals", "probability_intervals", "buckets")
+
+#: Every optional file this loader will open. Order is preference order.
+OPTIONAL_JSON_FILES = TRACK_RECORD_FILES + COVERAGE_FILES
+
+
+def _read_optional_json(path):
+    """(parsed, None) or (None, problem_string). Never raises."""
+    try:
+        text = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        return None, (path.name + " could not be read ("
+                      + type(exc).__name__ + ": " + str(exc) + ")")
+    try:
+        return json.loads(text), None
+    except ValueError as exc:
+        return None, path.name + " is not valid JSON (" + str(exc) + ")"
+
+
 class StateBundle:
     def __init__(self, build_id: str):
         self.build_id = build_id
@@ -94,10 +148,63 @@ class StateBundle:
                     + " but the live spec declares " + str(sorted(want))
                     + ", so this bundle refuses to start")
 
+        # Optional artifacts, last and non-fatally. See the block above: the
+        # whole point of this is that an older bundle, which carries none of
+        # them, loads and serves exactly as it does today.
+        self.extras = {}
+        self.extras_problems = {}
+        try:
+            for name in OPTIONAL_JSON_FILES:
+                f = d / name
+                if not f.exists():
+                    continue
+                obj, problem = _read_optional_json(f)
+                if problem is not None:
+                    self.extras_problems[name] = problem
+                else:
+                    self.extras[name] = obj
+        except Exception as exc:          # a glob or stat failure is not fatal
+            self.extras_problems["<scan>"] = (
+                "the optional artifacts could not be scanned ("
+                + type(exc).__name__ + ": " + str(exc) + ")")
+
         self._by_code = {}
         for tid, t in self.teams.items():
             self._by_code[str(t["team_name"]).upper()] = int(tid)
             self._by_code[f"{t['team_city']} {t['team_name']}".upper()] = int(tid)
+
+    def find_extra(self, filenames=(), metrics_keys=(), meta_keys=()):
+        """First present optional artifact, as (source, payload).
+
+        Returns ``(None, None)`` when the bundle carries none of them, which is
+        the expected answer for every bundle built before these artifacts
+        existed. `source` names where the payload came from, so a caller can
+        report which spelling it found rather than guessing.
+        """
+        for name in filenames:
+            if name in getattr(self, "extras", {}):
+                return name, self.extras[name]
+        for key in metrics_keys:
+            try:
+                if isinstance(self.metrics, dict) and self.metrics.get(key) is not None:
+                    return "metrics.json:" + key, self.metrics[key]
+            except Exception:             # a hand-edited metrics.json
+                continue
+        for key in meta_keys:
+            try:
+                if isinstance(self.meta, dict) and self.meta.get(key) is not None:
+                    return "metadata.json:" + key, self.meta[key]
+            except Exception:
+                continue
+        return None, None
+
+    def extra_problems(self, filenames=()):
+        """Problem strings for the named files that are present but unreadable."""
+        probs = getattr(self, "extras_problems", {}) or {}
+        out = [probs[n] for n in filenames if n in probs]
+        if "<scan>" in probs:
+            out.append(probs["<scan>"])
+        return out
 
     def resolve(self, code_or_name, alias_map=None):
         s = str(code_or_name).strip().upper()
