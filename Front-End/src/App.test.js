@@ -383,3 +383,96 @@ describe('a failed request can be retried from the page', () => {
     expect(asked).toBe(2);
   });
 });
+
+describe('the tipoff date reaches the API and is honest about what it bought', () => {
+  test('no date chosen sends no gameDate, which is the shipped behaviour', async () => {
+    mockFetchOnce(sample);
+    render(<App />);
+    pickBosDen();
+    await screen.findByText('58%');
+    expect(firstPredictBody()).not.toHaveProperty('gameDate');
+    expect(window.location.search).toBe('?home=bos&away=den');
+  });
+
+  test('choosing a date sends it, so D_rest and D_b2b stop being dead', async () => {
+    mockFetchOnce(sample);
+    render(<App />);
+    pickBosDen();
+    await screen.findByText('58%');
+
+    fireEvent.change(screen.getByLabelText(/tipoff date/i), { target: { value: '2025-12-08' } });
+    await waitFor(() => expect(predictCalls().length).toBeGreaterThan(1));
+    const last = JSON.parse(predictCalls()[predictCalls().length - 1][1].body);
+    expect(last.gameDate).toBe('2025-12-08');
+    expect(last.homeTeam).toBe('bos');
+    // And it travels in the link, so a shared page shows the same game.
+    await waitFor(() => expect(window.location.search)
+      .toBe('?home=bos&away=den&date=2025-12-08'));
+  });
+
+  test('a date restored from a link is sent on the first request', async () => {
+    window.history.replaceState(null, '', '/?home=bos&away=den&date=2025-12-09');
+    mockFetchOnce(sample);
+    render(<App />);
+    await waitFor(() => expect(predictCalls().length).toBeGreaterThan(0));
+    expect(firstPredictBody().gameDate).toBe('2025-12-09');
+    expect(screen.getByLabelText(/tipoff date/i)).toHaveValue('2025-12-09');
+  });
+
+  test('clearing the date goes back to sending none', async () => {
+    window.history.replaceState(null, '', '/?home=bos&away=den&date=2025-12-09');
+    mockFetchOnce(sample);
+    render(<App />);
+    await screen.findByText('58%');
+
+    fireEvent.click(screen.getByRole('button', { name: /clear date/i }));
+    await waitFor(() => expect(window.location.search).toBe('?home=bos&away=den'));
+    const last = JSON.parse(predictCalls()[predictCalls().length - 1][1].body);
+    expect(last).not.toHaveProperty('gameDate');
+  });
+
+  test('a date the state cannot measure says so instead of printing a number', async () => {
+    // The defect this control had to wait for: a clamped date used to come back
+    // as a confident zero-rest both-sides back-to-back. The API now reports it,
+    // and the page must repeat what the API said.
+    const body = clone(sample);
+    body.matchup.game_date_supplied = true;
+    body.matchup.game_date_clamped = true;
+    body.matchup.game_date_requested = '2025-11-01 00:00:00';
+    body.matchup.home.rest_days = null;
+    body.matchup.home.rest_assumed = true;
+    body.matchup.away.rest_days = null;
+    body.matchup.away.rest_assumed = true;
+    body.schedule = { assumed: true, source: 'assumed_neutral' };
+    body.warnings = [{
+      code: 'game_date_clamped',
+      message: 'the requested tipoff 2025-11-01 is earlier than the team state this '
+        + 'build can serve, so rest is reported as NOT measured.',
+    }];
+    mockFetchOnce(body);
+    render(<App />);
+    pickBosDen();
+    await screen.findByText('58%');
+
+    expect(await screen.findByText(/earlier than the team state/)).toBeInTheDocument();
+    // And no day count anywhere, which was the thing that could not ship.
+    expect(screen.queryByText(/Days of rest/)).toBeNull();
+  });
+
+  test('a stale player layer warning from the server is shown too', async () => {
+    const body = clone(sample);
+    body.matchup.game_date_supplied = true;
+    body.schedule = { assumed: false, source: 'derived_from_last_played_game' };
+    body.player_layer = { stale_across_season_boundary: true, reasons: ['x'] };
+    body.warnings = [{
+      code: 'player_layer_carried_forward',
+      message: 'the player layer for Boston Celtics was built from season 2025, and the '
+        + 'requested tipoff falls in season 2026',
+    }];
+    mockFetchOnce(body);
+    render(<App />);
+    pickBosDen();
+    await screen.findByText('58%');
+    expect(await screen.findByText(/built from season 2025/)).toBeInTheDocument();
+  });
+});

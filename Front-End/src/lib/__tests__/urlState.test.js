@@ -11,7 +11,7 @@ describe('reading state out of a link', () => {
 
   test('an empty query string gives an empty picker rather than a guess', () => {
     expect(readUrlState('')).toEqual({
-      homeCode: '', awayCode: '', forcedOut: { home: [], away: [] },
+      homeCode: '', awayCode: '', gameDate: '', forcedOut: { home: [], away: [] },
     });
   });
 
@@ -55,8 +55,31 @@ describe('writing state into a link', () => {
     const search = buildSearch('bos', 'den', { home: [101], away: [201, 202] });
     expect(search).toBe('?home=bos&away=den&out_home=101&out_away=201,202');
     expect(readUrlState(search)).toEqual({
-      homeCode: 'bos', awayCode: 'den', forcedOut: { home: [101], away: [201, 202] },
+      homeCode: 'bos', awayCode: 'den', gameDate: '',
+      forcedOut: { home: [101], away: [201, 202] },
     });
+  });
+
+  test('a chosen tipoff date travels in the link', () => {
+    const search = buildSearch('bos', 'den', { home: [], away: [] }, '2025-12-08');
+    expect(search).toBe('?home=bos&away=den&date=2025-12-08');
+    expect(readUrlState(search)).toEqual({
+      homeCode: 'bos', awayCode: 'den', gameDate: '2025-12-08',
+      forcedOut: { home: [], away: [] },
+    });
+  });
+
+  test('an unchosen date adds nothing, so a link cannot imply a tipoff', () => {
+    expect(buildSearch('bos', 'den', { home: [], away: [] })).toBe('?home=bos&away=den');
+    expect(buildSearch('bos', 'den', { home: [], away: [] }, '')).toBe('?home=bos&away=den');
+  });
+
+  test('a junk date in a pasted link lands on no date, not on a bad request', () => {
+    expect(readUrlState('?home=bos&away=den&date=tomorrow').gameDate).toBe('');
+    expect(readUrlState('?home=bos&away=den&date=2026-02-31').gameDate).toBe('');
+    expect(readUrlState('?home=bos&away=den&date=2026-13-01').gameDate).toBe('');
+    expect(buildSearch('bos', 'den', { home: [], away: [] }, 'tomorrow'))
+      .toBe('?home=bos&away=den');
   });
 
   test('an empty state writes no query string at all', () => {
