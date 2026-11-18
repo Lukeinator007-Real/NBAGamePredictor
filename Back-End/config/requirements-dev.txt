@@ -1,0 +1,14 @@
+# Development and CI only. The runtime stack is in requirements.txt.
+#
+# pytest is documented in START_HERE.md as the way to run the suite but was in
+# no requirements file, so a fresh machine or a CI runner had no way to install
+# it from the repository. This file is that way.
+#
+# Install both:
+#   python -m pip install -r Back-End/config/requirements.txt
+#   python -m pip install -r Back-End/config/requirements-dev.txt
+#
+# Versions here follow the same open floor style as requirements.txt. Pinning
+# the whole stack is a separate piece of work, tracked in the review as
+# "Nothing is pinned on the Python side".
+pytest>=8.0
