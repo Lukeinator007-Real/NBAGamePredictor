@@ -18,8 +18,10 @@ from .. import bundle_format, config, paths
 from ..api import bundle as api_bundle
 from ..evaluate import artifacts as backtest_artifacts
 from ..evaluate import backtest, intervals, track_record
-from ..features.assemble import build_training_frame, matrix_from_frame
-from ..features.spec import default_spec
+from ..features import feature_report as freport
+from ..features.assemble import build_design_matrix, build_training_frame
+from ..features.spec import (IMPUTATION_KEY, OBSERVED_RANGE_KEY, default_spec,
+                             observed_range_record)
 from ..features.state_store import build_serving_state
 from .evaluate import evaluate, log_loss
 from .train import apply_model, fit_fold, walk_forward
@@ -245,7 +247,8 @@ def main(open_holdout: bool = True):
     # ---------- Final fit on everything available ----------
     print("\nFitting shipped model on all seasons through "
           f"{int(df.season_start.max())}...")
-    X, keep = matrix_from_frame(df, spec)
+    build = build_design_matrix(df, spec)
+    X, keep = build.X, build.keep
     d = df.loc[keep].reset_index(drop=True); X = X[keep]
     ssn = d.season_start.to_numpy(int)
     reg = (d.game_class == config.CLASS_REGULAR).to_numpy()
@@ -256,6 +259,32 @@ def main(open_holdout: bool = True):
     if cal.sum() < 200:                       # partial final season -> calibrate on the prior one
         cal = reg & (ssn == last - 1)
         tr = reg & (ssn >= config.TRAIN_FROM_SEASON) & (ssn <= last - 2)
+
+    # ---------- The feature report, and the gate on it ----------
+    # Measured on the rows this model is fitted and calibrated on, which is the
+    # only slice the numbers mean anything about: over the whole frame the
+    # imputation rates are 26 percent because no player data exists before
+    # 1996, and over the fitted rows they are 1.4455 and 4.0894 percent. The
+    # hard gate runs BEFORE the fit, so an obviously-broken build costs no
+    # training time and writes no artifact. See nba/features/feature_report.py
+    # for every threshold and what it was measured against.
+    fit_rows = np.zeros(len(df), dtype=bool)
+    fit_rows[np.flatnonzero(keep)[tr | cal]] = True
+    rows_basis = (f"regular-season games {config.TRAIN_FROM_SEASON} to "
+                  f"{int(ssn[cal].max())}, the rows this build fits and "
+                  f"calibrates on")
+    report = freport.build_feature_report(build.select(fit_rows), spec,
+                                          rows_basis=rows_basis)
+    prev = freport.previous_report()
+    verdict = freport.gate(report, prev)
+    print("\nFEATURE REPORT")
+    for line in freport.render(report, verdict):
+        print(line)
+    if not verdict.ok:
+        raise SystemExit(
+            "Feature gate FAILED, so nothing was fitted and nothing was "
+            "written:\n  " + "\n  ".join(verdict.hard))
+
     w = 0.5 ** ((last - ssn[tr]) / config.RECENCY_HALFLIFE_SEASONS)
     model, platt = fit_fold(X[tr], d.h_win.to_numpy(int)[tr], w,
                             X[cal], d.h_win.to_numpy(int)[cal])
@@ -269,7 +298,24 @@ def main(open_holdout: bool = True):
     lr = model.named_steps["logisticregression"]
     sc = model.named_steps["standardscaler"]
 
-    (out / "feature_spec.json").write_text(json.dumps(spec.to_json(), indent=2), encoding="utf-8")
+    # The feature report, written with the build id it belongs to, and the
+    # observed training range carried into the spec. Both are ADDITIVE: an
+    # older feature_spec.json without the two new keys still loads, and
+    # nba/features/state_store.py::feature_spec_mismatches compares only the
+    # per-feature semantic fields.
+    report["build_id"] = build_id
+    freport.write_report(out, report)
+    observed = observed_range_record(freport.observed_ranges(report),
+                                     report["n_rows_kept"], rows_basis)
+    imputation = {
+        "measured_by": "nba.features.assemble.MatrixBuild.imputation_rate",
+        "rows_basis": rows_basis,
+        "n_rows": report["n_rows_kept"],
+        "rate": freport.imputation_rates(report),
+    }
+    (out / "feature_spec.json").write_text(
+        json.dumps(spec.to_json(observed=observed, imputation=imputation),
+                   indent=2), encoding="utf-8")
 
     print("Building serving state...")
     serving = build_serving_state()
@@ -327,6 +373,13 @@ def main(open_holdout: bool = True):
         "train_window": {"from_season": config.TRAIN_FROM_SEASON,
                          "to_season": int(ssn[tr].max()), "n_games": int(tr.sum())},
         "calibration_season": int(ssn[cal].max()),
+        # The measured in-support range, in the file the serving loader already
+        # reads, so the out-of-support check can prefer a fact over the
+        # four-sigma stand-in without a loader change. Absent from every bundle
+        # built before this key existed, which is what spec.support_range's
+        # fallback is for.
+        OBSERVED_RANGE_KEY: observed,
+        IMPUTATION_KEY: imputation,
         "state_as_of": max(t["as_of"] for t in serving["teams"].values()),
         "latest_season": serving["latest_season"],
         "notes": [

@@ -22,6 +22,50 @@ OUT = paths.INTERIM / "team_form.pkl"
 
 EXPANDING_COLS = ["net_rtg", "ortg", "drtg", "eFG", "TOVpct", "ORBpct", "FTr"]
 
+#: Games a team must have PLAYED before the season-to-date expanding mean is
+#: defined. Named because two other places need to know it: the serving state
+#: has to tell "this season is three games old" apart from "the form layer
+#: returned nothing", and only this number separates them.
+EXPANDING_MIN_PERIODS = 3
+
+#: Same, for the 10-game rolling point differential.
+ROLLING_WINDOW = 10
+ROLLING_MIN_PERIODS = 5
+
+#: Form layer verdicts. `classify_form` is the one place that decides which of
+#: the three a (std_net, games_played) pair is, so the serving state, the
+#: TeamState and the API cannot disagree about it.
+FORM_AVAILABLE = "available"
+FORM_TOO_FEW_GAMES = "too_few_games"
+FORM_EMPTY = "empty"
+
+
+def classify_form(std_net, games_played,
+                  min_games: int = EXPANDING_MIN_PERIODS) -> str:
+    """Which of the three states a team's form layer is in.
+
+    A finite std_net is FORM_AVAILABLE. A non-finite one with fewer than
+    `min_games` games played is FORM_TOO_FEW_GAMES, which is the honest and
+    parity-preserving answer: an early-season training row carried the same NaN
+    and the spec imputes it to the declared prior. A non-finite one with
+    `min_games` or more games played is FORM_EMPTY, which is a DEFECT: the
+    transform above had enough games and still produced nothing, so the form
+    layer came back empty and D_std_net would be imputed to 0.0, asserting the
+    two teams equal on season-to-date efficiency on the feature with the third
+    largest coefficient.
+    """
+    try:
+        v = float(std_net)
+    except (TypeError, ValueError):
+        v = float("nan")
+    if v == v and v not in (float("inf"), float("-inf")):
+        return FORM_AVAILABLE
+    try:
+        n = int(games_played)
+    except (TypeError, ValueError):
+        n = 0
+    return FORM_TOO_FEW_GAMES if n < int(min_games) else FORM_EMPTY
+
 
 def compute_form(spine: pd.DataFrame) -> pd.DataFrame:
     df = spine.sort_values(["teamId", "season_start", "dt", "gameId"]).reset_index(drop=True)
@@ -30,10 +74,11 @@ def compute_form(spine: pd.DataFrame) -> pd.DataFrame:
     out = df[["gameId", "teamId", "season_start"]].copy()
     for c in EXPANDING_COLS:
         out[f"std_{c}"] = g[c].transform(
-            lambda s: s.shift(1).expanding(min_periods=3).mean())
+            lambda s: s.shift(1).expanding(min_periods=EXPANDING_MIN_PERIODS).mean())
 
     out["r10_pd"] = g["point_diff"].transform(
-        lambda s: s.shift(1).rolling(10, min_periods=5).mean())
+        lambda s: s.shift(1).rolling(ROLLING_WINDOW,
+                                     min_periods=ROLLING_MIN_PERIODS).mean())
     out["games_played"] = g.cumcount()
     out["wins_to_date"] = g["win"].transform(lambda s: s.shift(1).cumsum())
     return out

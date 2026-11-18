@@ -93,6 +93,13 @@ SCHEDULE_KNOWN_KEY = "schedule_known"
 #: whether anything about it is stale or unavailable.
 VINTAGE_KEY = "vintage"
 
+#: Key carried by every per-team serving dict and by its vintage block, holding
+#: `nba.features.team_form.classify_form`'s verdict. A snapshot written before
+#: this key existed does not carry it, so `state_from_dict` re-derives the
+#: verdict from the stored std_net and games_played rather than assuming the
+#: form layer was fine.
+FORM_STATUS_KEY = "form_status"
+
 #: gameId stamped on the sentinel row that stands in for the team's next,
 #: unplayed game. It never collides with a real gameId, which is all digits.
 NEXT_GAME_ID = "__next_game__"
@@ -278,26 +285,41 @@ def next_game_form(team_season_rows: pd.DataFrame) -> dict:
 
     `team_season_rows` is the spine restricted to ONE (teamId, season_start).
 
-    Returns ``{"std_net", "r10_pd", "games_played"}``. std_net and r10_pd are
-    NaN when the season is too short for team_form's own min_periods (3 games
-    for the expanding mean, 5 for the 10-game rolling mean). That NaN is the
-    honest answer and it is also the parity-preserving one: an early-season
-    training row carries the same NaN and the spec imputes it to the declared
-    prior, so a short season serves what training saw rather than a number
-    carried over from a different season.
+    Returns ``{"std_net", "r10_pd", "games_played", "status"}``. std_net and
+    r10_pd are NaN when the season is too short for team_form's own min_periods
+    (3 games for the expanding mean, 5 for the 10-game rolling mean). That NaN
+    is the honest answer and it is also the parity-preserving one: an
+    early-season training row carries the same NaN and the spec imputes it to
+    the declared prior, so a short season serves what training saw rather than
+    a number carried over from a different season.
+
+    `status` is `team_form.classify_form`'s verdict and is the thing that NaN
+    alone could not say: FORM_TOO_FEW_GAMES is the honest early-season case
+    above, FORM_EMPTY means the form layer produced nothing on a team-season
+    that had enough games for it to, which is a defect and not a short season.
     """
     if team_season_rows is None or len(team_season_rows) == 0:
-        return {"std_net": float("nan"), "r10_pd": float("nan"), "games_played": 0}
+        return {"std_net": float("nan"), "r10_pd": float("nan"),
+                "games_played": 0, "status": team_form.FORM_EMPTY}
 
     ext = _with_next_game_sentinel(team_season_rows)
     form = team_form.compute_form(ext)
-    row = form[form.gameId == NEXT_GAME_ID].iloc[0]
+    rows = form[form.gameId == NEXT_GAME_ID]
+    if not len(rows):
+        # The transform returned no row for the sentinel at all, which is the
+        # emptiest the form layer can come back and is never a short season.
+        return {"std_net": float("nan"), "r10_pd": float("nan"),
+                "games_played": int(len(team_season_rows)),
+                "status": team_form.FORM_EMPTY}
+    row = rows.iloc[0]
 
     def _f(v):
         return float("nan") if pd.isna(v) else float(v)
 
-    return {"std_net": _f(row.std_net_rtg), "r10_pd": _f(row.r10_pd),
-            "games_played": int(row.games_played)}
+    std_net, played = _f(row.std_net_rtg), int(row.games_played)
+    return {"std_net": std_net, "r10_pd": _f(row.r10_pd),
+            "games_played": played,
+            "status": team_form.classify_form(std_net, played)}
 
 
 def next_game_rotation(cal_games, pg_team, window: int = config.ROLL_WINDOW,
@@ -478,11 +500,21 @@ def serving_state_from_frames(spine: pd.DataFrame, pg: pd.DataFrame,
                 f"aggregates were carried forward as one row from game "
                 f"{c.source_game_id}")
 
-        form_available = form["std_net"] == form["std_net"]
-        if not form_available:
+        form_status = form.get("status") or team_form.classify_form(
+            form["std_net"], form["games_played"])
+        form_available = form_status == team_form.FORM_AVAILABLE
+        if form_status == team_form.FORM_TOO_FEW_GAMES:
             reasons.append(
                 f"season-to-date net rating is not defined yet after "
                 f"{form['games_played']} games, so the model imputes its prior")
+        elif form_status == team_form.FORM_EMPTY:
+            # Not a short season: the form layer had enough games and produced
+            # nothing. Recorded as a defect so the API can refuse rather than
+            # serve two teams asserted equal on efficiency.
+            reasons.append(
+                f"the form layer returned nothing for season {basis_season} "
+                f"after {form['games_played']} games, so season-to-date net "
+                f"rating is MISSING rather than not yet defined")
 
         wins = int(g.win.sum())
         losses = int(len(g) - wins)
@@ -506,6 +538,7 @@ def serving_state_from_frames(spine: pd.DataFrame, pg: pd.DataFrame,
             "rest_days": assumed["rest"]["rest_days"],
             "last_game_date": assumed["last_game_date"],
             "std_net": form["std_net"],
+            FORM_STATUS_KEY: form_status,
             "r10_pd": form["r10_pd"],
             "continuity_norm": continuity,
             "talent": agg["talent"], "pm_weighted": agg["pm_weighted"],
@@ -521,6 +554,7 @@ def serving_state_from_frames(spine: pd.DataFrame, pg: pd.DataFrame,
                 "carried_forward": bool(carried),
                 "elo_carryover_applied": bool(carryover_applied),
                 "form_available": bool(form_available),
+                FORM_STATUS_KEY: form_status,
                 "r10_available": bool(form["r10_pd"] == form["r10_pd"]),
                 "rotation_source": rotation_source,
                 "reason": "; ".join(reasons) if reasons else None,
@@ -711,6 +745,14 @@ def state_from_dict(d: dict, as_of=None, rest_c=None, b2b=None,
     the invented value this contract exists to prevent. Pass ``game_date``
     explicitly, and only when it is a real scheduled tipoff.
 
+    The returned TeamState also exposes ``.form_status`` and
+    ``.form_defect``. The status is `team_form.classify_form`'s verdict, taken
+    from the snapshot when it recorded one and re-derived from std_net and
+    games_played when it did not, so an older snapshot is not assumed to be
+    fine. ``.form_defect`` is None unless the status is FORM_EMPTY, which is
+    the case a caller must refuse: a NaN std_net with enough games played is a
+    form layer that returned nothing, not a season three games old.
+
     The returned TeamState exposes, in ``.display``:
         schedule_known (bool): False means .rest_c and .b2b are assumptions.
             Suppress any sentence or field that states rest or back-to-back as
@@ -757,15 +799,26 @@ def state_from_dict(d: dict, as_of=None, rest_c=None, b2b=None,
             "b2b": int(d.get("b2b", config.ASSUMED_B2B)),
         }
 
+    # The form layer's verdict, preferring what the snapshot recorded and
+    # re-deriving it otherwise. A snapshot written before FORM_STATUS_KEY
+    # existed carries std_net and games_played, which is everything
+    # classify_form needs, so an older bundle gets the same answer rather than
+    # a default of "fine".
+    std_net = float(d.get("std_net", float("nan")))
+    games_played = int(d["games_played"])
+    form_status = d.get(FORM_STATUS_KEY) or team_form.classify_form(
+        std_net, games_played)
+
     return TeamState(
         team_id=int(d["team_id"]),
         as_of=pd.Timestamp(as_of) if as_of is not None else pd.Timestamp(d["as_of"]),
         season_start=int(d["season_start"]),
-        games_played=int(d["games_played"]),
+        games_played=games_played,
         elo=float(d["elo"]),
         rest_c=rest["rest_c"],
         b2b=rest["b2b"],
-        std_net=float(d.get("std_net", float("nan"))),
+        std_net=std_net,
+        form_status=form_status,
         talent=float(agg["talent"]), pm_weighted=float(agg["pm_weighted"]),
         avail_share=float(agg["avail_share"]), n_rot=float(agg["n_rot"]),
         hhi=float(agg["hhi"]),
