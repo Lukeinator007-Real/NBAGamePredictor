@@ -209,7 +209,7 @@ describe('displayed precision is part of the claim', () => {
     expect(text).toContain('plus or minus 0.02');
     // Accuracy gets the Wilson bounds the bundle stores, as two bounds,
     // because that interval is not symmetric about the point estimate.
-    expect(text).toContain('95% of the time between 64.8% and 67.4%');
+    expect(text).toContain('95% interval: 64.8% to 67.4%');
   });
 
   test('the panel names which measure of uncertainty it was given', async () => {

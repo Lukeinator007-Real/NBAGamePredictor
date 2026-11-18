@@ -153,9 +153,12 @@ export default function ModelHonestyPanel({ prediction, payloads }) {
       <Box sx={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
         {stat('Accuracy', acc.text,
           joinNotes(
+            // Stated as an interval, not as "right this often": a confidence
+            // interval is a statement about the measurement, and the frequency
+            // reading of one is the commonest way to overstate it.
             accCi
-              ? `${pct(accCi.level)} of the time between ${(accCi.lo * 100).toFixed(1)}% `
-                + `and ${(accCi.hi * 100).toFixed(1)}%`
+              ? `${pct(accCi.level)} interval: ${(accCi.lo * 100).toFixed(1)}% `
+                + `to ${(accCi.hi * 100).toFixed(1)}%`
               : acc.note,
             h.always_home != null ? `always-home: ${(h.always_home * 100).toFixed(1)}%` : null),
           'accuracy')}
