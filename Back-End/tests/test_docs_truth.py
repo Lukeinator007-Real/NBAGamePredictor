@@ -325,11 +325,14 @@ FOUR_DP_RE = re.compile(r"(?<![\d.])0\.\d{4}(?!\d)")
 #: a superseded figure or a retired claim may appear in such a paragraph. This is
 #: the convention that lets a running log stay a running log: a paragraph about
 #: the past says so, in words a reader sees too.
+#: Deliberately specific. A bare "historical" was in this list once and silently
+#: exempted a paragraph that happened to call itself a historical plan while
+#: quoting a live build id, which is the failure this whole file exists to stop.
+#: A marker has to be a phrase someone would only write about the past.
 HISTORICAL_MARKERS = (
     "superseded", "previously", "no longer", "used to", "had been", "pre-refit",
-    "pre-rebuild", "historical", "what it was", "went stale", "earlier version",
-    "this line previously", "was written in", "removed on", "deleted the",
-    "retired", "correction,",
+    "pre-rebuild", "historical record", "what it was", "went stale",
+    "earlier version", "removed on", "retired because", "correction,",
 )
 
 #: Claims that were true once, are false now, and would send a reader to redo
