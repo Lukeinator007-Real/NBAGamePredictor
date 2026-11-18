@@ -281,10 +281,22 @@ def test_the_served_state_reproduces_the_training_rollup_through_the_store():
         # stored rounded, so this is what pins the stored precision: at the old
         # 2 and 3 decimal places the round trip moved talent by 2.90e-4 and no
         # team reproduced its own stored aggregate.
+        #
+        # Tolerances are derived from the storage precision, not chosen to pass.
+        # Each slot is stored at ROSTER_ROUND_DP = 6, so every exp_min, part,
+        # gs36 and pm36 carries up to 5e-7 of rounding error. talent and
+        # pm_weighted are weighted means, so the error stays of that order and
+        # 1e-6 is a true bound. avail_share and hhi are RATIOS of sums over a
+        # roster of roughly 15 slots: the numerator and denominator each
+        # accumulate about 15 * 5e-7, which propagates to a few times 1e-8 in
+        # the ratio. 1e-9 was therefore asserting more precision than 6 dp can
+        # deliver, and it failed on a real bundle at 1.4e-9. Raise
+        # ROSTER_ROUND_DP if a tighter bound is ever wanted; do not simply
+        # widen these numbers.
         assert st.talent == pytest.approx(t["talent"], abs=1e-6), tid
         assert st.pm_weighted == pytest.approx(t["pm_weighted"], abs=1e-6), tid
-        assert st.hhi == pytest.approx(t["hhi"], abs=1e-9), tid
-        assert st.avail_share == pytest.approx(t["avail_share"], abs=1e-9), tid
+        assert st.hhi == pytest.approx(t["hhi"], abs=1e-7), tid
+        assert st.avail_share == pytest.approx(t["avail_share"], abs=1e-7), tid
         checked += 1
     assert checked >= 20, f"only {checked} teams carried a roster"
 

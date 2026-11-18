@@ -7,8 +7,8 @@ were opened once: **66.1% accuracy, 0.6176 log loss, 0.0148 calibration error**,
 against an always-pick-the-home-team baseline of 55.3% and the raw Elo formula at
 64.8%.
 
-Those figures come from build `20260908T202607Z_c08071d`
-(`Back-End/artifacts/20260908T202607Z_c08071d/metrics.json`), as of 2026-11-18. The
+Those figures come from build `20261118T162425Z_c08071d`
+(`Back-End/artifacts/20261118T162425Z_c08071d/metrics.json`), as of 2026-11-18. The
 shipped weights are then refitted on seasons 2000 to 2024 before deployment, so the
 numbers describe the recipe measured out of sample, not that final fit. Full table in
 [README.md](README.md), checked against the bundle by

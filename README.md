@@ -12,26 +12,26 @@ Single entry point for setup and usage: **[START_HERE.md](START_HERE.md)**.
 
 ## Measured performance
 
-All figures below are read from `Back-End/artifacts/20260908T202607Z_c08071d/metrics.json`
+All figures below are read from `Back-End/artifacts/20261118T162425Z_c08071d/metrics.json`
 and `metadata.json`, the bundle named by `Back-End/artifacts/CURRENT`.
 
-**Build id `20260908T202607Z_c08071d`, figures as of 2026-11-18.**
+**Build id `20261118T162425Z_c08071d`, figures as of 2026-11-18.**
 
 Holdout: seasons 2021, 2022, 2023 and 2024, opened once, 4,913 regular-season games.
 
 | Metric | Shipped model | Raw Elo formula | Always pick home |
 |---|---|---|---|
 | Accuracy | 0.6609 | 0.6483 | 0.5530 |
-| Log loss | 0.6176 | 0.6273 | 0.6875 |
-| Brier | 0.2145 | 0.2188 | n/a |
-| AUC | 0.7081 | 0.6971 | n/a |
-| ECE | 0.0148 | 0.0278 | n/a |
+| Log loss | 0.6173 | 0.6273 | 0.6875 |
+| Brier | 0.2144 | 0.2188 | n/a |
+| AUC | 0.7086 | 0.6971 | n/a |
+| ECE | 0.0120 | 0.0278 | n/a |
 
-Brier skill against the base rate: 0.1321. The always-home log loss is the base-rate entropy
+Brier skill against the base rate: 0.1327. The always-home log loss is the base-rate entropy
 at a home win rate of 0.5530, which is the floor any probabilistic model has to beat.
 
-Validation (seasons 2013 to 2020, 9,519 games, where all tuning happened): log loss 0.6078,
-accuracy 0.6680, Brier 0.2103, AUC 0.7165, ECE 0.0100.
+Validation (seasons 2013 to 2020, 9,519 games, where all tuning happened): log loss 0.6074,
+accuracy 0.6668, Brier 0.2102, AUC 0.7167, ECE 0.0095.
 
 The shipped weights are fitted on seasons 2000 to 2024 (30,017 games) after the holdout was
 scored, with Platt calibration on season 2025. Holdout games are therefore in-sample for the
@@ -40,7 +40,7 @@ particular fit. Every matchup a user can query is dated after the training windo
 
 Two caveats on the numbers above, both recorded rather than hidden:
 
-- Log loss 0.6176 misses the pre-registered gate of 0.615 by 0.0026. It was not retuned to
+- Log loss 0.6173 misses the pre-registered gate of 0.615 by 0.0023. It was not retuned to
   fit, because tuning against the holdout is the defect the rebuild exists to remove.
 - Professional betting markets are generally cited in the high 60s straight up. This model is
   in a realistic band for a box-score-only model with no injury feed. Treat any similar project
