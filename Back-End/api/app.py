@@ -1808,6 +1808,13 @@ def _batch_summary(payload):
         "calibrated": prob.get("calibrated"),
         "extrapolated": prob.get("extrapolated"),
         "is_toss_up": prob.get("is_toss_up"),
+        # A ranking view that cannot see a clamp warning is defect F2b in a
+        # second route. The codes, not just a count, so a slate can say which
+        # row is qualified and why without walking the full payload.
+        "warning_codes": [w.get("code") for w in (payload.get("warnings") or [])],
+        "rest_assumed": (payload.get("schedule") or {}).get("assumed"),
+        "player_layer_stale": (payload.get("player_layer") or {}).get(
+            "stale_across_season_boundary"),
         "top_factor": (None if top is None else
                        {"id": top.get("id"), "label": top.get("label"),
                         "logodds": top.get("logodds"),
