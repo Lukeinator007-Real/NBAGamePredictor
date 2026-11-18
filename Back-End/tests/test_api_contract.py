@@ -576,6 +576,17 @@ def test_a_same_day_tipoff_never_reports_zero_days_of_rest(client):
         assert blk["rest_c_model_input"] == config.ASSUMED_REST_C
     assert body["schedule"]["assumed"] is True
 
+    # And the two sides are EQUAL, which is the invariant that matters for the
+    # number. The old branch refused only when a gap was uncomputable, so a date
+    # landing on one team's last game and not the other's gave that side rest_c
+    # 0 against the other's 2, a fabricated two-day differential plus a
+    # one-sided back-to-back. Measured across all 435 pairings, that moved the
+    # served probability on 263 of them, by up to 8.56 percentage points. Equal
+    # placeholders make D_rest and D_b2b exactly zero, which is what "this
+    # factor is telling you nothing about this game" has to mean.
+    assert (body["matchup"]["home"]["rest_c_model_input"]
+            == body["matchup"]["away"]["rest_c_model_input"])
+
 
 @needs_app
 @needs_bundle
