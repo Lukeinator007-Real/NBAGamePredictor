@@ -10,6 +10,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Mapping, Optional, Tuple
 
+from .. import config
+
 
 @dataclass(frozen=True)
 class PlayerSlot:
@@ -26,6 +28,37 @@ class PlayerSlot:
         """Soft availability weight. Zero if the user marked the player out."""
         return 0.0 if self.is_forced_out else self.exp_min * self.part
 
+    @property
+    def nominal_weight(self) -> float:
+        """Projected minutes weight ignoring any mark-out.
+
+        Team minutes are conserved: if this player sits, somebody else plays
+        those minutes. This is the weight that stays in the denominator, while
+        `weight` above is the availability-only view used for `avail_share`.
+        """
+        return self.exp_min * self.part
+
+    @property
+    def effective_gs36(self) -> float:
+        """Rating of whoever actually plays this slot's minutes.
+
+        A forced-out player's minutes are played by a replacement-level body,
+        never deleted. The `min` is deliberate: a team does not upgrade by
+        sitting someone, so the backfill is capped at the player's own rating
+        for the handful of slots already rated below replacement (the shipped
+        serving state bottoms out near 4.9 gs36).
+        """
+        if not self.is_forced_out:
+            return self.gs36
+        return min(config.REPLACEMENT_GS36, self.gs36)
+
+    @property
+    def effective_pm36(self) -> float:
+        """Plus-minus per 36 of whoever actually plays this slot's minutes."""
+        if not self.is_forced_out:
+            return self.pm36
+        return min(config.REPLACEMENT_PM36, self.pm36)
+
 
 @dataclass(frozen=True)
 class RosterState:
@@ -36,9 +69,43 @@ class RosterState:
 
         Used at serve time so that a user 'mark out' override flows through the
         same arithmetic the training features were built with.
+
+        MINUTES ARE CONSERVED. A mark-out used to drop the player from BOTH the
+        numerator and the denominator of the weighted mean, so removing anyone
+        below his team's average RAISED the team's rating (measured: 250 of 410
+        single mark-outs), the aggregate was non-monotonic, and an all-out
+        roster produced bare NaN. Instead the freed minutes are played by a
+        replacement-level body at config.REPLACEMENT_GS36 (see
+        PlayerSlot.effective_gs36), which is what happens on a real bench.
+
+        So the weight vector does not shrink when a player is marked out, only
+        the RATINGS attached to it fall. Consequences, all deliberate:
+
+        * talent / pm_weighted can only fall on a mark-out, by
+          share * (rating - replacement), so ordering by projected minutes and
+          rating is preserved.
+        * avail_share keeps the availability-only weight sum, so it is still the
+          channel that carries "this team is missing people" -- unchanged, to the
+          bit, from before this fix.
+        * n_rot / hhi / top5_share describe the MINUTES distribution, which is
+          conserved, so they no longer move on a mark-out. That also removes the
+          old non-monotonic hhi excursion (0.689 -> 0.500 at 10 of 12 out) and
+          keeps these features inside their training range.
+
+        With no forced-out players every value is bit-identical to the previous
+        implementation and therefore to the training rollup in rotation.py
+        (`nominal_weight` == `weight` termwise and in order, `effective_gs36`
+        == `gs36`), so the trained model stays valid. tests/test_roster_math.py
+        pins that.
+
+        The only NaN left is a roster with no projected minutes at all (no
+        slots, or every slot at zero weight), which is absent data rather than
+        a mark-out; the API boundary handles it.
         """
-        ws = [p.weight for p in self.players]
+        ws = [p.nominal_weight for p in self.players]
+        ws_avail = [p.weight for p in self.players]
         sw = sum(ws)
+        sw_avail = sum(ws_avail)
         exp_total = sum(p.exp_min for p in self.players)
         if sw <= 0:
             return {"talent": float("nan"), "pm_weighted": float("nan"),
@@ -46,9 +113,9 @@ class RosterState:
                     "hhi": float("nan"), "top5_share": float("nan")}
         shares = sorted((w / sw for w in ws), reverse=True)
         return {
-            "talent": sum(w * p.gs36 for w, p in zip(ws, self.players)) / sw,
-            "pm_weighted": sum(w * p.pm36 for w, p in zip(ws, self.players)) / sw,
-            "avail_share": sw / exp_total if exp_total > 0 else float("nan"),
+            "talent": sum(w * p.effective_gs36 for w, p in zip(ws, self.players)) / sw,
+            "pm_weighted": sum(w * p.effective_pm36 for w, p in zip(ws, self.players)) / sw,
+            "avail_share": sw_avail / exp_total if exp_total > 0 else float("nan"),
             "n_rot": sum(1 for w in ws if w >= rot_min_weight),
             "hhi": sum(s * s for s in shares),
             "top5_share": sum(shares[:5]),
