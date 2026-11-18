@@ -20,11 +20,18 @@ def compute_rest(spine: pd.DataFrame) -> pd.DataFrame:
     df = spine[["gameId", "dt", "season_start", "teamId"]].copy()
     df = df.sort_values(["teamId", "season_start", "dt", "gameId"]).reset_index(drop=True)
 
+    # A back-to-back is a CALENDAR-day concept, not a 24-hour one: a 19:00
+    # Monday tipoff followed by a 22:00 Tuesday tipoff is 1.125 raw days apart
+    # and is still a back-to-back. Diff the game DATE, keeping the full
+    # timestamp for ordering and for the rolling windows below.
+    df["game_day"] = df["dt"].dt.normalize()
     grp = df.groupby(["teamId", "season_start"], sort=False)
     # NaN at each season boundary -- a team's opener must not inherit a 200-day gap.
-    df["rest_days"] = grp["dt"].diff().dt.total_seconds() / 86400.0
+    df["rest_days"] = grp["game_day"].diff().dt.days.astype(float)
 
     df["rest_c"] = df["rest_days"].clip(lower=0, upper=6).fillna(6.0)
+    # rest_days is now whole calendar days, so <= 1 means the previous game was
+    # yesterday (1) or earlier the same day (0). Season openers stay False.
     df["b2b"] = (df["rest_days"] <= 1).fillna(False).astype(int)
 
     # Trailing calendar-day game counts (display-only; measured zero incremental
