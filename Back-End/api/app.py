@@ -37,7 +37,7 @@ from nba.explain.narrative import counter_case, sentence_for, uncertainty_phrase
 from nba.features.assemble import FeatureUnavailable, build_matchup_vector
 from nba.features.spec import REGULAR_SEASON_ONLY_LIMITATION
 from nba.features.state import MatchupContext
-from nba.features.state_store import state_from_dict
+from nba.features.state_store import SCHEDULE_KNOWN_KEY, state_from_dict
 
 app = Flask(__name__)
 CORS(app)
@@ -271,7 +271,27 @@ def _schedule_assumed(team_dict, state):
     team, so the honest default is True: nothing measured tonight's rest, and
     the API must not present it as fact.
     """
+    # state_store ships SCHEDULE_KNOWN_KEY ("schedule_known"), stated in the
+    # positive: True means the rest values were MEASURED from a real tipoff
+    # date. It is the authoritative signal, so it is read first and inverted.
+    # The assumed_schedule / schedule_assumed names below are the negative
+    # spelling and are kept as a fallback for any state built before that key
+    # existed. A state carrying neither is treated as assumed, which is the
+    # honest default: nothing measured tonight's rest.
     for src in (state, team_dict):
+        known = None
+        if isinstance(src, dict):
+            if SCHEDULE_KNOWN_KEY in src:
+                known = src[SCHEDULE_KNOWN_KEY]
+        else:
+            display = getattr(src, "display", None)
+            if isinstance(display, dict) and SCHEDULE_KNOWN_KEY in display:
+                known = display[SCHEDULE_KNOWN_KEY]
+            if known is None:
+                known = getattr(src, SCHEDULE_KNOWN_KEY, None)
+        if known is not None:
+            return not bool(known)
+
         flag = None
         if isinstance(src, dict):
             if "assumed_schedule" in src:
@@ -467,8 +487,13 @@ def predict():
         a0 = state_from_dict(at, forced_out=out_away)
         as_of = max(pd.Timestamp(h0.as_of), pd.Timestamp(a0.as_of))
         gd = _game_date(data.get("gameDate"), as_of)
-        home = state_from_dict(ht, as_of=gd, forced_out=out_home)
-        away = state_from_dict(at, as_of=gd, forced_out=out_away)
+        # Only a tipoff date the CALLER supplied licenses deriving real rest.
+        # When gameDate is absent, gd falls back to the snapshot date, and
+        # deriving from that would re-invent the number rather than measure it,
+        # so the state keeps its assumed block and says so.
+        supplied_date = gd if data.get("gameDate") else None
+        home = state_from_dict(ht, as_of=gd, forced_out=out_home, game_date=supplied_date)
+        away = state_from_dict(at, as_of=gd, forced_out=out_away, game_date=supplied_date)
     except RequestInvalid as e:
         return _err("BadRequest", e.message, 400)
     except (TypeError, ValueError, KeyError, AttributeError) as e:
@@ -506,11 +531,16 @@ def predict():
 
     schedule_assumed = (_schedule_assumed(ht, home) or _schedule_assumed(at, away))
 
-    hs = {"elo": home.elo, "talent": home.talent, "avail_share": home.avail_share,
+    # pm_weighted belongs here because the player_talent BAR sums D_talent and
+    # D_pm. Without it the sentence could only describe production, and named
+    # the opposite team from its own bar whenever plus-minus was the larger half.
+    hs = {"elo": home.elo, "talent": home.talent, "pm_weighted": home.pm_weighted,
+          "avail_share": home.avail_share,
           "n_rot": home.n_rot, "hhi": home.hhi, "rest_c": home.rest_c,
           "b2b": home.b2b, "std_net": home.std_net,
           "schedule_assumed": schedule_assumed}
-    as_ = {"elo": away.elo, "talent": away.talent, "avail_share": away.avail_share,
+    as_ = {"elo": away.elo, "talent": away.talent, "pm_weighted": away.pm_weighted,
+           "avail_share": away.avail_share,
            "n_rot": away.n_rot, "hhi": away.hhi, "rest_c": away.rest_c,
            "b2b": away.b2b, "std_net": away.std_net,
            "schedule_assumed": schedule_assumed}

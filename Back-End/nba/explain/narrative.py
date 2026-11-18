@@ -90,7 +90,13 @@ def sentence_for(gid, home, away, hn, an, evidence):
                 f"{trail} ({_fmt(lv, 0)} vs {_fmt(tv, 0)}) before home court.")
 
     if gid == "player_talent":
+        # This group's bar is the SUM of two features, production (D_talent) and
+        # plus-minus (D_pm). Narrating only production let the sentence name one
+        # team while the bar above it favoured the other, which happens whenever
+        # the two disagree and plus-minus is the larger of the pair. Both are
+        # stated, and the sentence says plainly when they point opposite ways.
         ht, at = _get(home, "talent"), _get(away, "talent")
+        hp, ap = _get(home, "pm_weighted"), _get(away, "pm_weighted")
         who = _cmp(ht, at)
         base = (f"{_poss(hn)} projected rotation grades {_fmt(ht)} against "
                 f"{_poss(an)} {_fmt(at)} on minutes-weighted career production "
@@ -99,9 +105,22 @@ def sentence_for(gid, home, away, hn, an, evidence):
             return base + (", but one of the two could not be computed, so no edge "
                            "is claimed.")
         if who == "equal":
-            return base + ", an exact tie."
-        lead = hn if who == "home" else an
-        return base + f" -- a {_fmt(_diff(ht, at), 2)}-point edge to {lead}."
+            prod = base + ", an exact tie on production"
+        else:
+            lead = hn if who == "home" else an
+            prod = base + f", a {_fmt(_diff(ht, at), 2)}-point edge to {lead}"
+
+        who_pm = _cmp(hp, ap)
+        if who_pm is None:
+            return prod + ". Career plus-minus per 36 could not be computed."
+        if who_pm == "equal":
+            return prod + f". The two are level on career plus-minus per 36 ({_fmt(hp)})."
+        pm_lead = hn if who_pm == "home" else an
+        pm_text = (f". On career plus-minus per 36 the order reverses" if who_pm != who
+                   else f". Career plus-minus per 36 agrees")
+        return (prod + pm_text + f": {hn} {_fmt(hp)} against {an} {_fmt(ap)}, "
+                f"favouring {pm_lead}. This factor's bar combines the two, so it "
+                f"follows whichever is larger.")
 
     if gid == "rest_schedule":
         # When the schedule is ASSUMED rather than measured, state the
@@ -158,9 +177,9 @@ def sentence_for(gid, home, away, hn, an, evidence):
         if who is None:
             return base + ", and the comparison is not computable for one of them."
         if who == "equal":
-            return base + " -- identical net ratings."
+            return base + ", and the two are identical."
         lead = hn if who == "home" else an
-        return base + f" -- an edge of {_fmt(_diff(hsn, asn), 2)} to {lead}."
+        return base + f", an edge of {_fmt(_diff(hsn, asn), 2)} to {lead}."
     return ""
 
 
@@ -169,7 +188,7 @@ def counter_case(groups, hn, an, favored):
     against = [g for g in groups if (g["favors"] == "away") == (favored == hn)]
     if not against:
         return (f"Nothing in the model's inputs argues against {favored} here, which is "
-                f"itself worth treating cautiously -- it usually means the matchup is "
+                f"itself worth treating cautiously, because it usually means the matchup is "
                 f"one-sided in the few dimensions the model can see, not that the game "
                 f"is decided.")
     labels = [g["label"].lower() for g in against[:3]]
@@ -180,7 +199,7 @@ def counter_case(groups, hn, an, favored):
     else:
         phrase = f"{', '.join(labels[:-1])} and {labels[-1]} all point the other way"
     return (f"The case against {favored}: {phrase}. The model sees no injury news, no "
-            f"lineup changes and nothing from today -- a single late scratch can "
+            f"lineup changes and nothing from today, so a single late scratch can "
             f"outweigh everything above.")
 
 

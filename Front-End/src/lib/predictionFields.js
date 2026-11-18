@@ -107,13 +107,25 @@ export function readVerdict(prediction) {
     favouredName = firstString(homeFavoured ? home.full_name : away.full_name);
   }
 
+  // The API ships the adjective at probability.pick_strength.label, derived
+  // from the favoured side's own probability. The other names are older
+  // spellings kept as a fallback, and leanWord is the last resort so the chip
+  // still reads correctly against a server that sends none of them.
+  const pickStrength = probability.pick_strength || {};
   const word = firstString(
+    pickStrength.label,
     probability.lean_label, probability.confidence_label,
     probability.strength_label, probability.descriptor,
   ) || leanWord(pFavoured);
 
   const base = firstNumber(meta.baseline_always_home);
-  const gap = firstNumber(
+  // Distance from the always-home baseline. The API ships this already in
+  // PERCENTAGE POINTS at baseline_distance.abs_points; every other source here
+  // is a FRACTION, so it is converted once and the component renders a ready
+  // number. Mixing the two units would print "270.0 points" for 2.7.
+  const baselineDistance = probability.baseline_distance || {};
+  const gapPoints = firstNumber(baselineDistance.abs_points);
+  const gap = gapPoints != null ? gapPoints / 100 : firstNumber(
     probability.points_over_baseline,
     probability.edge_over_baseline,
     pHome != null && base != null ? Math.abs(pHome - base) : null,
@@ -127,7 +139,13 @@ export function readVerdict(prediction) {
     pFavoured,
     baseline: base,
     baselineGap: gap,
-    tossUp: isTossUp(pHome),
+    // The server owns this threshold (it ships toss_up_half_width alongside),
+    // so prefer its verdict and fall back to the local gate only when absent.
+    // Deciding it in two places let the chip say "Toss-up" while the sentence
+    // under it stayed hidden.
+    tossUp: typeof probability.is_toss_up === 'boolean'
+      ? probability.is_toss_up
+      : isTossUp(pHome),
   };
 }
 

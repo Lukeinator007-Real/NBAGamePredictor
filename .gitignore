@@ -51,3 +51,6 @@ dist/
 .env
 .env.local
 
+
+# Agent worktrees created during batch fixes
+.claude/
