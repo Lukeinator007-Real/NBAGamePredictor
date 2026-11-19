@@ -1,0 +1,155 @@
+{
+  "names": [
+    "D_elo",
+    "D_talent",
+    "D_pm",
+    "D_avail",
+    "D_n_rot",
+    "D_hhi",
+    "D_rest",
+    "D_b2b",
+    "D_std_net"
+  ],
+  "features": [
+    {
+      "name": "D_elo",
+      "group": "team_strength",
+      "null_policy": "REQUIRED",
+      "prior": null,
+      "lo": -600,
+      "hi": 600,
+      "description": "Elo rating difference, home minus away (home court lives in the intercept)"
+    },
+    {
+      "name": "D_talent",
+      "group": "player_talent",
+      "null_policy": "IMPUTE_PRIOR",
+      "prior": 0.0,
+      "lo": -15,
+      "hi": 15,
+      "description": "Minutes-weighted career Game Score per 36 of the projected rotation"
+    },
+    {
+      "name": "D_pm",
+      "group": "player_talent",
+      "null_policy": "IMPUTE_PRIOR",
+      "prior": 0.0,
+      "lo": -20,
+      "hi": 20,
+      "description": "Minutes-weighted career plus-minus per 36"
+    },
+    {
+      "name": "D_avail",
+      "group": "availability",
+      "null_policy": "IMPUTE_PRIOR",
+      "prior": 0.0,
+      "lo": -1,
+      "hi": 1,
+      "description": "Share of projected minutes expected to be available"
+    },
+    {
+      "name": "D_n_rot",
+      "group": "rotation_shape",
+      "null_policy": "IMPUTE_PRIOR",
+      "prior": 0.0,
+      "lo": -12,
+      "hi": 12,
+      "description": "Rotation depth: players projected above the minutes threshold"
+    },
+    {
+      "name": "D_hhi",
+      "group": "rotation_shape",
+      "null_policy": "IMPUTE_PRIOR",
+      "prior": 0.0,
+      "lo": -1,
+      "hi": 1,
+      "description": "Minutes concentration (Herfindahl) of the projected rotation"
+    },
+    {
+      "name": "D_rest",
+      "group": "rest_schedule",
+      "null_policy": "REQUIRED",
+      "prior": null,
+      "lo": -6,
+      "hi": 6,
+      "description": "Days rest, clipped to [0,6] because the effect reverses past +2 (rust)"
+    },
+    {
+      "name": "D_b2b",
+      "group": "rest_schedule",
+      "null_policy": "REQUIRED",
+      "prior": null,
+      "lo": -1,
+      "hi": 1,
+      "description": "Back-to-back indicator difference"
+    },
+    {
+      "name": "D_std_net",
+      "group": "team_form",
+      "null_policy": "IMPUTE_PRIOR",
+      "prior": 0.0,
+      "lo": -40,
+      "hi": 40,
+      "description": "Season-to-date net rating difference"
+    }
+  ],
+  "observed_training_range": {
+    "measured_by": "nba.features.assemble.MatrixBuild.observed_range",
+    "rows_basis": "regular-season games 2000 to 2025, the rows this build fits and calibrates on",
+    "n_rows": 30371,
+    "features": {
+      "D_elo": {
+        "min": -539.1924761821588,
+        "max": 568.0237480814822
+      },
+      "D_talent": {
+        "min": -5.938061642896821,
+        "max": 5.572925429283066
+      },
+      "D_pm": {
+        "min": -2.4148913345448513,
+        "max": 2.3540388052574546
+      },
+      "D_avail": {
+        "min": -0.302705669307472,
+        "max": 0.287094047108542
+      },
+      "D_n_rot": {
+        "min": -12.0,
+        "max": 11.0
+      },
+      "D_hhi": {
+        "min": -0.0648159478088905,
+        "max": 0.05750163296296722
+      },
+      "D_rest": {
+        "min": -5.0,
+        "max": 5.0
+      },
+      "D_b2b": {
+        "min": -1.0,
+        "max": 1.0
+      },
+      "D_std_net": {
+        "min": -31.17953062341497,
+        "max": 40.0
+      }
+    }
+  },
+  "imputation": {
+    "measured_by": "nba.features.assemble.MatrixBuild.imputation_rate",
+    "rows_basis": "regular-season games 2000 to 2025, the rows this build fits and calibrates on",
+    "n_rows": 30371,
+    "rate": {
+      "D_elo": 0.0,
+      "D_talent": 0.014455,
+      "D_pm": 0.014455,
+      "D_avail": 0.014455,
+      "D_n_rot": 0.0,
+      "D_hhi": 0.014455,
+      "D_rest": 0.0,
+      "D_b2b": 0.0,
+      "D_std_net": 0.040894
+    }
+  }
+}

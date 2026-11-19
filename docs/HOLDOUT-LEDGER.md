@@ -258,9 +258,102 @@ Unchanged from opening 5, and it keeps its teeth: hypothesis 2 failing vetoes th
 own, whatever log loss did. If all four hold, the holdout is opened ONCE, the per-game
 predictions are persisted, and the targets are not widened to accommodate the result.
 
-### Result
+### Result: OPENED. Build `20261119T003555Z_specc08071dc`, promoted.
 
-Pending.
+All four hypotheses held on validation, so the holdout was opened once, as the rule said, and
+what follows is what came out. Nothing was retuned afterwards and neither target was widened.
+
+| Holdout, 4,913 games | shipped before | this build | change |
+|---|---|---|---|
+| accuracy | 0.6609 | **0.6574** | **-0.0035** |
+| log loss | 0.6173 | 0.6176 | +0.0003 |
+| Brier | 0.2144 | 0.2145 | +0.0001 |
+| AUC | 0.7086 | 0.7082 | -0.0004 |
+| ECE (pooled) | 0.0120 | 0.0129 | +0.0009 |
+| per-season ECE | 0.0201 to 0.0494 | **0.0159 to 0.0474** | narrower at both ends |
+
+Paired over the four holdout seasons by the project's own rule:
+
+| metric | delta | SE | t | seasons better | verdict |
+|---|---|---|---|---|---|
+| log loss | +0.000300 | 0.000319 | +0.94 | 1 of 4 | inside the noise |
+| Brier | +0.000125 | 0.000125 | +1.00 | 1 of 4 | inside the noise |
+| ECE | -0.001500 | 0.001364 | -1.10 | 3 of 4 | inside the noise |
+| AUC | -0.000475 | 0.000511 | -0.93 | 1 of 4 | inside the noise |
+| **accuracy** | **-0.003450** | **0.000628** | **-5.50** | **0 of 4** | **WORSE** |
+
+### The cost, stated first because it is the thing that is easy to bury
+
+**Accuracy fell by 0.345 percentage points and it is not noise.** It fell in every one of the
+four holdout seasons, which is why the paired standard error is small enough to resolve it at
+t = -5.50 even though the drop is tiny against the pooled binomial standard error of 0.0068.
+On 4,913 games it is about **17 games** called differently, and the headline figure moves
+**66.1 percent to 65.7 percent**.
+
+Every other measure is unchanged. Log loss, Brier, ECE and AUC are all inside the noise, and
+the per-season calibration spread narrowed at both ends. So the probability quality, which is
+what a calibrated model exists to produce and what three of those four measure, did not move.
+What moved is the thresholded view of those same probabilities.
+
+The build still clears the accuracy target (0.6574 against 0.655), still misses the log loss
+target by the same margin as its predecessor, and still beats the raw Elo formula, which is
+the one binding condition.
+
+### Why it ships anyway, as a decision rather than an automatic promotion
+
+Because the change was never justified on accuracy and this entry said so before any number
+existed. It was justified on correctness, and the correctness result is large:
+
+- The player plus-minus channel stopped re-measuring team strength. `corr(pm_weighted, Elo)`
+  fell **0.8442 to 0.3151**, and the fit rebalanced accordingly, with `D_pm`'s standardised
+  coefficient falling 0.1170 to 0.0351 while `D_elo` rose 0.4281 to 0.5081.
+- The product's only interactive feature now gives the right answer. Sitting
+  Gilgeous-Alexander went from **third at -0.0348 log-odds to first at +0.0277** on the
+  roster as actually served, and league wide the rank of each team's best-rated player in its
+  own mark-out ordering improved from a median of 2.0 to 1.0.
+- The zero-sum residual the previous opening claimed and did not have is now real: **0 of
+  74,102** team-games above 1e-9, against 71,493 before.
+
+Trading 17 calls out of 4,913 for a player channel that is no longer substantially a copy of
+Elo is a trade worth making, and the figures above are published so a reader can disagree.
+
+### The durable half landed, which closes a separate finding
+
+`track_record.json` is now `source: per_game` with the holdout's **4,913 per-game predictions
+persisted**, `by_tier.available` and `biggest_misses.available` both true, and a
+Spiegelhalter z of **-0.6675** where the field was previously null. That is round 2's F4,
+which seven lenses filed and which three front-door documents promised and the artifact could
+not serve. It also removes the pressure that produced this opening at all: every future
+backtest artifact, tier table, misses list and paired comparison is now rebuildable without
+rescoring anything.
+
+The validation segment's 9,519 rows exceed the artifact's 6,000-row cap and are excluded with
+a stated reason, which is the right behaviour rather than a gap.
+
+### A defect this opening found in the measuring instrument itself
+
+`nba/experiments/paired.py` documented a lower-is-better sign convention and applied it to
+every metric. Feeding it accuracy therefore reported a **drop** of 0.00345 as `"better"`. The
+figure was right and the word attached to it was backwards, and this ledger's own numbers are
+the only reason it was caught: an accuracy result labelled "better" sat beside four other
+rows that plainly were not.
+
+Fixed rather than noted: `paired_delta` and `verdict` now take `lower_is_better`, the
+`seasons_better` count respects it, and the result carries the flag so a reader can see which
+convention produced the word. Everything above was recomputed with the correct direction.
+
+### Still open after this opening, recorded so it is not lost
+
+`REPLACEMENT_GS36` is now inconsistent with its sibling. `REPLACEMENT_PM36` was re-derived
+here as the measured mean of the 0.5-to-10 projected-minute band (-0.509 over 341,453 slots,
+shipped as **-0.5**), while `REPLACEMENT_GS36` stays at **7.5** against a measured band mean
+of **9.946**, which puts it near that band's lower tail rather than its centre. The two
+constants are now derived on different principles.
+
+This did not block the opening and could not have: both constants bind only when
+`is_forced_out` is set, which never happens in the training path, verified rather than taken
+from the comment. So neither can move a trained feature, and settling `REPLACEMENT_GS36` is a
+serving-side change that needs no further holdout opening.
 
 ---
 

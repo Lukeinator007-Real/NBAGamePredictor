@@ -53,11 +53,21 @@ def se_of_mean(xs) -> float:
     return sample_sd(xs) / math.sqrt(len(xs))
 
 
-def paired_delta(baseline_by_season, variant_by_season, label: str = "") -> dict:
+def paired_delta(baseline_by_season, variant_by_season, label: str = "",
+                 lower_is_better: bool = True) -> dict:
     """The paired per-season delta of `variant` against `baseline`.
 
     Both arguments are mappings {season: metric}. The sign convention is
     variant minus baseline, so for log loss a NEGATIVE delta is an improvement.
+
+    `lower_is_better` exists because that convention is a trap for the one
+    metric in this project where it is false. Feeding ACCURACY to the default
+    reports a drop of 0.00345 as "better", which is exactly backwards, and it
+    happened during holdout opening 6: the figure was right and the word on it
+    was wrong. Pass False for accuracy, AUC, Brier skill or any other
+    higher-is-better quantity, and the verdict and the seasons_better count
+    flip with it. The delta itself is always variant minus baseline and does
+    not move.
 
     Returns the per-season differences, their mean, the standard error of that
     mean, the t ratio, and a plain-language verdict at two standard errors. The
@@ -80,7 +90,7 @@ def paired_delta(baseline_by_season, variant_by_season, label: str = "") -> dict
     m = mean(d)
     se = se_of_mean(d)
     t = (m / se) if se > 0 else float("inf") if m != 0 else 0.0
-    better = sum(1 for x in d if x < 0)
+    better = sum(1 for x in d if (x < 0) == lower_is_better and x != 0)
 
     return {
         "label": label,
@@ -95,11 +105,14 @@ def paired_delta(baseline_by_season, variant_by_season, label: str = "") -> dict
         "ci95": (m - Z95 * se, m + Z95 * se) if se > 0 else (m, m),
         "seasons_better": better,
         "seasons_worse": len(d) - better,
-        "verdict": verdict(m, se, n_seasons=len(d)),
+        "verdict": verdict(m, se, n_seasons=len(d),
+                           lower_is_better=lower_is_better),
+        "lower_is_better": bool(lower_is_better),
     }
 
 
-def verdict(mean_delta: float, se: float, k: float = 2.0, n_seasons=None) -> str:
+def verdict(mean_delta: float, se: float, k: float = 2.0, n_seasons=None,
+            lower_is_better: bool = True) -> str:
     """"better", "worse" or "inside the noise", at `k` standard errors.
 
     The degenerate case is real and has to be handled explicitly. A variant
@@ -112,14 +125,15 @@ def verdict(mean_delta: float, se: float, k: float = 2.0, n_seasons=None) -> str
     harness controls, which rebuild an input layer at its shipped constants and
     must come back to exactly zero).
     """
+    good, bad = ("better", "worse") if lower_is_better else ("worse", "better")
     if se <= 0:
         if mean_delta == 0 or (n_seasons is not None and n_seasons < 2):
             return "inside the noise"
-        return "better" if mean_delta < 0 else "worse"
+        return good if mean_delta < 0 else bad
     if mean_delta < -k * se:
-        return "better"
+        return good
     if mean_delta > k * se:
-        return "worse"
+        return bad
     return "inside the noise"
 
 

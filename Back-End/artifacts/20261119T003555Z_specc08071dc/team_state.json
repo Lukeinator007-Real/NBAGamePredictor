@@ -1,0 +1,4677 @@
+{
+  "format": "nba-serving-bundle",
+  "format_version": 1,
+  "kind": "serving_state",
+  "build_id": "20261119T003555Z_specc08071dc",
+  "integrity": {
+    "algorithm": "sha256",
+    "payload_sha256": "773a4900b51d4fc4e4be9a3d59c155ab363956d5e025ad9a1e9ff121620746da"
+  },
+  "payload": {
+    "latest_season": 2025,
+    "vintage_convention": "every component of a team's state is measured as of after that team's last played game and before its next game, which is the row the training pipeline would write for the next game",
+    "teams": [
+      {
+        "team_id": 1610612737,
+        "as_of": "2025-12-06 14:00:00",
+        "season_start": 2025,
+        "games_played": 25,
+        "record": {
+          "w": 14,
+          "l": 11
+        },
+        "team_city": "Atlanta",
+        "team_name": "Hawks",
+        "elo": 1494.575863006351,
+        "schedule_known": false,
+        "rest_c": 2.0,
+        "b2b": 0,
+        "rest_days": null,
+        "schedule_reason": "no tipoff date was supplied, so the gap since this team's last played game is not computable",
+        "last_game_date": "2025-12-06 14:00:00",
+        "std_net": 1.4869711312867695,
+        "form_status": "available",
+        "r10_pd": -0.3,
+        "continuity_norm": 0.8357142857142857,
+        "talent": 12.145920956798237,
+        "pm_weighted": 0.03381097923711405,
+        "avail_share": 0.9384333661087318,
+        "n_rot": 9,
+        "hhi": 0.1180016490607941,
+        "top5_share": 0.6705806894456416,
+        "vintage": {
+          "convention": "every component of a team's state is measured as of after that team's last played game and before its next game, which is the row the training pipeline would write for the next game",
+          "basis_season": 2025,
+          "league_latest_season": 2025,
+          "next_game_season": 2025,
+          "games_played": 25,
+          "as_of": "2025-12-06 14:00:00",
+          "carried_forward": false,
+          "elo_carryover_applied": false,
+          "form_available": true,
+          "form_status": "available",
+          "r10_available": true,
+          "rotation_source": "projected_roster",
+          "reason": null
+        },
+        "roster": [
+          {
+            "person_id": 1630700,
+            "name": "Dyson Daniels",
+            "exp_min": 37.2,
+            "part": 1.0,
+            "gs36": 11.833423,
+            "pm36": -0.244159
+          },
+          {
+            "person_id": 1630168,
+            "name": "Onyeka Okongwu",
+            "exp_min": 36.09,
+            "part": 1.0,
+            "gs36": 15.331602,
+            "pm36": 0.282923
+          },
+          {
+            "person_id": 1629638,
+            "name": "Nickeil Alexander-Walker",
+            "exp_min": 35.223333,
+            "part": 1.0,
+            "gs36": 10.864494,
+            "pm36": 0.039196
+          },
+          {
+            "person_id": 1630552,
+            "name": "Jalen Johnson",
+            "exp_min": 31.903333,
+            "part": 0.8,
+            "gs36": 15.671252,
+            "pm36": 0.515318
+          },
+          {
+            "person_id": 1642258,
+            "name": "Zaccharie Risacher",
+            "exp_min": 24.88,
+            "part": 1.0,
+            "gs36": 11.317742,
+            "pm36": -0.310033
+          },
+          {
+            "person_id": 1630249,
+            "name": "Vit Krejci",
+            "exp_min": 24.603333,
+            "part": 1.0,
+            "gs36": 9.749679,
+            "pm36": -0.293848
+          },
+          {
+            "person_id": 1628379,
+            "name": "Luke Kennard",
+            "exp_min": 18.58,
+            "part": 1.0,
+            "gs36": 11.580404,
+            "pm36": 0.580296
+          },
+          {
+            "person_id": 1631243,
+            "name": "Mouhamed Gueye",
+            "exp_min": 17.463333,
+            "part": 1.0,
+            "gs36": 11.000126,
+            "pm36": 1.187956
+          },
+          {
+            "person_id": 1630811,
+            "name": "Keaton Wallace",
+            "exp_min": 12.616667,
+            "part": 1.0,
+            "gs36": 9.49167,
+            "pm36": -2.307183
+          },
+          {
+            "person_id": 1642854,
+            "name": "Asa Newell",
+            "exp_min": 6.286667,
+            "part": 0.6,
+            "gs36": 10.024011,
+            "pm36": 1.17976
+          },
+          {
+            "person_id": 204001,
+            "name": "Kristaps Porzingis",
+            "exp_min": 4.096667,
+            "part": 0.2,
+            "gs36": 17.542835,
+            "pm36": 1.017633
+          },
+          {
+            "person_id": 1631216,
+            "name": "Caleb Houstan",
+            "exp_min": 1.06,
+            "part": 0.2,
+            "gs36": 7.245317,
+            "pm36": -1.921904
+          }
+        ]
+      },
+      {
+        "team_id": 1610612738,
+        "as_of": "2025-12-07 10:30:00",
+        "season_start": 2025,
+        "games_played": 24,
+        "record": {
+          "w": 15,
+          "l": 9
+        },
+        "team_city": "Boston",
+        "team_name": "Celtics",
+        "elo": 1621.8261581164945,
+        "schedule_known": false,
+        "rest_c": 2.0,
+        "b2b": 0,
+        "rest_days": null,
+        "schedule_reason": "no tipoff date was supplied, so the gap since this team's last played game is not computable",
+        "last_game_date": "2025-12-07 10:30:00",
+        "std_net": 7.024935553014981,
+        "form_status": "available",
+        "r10_pd": 9.6,
+        "continuity_norm": 0.8779761904761906,
+        "talent": 12.101683255910997,
+        "pm_weighted": -0.3960756557090706,
+        "avail_share": 0.9014732251938932,
+        "n_rot": 10,
+        "hhi": 0.10243950650887705,
+        "top5_share": 0.6011375365756374,
+        "vintage": {
+          "convention": "every component of a team's state is measured as of after that team's last played game and before its next game, which is the row the training pipeline would write for the next game",
+          "basis_season": 2025,
+          "league_latest_season": 2025,
+          "next_game_season": 2025,
+          "games_played": 24,
+          "as_of": "2025-12-07 10:30:00",
+          "carried_forward": false,
+          "elo_carryover_applied": false,
+          "form_available": true,
+          "form_status": "available",
+          "r10_available": true,
+          "rotation_source": "projected_roster",
+          "reason": null
+        },
+        "roster": [
+          {
+            "person_id": 1630202,
+            "name": "Payton Pritchard",
+            "exp_min": 32.233333,
+            "part": 1.0,
+            "gs36": 13.131686,
+            "pm36": -0.448947
+          },
+          {
+            "person_id": 1627759,
+            "name": "Jaylen Brown",
+            "exp_min": 30.03,
+            "part": 0.8,
+            "gs36": 15.278113,
+            "pm36": -0.023934
+          },
+          {
+            "person_id": 1641775,
+            "name": "Jordan Walsh",
+            "exp_min": 27.783333,
+            "part": 1.0,
+            "gs36": 8.809989,
+            "pm36": -1.280354
+          },
+          {
+            "person_id": 1628401,
+            "name": "Derrick White",
+            "exp_min": 26.156667,
+            "part": 0.8,
+            "gs36": 13.964398,
+            "pm36": 0.852197
+          },
+          {
+            "person_id": 1630573,
+            "name": "Sam Hauser",
+            "exp_min": 25.006667,
+            "part": 1.0,
+            "gs36": 10.973202,
+            "pm36": 0.828477
+          },
+          {
+            "person_id": 1629014,
+            "name": "Anfernee Simons",
+            "exp_min": 22.573333,
+            "part": 1.0,
+            "gs36": 13.159288,
+            "pm36": -1.257794
+          },
+          {
+            "person_id": 1629674,
+            "name": "Neemias Queta",
+            "exp_min": 20.36,
+            "part": 0.8,
+            "gs36": 14.074822,
+            "pm36": 1.84032
+          },
+          {
+            "person_id": 1631169,
+            "name": "Josh Minott",
+            "exp_min": 19.04,
+            "part": 1.0,
+            "gs36": 12.474102,
+            "pm36": -2.358001
+          },
+          {
+            "person_id": 1631248,
+            "name": "Baylor Scheierman",
+            "exp_min": 12.863333,
+            "part": 1.0,
+            "gs36": 8.694978,
+            "pm36": -2.077542
+          },
+          {
+            "person_id": 1642864,
+            "name": "Hugo Gonzalez",
+            "exp_min": 11.593333,
+            "part": 1.0,
+            "gs36": 8.23639,
+            "pm36": 1.078688
+          },
+          {
+            "person_id": 1630214,
+            "name": "Xavier Tillman",
+            "exp_min": 7.57,
+            "part": 0.6,
+            "gs36": 11.901889,
+            "pm36": -3.329648
+          },
+          {
+            "person_id": 1630568,
+            "name": "Luka Garza",
+            "exp_min": 2.113333,
+            "part": 0.4,
+            "gs36": 15.190992,
+            "pm36": -1.465073
+          },
+          {
+            "person_id": 1642873,
+            "name": "Amari Williams",
+            "exp_min": 1.743333,
+            "part": 0.6,
+            "gs36": 7.926674,
+            "pm36": -0.887895
+          },
+          {
+            "person_id": 1631199,
+            "name": "Ron Harper Jr.",
+            "exp_min": 0.943333,
+            "part": 0.2,
+            "gs36": 8.805464,
+            "pm36": 0.898751
+          }
+        ]
+      },
+      {
+        "team_id": 1610612739,
+        "as_of": "2025-12-06 14:30:00",
+        "season_start": 2025,
+        "games_played": 25,
+        "record": {
+          "w": 14,
+          "l": 11
+        },
+        "team_city": "Cleveland",
+        "team_name": "Cavaliers",
+        "elo": 1585.8459882535456,
+        "schedule_known": false,
+        "rest_c": 2.0,
+        "b2b": 0,
+        "rest_days": null,
+        "schedule_reason": "no tipoff date was supplied, so the gap since this team's last played game is not computable",
+        "last_game_date": "2025-12-06 14:30:00",
+        "std_net": 2.939809846295364,
+        "form_status": "available",
+        "r10_pd": 0.8,
+        "continuity_norm": 0.6314285714285715,
+        "talent": 13.407761616062,
+        "pm_weighted": -0.2950076219928343,
+        "avail_share": 0.9284817857521911,
+        "n_rot": 9,
+        "hhi": 0.11679990556690623,
+        "top5_share": 0.6876406191015477,
+        "vintage": {
+          "convention": "every component of a team's state is measured as of after that team's last played game and before its next game, which is the row the training pipeline would write for the next game",
+          "basis_season": 2025,
+          "league_latest_season": 2025,
+          "next_game_season": 2025,
+          "games_played": 25,
+          "as_of": "2025-12-06 14:30:00",
+          "carried_forward": false,
+          "elo_carryover_applied": false,
+          "form_available": true,
+          "form_status": "available",
+          "r10_available": true,
+          "rotation_source": "projected_roster",
+          "reason": null
+        },
+        "roster": [
+          {
+            "person_id": 1628378,
+            "name": "Donovan Mitchell",
+            "exp_min": 35.296667,
+            "part": 1.0,
+            "gs36": 18.450441,
+            "pm36": 1.156655
+          },
+          {
+            "person_id": 1630596,
+            "name": "Evan Mobley",
+            "exp_min": 33.816667,
+            "part": 1.0,
+            "gs36": 16.18378,
+            "pm36": 0.771083
+          },
+          {
+            "person_id": 1642281,
+            "name": "Jaylon Tyson",
+            "exp_min": 32.97,
+            "part": 1.0,
+            "gs36": 11.680342,
+            "pm36": -2.643147
+          },
+          {
+            "person_id": 1629631,
+            "name": "De'Andre Hunter",
+            "exp_min": 27.703333,
+            "part": 1.0,
+            "gs36": 11.480894,
+            "pm36": -0.068453
+          },
+          {
+            "person_id": 1629731,
+            "name": "Dean Wade",
+            "exp_min": 22.01,
+            "part": 1.0,
+            "gs36": 8.740885,
+            "pm36": -0.042966
+          },
+          {
+            "person_id": 1641772,
+            "name": "Nae'Qwan Tomlin",
+            "exp_min": 19.92,
+            "part": 1.0,
+            "gs36": 10.599932,
+            "pm36": 2.445992
+          },
+          {
+            "person_id": 1629636,
+            "name": "Darius Garland",
+            "exp_min": 18.526667,
+            "part": 0.6,
+            "gs36": 14.919127,
+            "pm36": 1.627727
+          },
+          {
+            "person_id": 1641854,
+            "name": "Craig Porter Jr.",
+            "exp_min": 16.51,
+            "part": 1.0,
+            "gs36": 12.542112,
+            "pm36": -3.688637
+          },
+          {
+            "person_id": 1628418,
+            "name": "Thomas Bryant",
+            "exp_min": 11.88,
+            "part": 1.0,
+            "gs36": 16.113774,
+            "pm36": -2.30879
+          },
+          {
+            "person_id": 1628366,
+            "name": "Lonzo Ball",
+            "exp_min": 9.28,
+            "part": 0.4,
+            "gs36": 11.792235,
+            "pm36": 0.523023
+          },
+          {
+            "person_id": 1642878,
+            "name": "Tyrese Proctor",
+            "exp_min": 6.506667,
+            "part": 0.4,
+            "gs36": 8.745888,
+            "pm36": -3.622277
+          },
+          {
+            "person_id": 1631247,
+            "name": "Luke Travers",
+            "exp_min": 4.903333,
+            "part": 0.6,
+            "gs36": 7.294037,
+            "pm36": -4.166099
+          },
+          {
+            "person_id": 1641753,
+            "name": "Chris Livingston",
+            "exp_min": 0.676667,
+            "part": 0.4,
+            "gs36": 8.157687,
+            "pm36": -2.900955
+          }
+        ]
+      },
+      {
+        "team_id": 1610612740,
+        "as_of": "2025-12-06 12:00:00",
+        "season_start": 2025,
+        "games_played": 24,
+        "record": {
+          "w": 3,
+          "l": 21
+        },
+        "team_city": "New Orleans",
+        "team_name": "Pelicans",
+        "elo": 1294.5678000967062,
+        "schedule_known": false,
+        "rest_c": 2.0,
+        "b2b": 0,
+        "rest_days": null,
+        "schedule_reason": "no tipoff date was supplied, so the gap since this team's last played game is not computable",
+        "last_game_date": "2025-12-06 12:00:00",
+        "std_net": -11.215006257916485,
+        "form_status": "available",
+        "r10_pd": -7.3,
+        "continuity_norm": 0.7023809523809524,
+        "talent": 11.203060669796677,
+        "pm_weighted": -0.1150155536724973,
+        "avail_share": 0.8457378019610637,
+        "n_rot": 7,
+        "hhi": 0.11959717462959044,
+        "top5_share": 0.7087471753227419,
+        "vintage": {
+          "convention": "every component of a team's state is measured as of after that team's last played game and before its next game, which is the row the training pipeline would write for the next game",
+          "basis_season": 2025,
+          "league_latest_season": 2025,
+          "next_game_season": 2025,
+          "games_played": 24,
+          "as_of": "2025-12-06 12:00:00",
+          "carried_forward": false,
+          "elo_carryover_applied": false,
+          "form_available": true,
+          "form_status": "available",
+          "r10_available": true,
+          "rotation_source": "projected_roster",
+          "reason": null
+        },
+        "roster": [
+          {
+            "person_id": 1630180,
+            "name": "Saddiq Bey",
+            "exp_min": 34.43,
+            "part": 1.0,
+            "gs36": 12.681354,
+            "pm36": -0.089134
+          },
+          {
+            "person_id": 1642847,
+            "name": "Jeremiah Fears",
+            "exp_min": 32.72,
+            "part": 1.0,
+            "gs36": 11.458397,
+            "pm36": -2.351717
+          },
+          {
+            "person_id": 1631121,
+            "name": "Bryce McGowens",
+            "exp_min": 28.796667,
+            "part": 1.0,
+            "gs36": 8.750953,
+            "pm36": 0.256777
+          },
+          {
+            "person_id": 1642852,
+            "name": "Derik Queen",
+            "exp_min": 27.54,
+            "part": 1.0,
+            "gs36": 12.050363,
+            "pm36": -0.660039
+          },
+          {
+            "person_id": 1630631,
+            "name": "Jose Alvarado",
+            "exp_min": 27.27,
+            "part": 1.0,
+            "gs36": 11.969734,
+            "pm36": 2.286599
+          },
+          {
+            "person_id": 1642877,
+            "name": "Micah Peavy",
+            "exp_min": 22.563333,
+            "part": 1.0,
+            "gs36": 7.970951,
+            "pm36": 0.881067
+          },
+          {
+            "person_id": 1630530,
+            "name": "Trey Murphy III",
+            "exp_min": 21.916667,
+            "part": 0.6,
+            "gs36": 14.115221,
+            "pm36": 0.088571
+          },
+          {
+            "person_id": 1642274,
+            "name": "Yves Missi",
+            "exp_min": 12.363333,
+            "part": 0.6,
+            "gs36": 12.049807,
+            "pm36": -1.631093
+          },
+          {
+            "person_id": 1641722,
+            "name": "Jordan Hawkins",
+            "exp_min": 10.48,
+            "part": 0.6,
+            "gs36": 9.519496,
+            "pm36": -1.167485
+          },
+          {
+            "person_id": 1641725,
+            "name": "Trey Alexander",
+            "exp_min": 7.483333,
+            "part": 0.6,
+            "gs36": 7.502389,
+            "pm36": -1.88439
+          },
+          {
+            "person_id": 1626172,
+            "name": "Kevon Looney",
+            "exp_min": 7.473333,
+            "part": 0.6,
+            "gs36": 12.912927,
+            "pm36": 0.209224
+          },
+          {
+            "person_id": 1629627,
+            "name": "Zion Williamson",
+            "exp_min": 6.146667,
+            "part": 0.2,
+            "gs36": 22.141852,
+            "pm36": 1.453333
+          },
+          {
+            "person_id": 1631255,
+            "name": "Karlo Matkovic",
+            "exp_min": 5.823333,
+            "part": 0.4,
+            "gs36": 11.871617,
+            "pm36": 3.482567
+          }
+        ]
+      },
+      {
+        "team_id": 1610612741,
+        "as_of": "2025-12-07 14:00:00",
+        "season_start": 2025,
+        "games_played": 23,
+        "record": {
+          "w": 9,
+          "l": 14
+        },
+        "team_city": "Chicago",
+        "team_name": "Bulls",
+        "elo": 1406.7181523308357,
+        "schedule_known": false,
+        "rest_c": 2.0,
+        "b2b": 0,
+        "rest_days": null,
+        "schedule_reason": "no tipoff date was supplied, so the gap since this team's last played game is not computable",
+        "last_game_date": "2025-12-07 14:00:00",
+        "std_net": -5.109366949961966,
+        "form_status": "available",
+        "r10_pd": -11.8,
+        "continuity_norm": 0.5652173913043478,
+        "talent": 12.193958132209106,
+        "pm_weighted": -0.600112511058809,
+        "avail_share": 0.8545823984994462,
+        "n_rot": 7,
+        "hhi": 0.1119231651531799,
+        "top5_share": 0.6840555431951734,
+        "vintage": {
+          "convention": "every component of a team's state is measured as of after that team's last played game and before its next game, which is the row the training pipeline would write for the next game",
+          "basis_season": 2025,
+          "league_latest_season": 2025,
+          "next_game_season": 2025,
+          "games_played": 23,
+          "as_of": "2025-12-07 14:00:00",
+          "carried_forward": false,
+          "elo_carryover_applied": false,
+          "form_available": true,
+          "form_status": "available",
+          "r10_available": true,
+          "rotation_source": "projected_roster",
+          "reason": null
+        },
+        "roster": [
+          {
+            "person_id": 1630581,
+            "name": "Josh Giddey",
+            "exp_min": 34.626667,
+            "part": 1.0,
+            "gs36": 15.683061,
+            "pm36": -0.585554
+          },
+          {
+            "person_id": 1641824,
+            "name": "Matas Buzelis",
+            "exp_min": 32.333333,
+            "part": 1.0,
+            "gs36": 11.57935,
+            "pm36": -0.106158
+          },
+          {
+            "person_id": 202696,
+            "name": "Nikola Vucevic",
+            "exp_min": 29.713333,
+            "part": 1.0,
+            "gs36": 16.766948,
+            "pm36": -0.196419
+          },
+          {
+            "person_id": 1630245,
+            "name": "Ayo Dosunmu",
+            "exp_min": 27.11,
+            "part": 0.8,
+            "gs36": 10.873177,
+            "pm36": -2.074043
+          },
+          {
+            "person_id": 1630172,
+            "name": "Patrick Williams",
+            "exp_min": 21.02,
+            "part": 1.0,
+            "gs36": 9.586386,
+            "pm36": -2.654176
+          },
+          {
+            "person_id": 1641763,
+            "name": "Julian Phillips",
+            "exp_min": 16.77,
+            "part": 0.8,
+            "gs36": 8.764603,
+            "pm36": 2.540722
+          },
+          {
+            "person_id": 1628975,
+            "name": "Jevon Carter",
+            "exp_min": 15.173333,
+            "part": 1.0,
+            "gs36": 9.582278,
+            "pm36": -0.384769
+          },
+          {
+            "person_id": 1630200,
+            "name": "Tre Jones",
+            "exp_min": 11.756667,
+            "part": 0.4,
+            "gs36": 14.349245,
+            "pm36": 0.468482
+          },
+          {
+            "person_id": 1631207,
+            "name": "Dalen Terry",
+            "exp_min": 11.026667,
+            "part": 0.6,
+            "gs36": 9.334892,
+            "pm36": -0.650485
+          },
+          {
+            "person_id": 1629632,
+            "name": "Coby White",
+            "exp_min": 10.21,
+            "part": 0.4,
+            "gs36": 12.882845,
+            "pm36": -0.164195
+          },
+          {
+            "person_id": 1628380,
+            "name": "Zach Collins",
+            "exp_min": 7.88,
+            "part": 0.4,
+            "gs36": 12.247667,
+            "pm36": -1.936661
+          },
+          {
+            "person_id": 1628989,
+            "name": "Kevin Huerter",
+            "exp_min": 7.486667,
+            "part": 0.4,
+            "gs36": 11.112371,
+            "pm36": 0.279882
+          },
+          {
+            "person_id": 1642950,
+            "name": "Lachlan Olbrich",
+            "exp_min": 7.183333,
+            "part": 1.0,
+            "gs36": 7.307819,
+            "pm36": 0.060739
+          },
+          {
+            "person_id": 1641801,
+            "name": "Emanuel Miller",
+            "exp_min": 6.61,
+            "part": 1.0,
+            "gs36": 8.909018,
+            "pm36": -1.904823
+          },
+          {
+            "person_id": 1642280,
+            "name": "Trentyn Flowers",
+            "exp_min": 1.11,
+            "part": 0.4,
+            "gs36": 7.95618,
+            "pm36": -0.037076
+          }
+        ]
+      },
+      {
+        "team_id": 1610612742,
+        "as_of": "2025-12-06 15:30:00",
+        "season_start": 2025,
+        "games_played": 25,
+        "record": {
+          "w": 9,
+          "l": 16
+        },
+        "team_city": "Dallas",
+        "team_name": "Mavericks",
+        "elo": 1450.6332063283985,
+        "schedule_known": false,
+        "rest_c": 2.0,
+        "b2b": 0,
+        "rest_days": null,
+        "schedule_reason": "no tipoff date was supplied, so the gap since this team's last played game is not computable",
+        "last_game_date": "2025-12-06 15:30:00",
+        "std_net": -4.2200373634441375,
+        "form_status": "available",
+        "r10_pd": -0.3,
+        "continuity_norm": 0.6,
+        "talent": 12.726079932471068,
+        "pm_weighted": -0.2887080513374257,
+        "avail_share": 0.8898109433109521,
+        "n_rot": 8,
+        "hhi": 0.10684467227323051,
+        "top5_share": 0.6377168163365727,
+        "vintage": {
+          "convention": "every component of a team's state is measured as of after that team's last played game and before its next game, which is the row the training pipeline would write for the next game",
+          "basis_season": 2025,
+          "league_latest_season": 2025,
+          "next_game_season": 2025,
+          "games_played": 25,
+          "as_of": "2025-12-06 15:30:00",
+          "carried_forward": false,
+          "elo_carryover_applied": false,
+          "form_available": true,
+          "form_status": "available",
+          "r10_available": true,
+          "rotation_source": "projected_roster",
+          "reason": null
+        },
+        "roster": [
+          {
+            "person_id": 1642843,
+            "name": "Cooper Flagg",
+            "exp_min": 33.536667,
+            "part": 1.0,
+            "gs36": 12.142739,
+            "pm36": -2.56833
+          },
+          {
+            "person_id": 1630230,
+            "name": "Naji Marshall",
+            "exp_min": 31.973333,
+            "part": 1.0,
+            "gs36": 12.164328,
+            "pm36": -0.658129
+          },
+          {
+            "person_id": 1642948,
+            "name": "Ryan Nembhard",
+            "exp_min": 27.433333,
+            "part": 1.0,
+            "gs36": 10.763208,
+            "pm36": -1.53018
+          },
+          {
+            "person_id": 1631108,
+            "name": "Max Christie",
+            "exp_min": 25.366667,
+            "part": 1.0,
+            "gs36": 9.287614,
+            "pm36": -0.210061
+          },
+          {
+            "person_id": 203076,
+            "name": "Anthony Davis",
+            "exp_min": 23.026667,
+            "part": 0.8,
+            "gs36": 22.131146,
+            "pm36": 1.003763
+          },
+          {
+            "person_id": 1630314,
+            "name": "Brandon Williams",
+            "exp_min": 19.93,
+            "part": 1.0,
+            "gs36": 12.731454,
+            "pm36": 2.43601
+          },
+          {
+            "person_id": 202691,
+            "name": "Klay Thompson",
+            "exp_min": 18.693333,
+            "part": 0.8,
+            "gs36": 13.569207,
+            "pm36": 1.062698
+          },
+          {
+            "person_id": 203939,
+            "name": "Dwight Powell",
+            "exp_min": 17.73,
+            "part": 1.0,
+            "gs36": 13.301647,
+            "pm36": 0.619337
+          },
+          {
+            "person_id": 1626156,
+            "name": "D'Angelo Russell",
+            "exp_min": 12.37,
+            "part": 0.8,
+            "gs36": 14.841613,
+            "pm36": -0.149725
+          },
+          {
+            "person_id": 1628997,
+            "name": "Caleb Martin",
+            "exp_min": 9.016667,
+            "part": 1.0,
+            "gs36": 10.021006,
+            "pm36": 0.177971
+          },
+          {
+            "person_id": 1629023,
+            "name": "P.J. Washington",
+            "exp_min": 7.29,
+            "part": 0.2,
+            "gs36": 11.750356,
+            "pm36": 0.303252
+          },
+          {
+            "person_id": 1630702,
+            "name": "Jaden Hardy",
+            "exp_min": 6.1,
+            "part": 0.6,
+            "gs36": 11.599544,
+            "pm36": -0.963884
+          },
+          {
+            "person_id": 1630619,
+            "name": "Moussa Cisse",
+            "exp_min": 4.723333,
+            "part": 0.6,
+            "gs36": 8.804636,
+            "pm36": 0.503161
+          },
+          {
+            "person_id": 1629655,
+            "name": "Daniel Gafford",
+            "exp_min": 2.813333,
+            "part": 0.2,
+            "gs36": 17.231484,
+            "pm36": -0.850817
+          }
+        ]
+      },
+      {
+        "team_id": 1610612743,
+        "as_of": "2025-12-07 13:00:00",
+        "season_start": 2025,
+        "games_played": 23,
+        "record": {
+          "w": 17,
+          "l": 6
+        },
+        "team_city": "Denver",
+        "team_name": "Nuggets",
+        "elo": 1651.5417558464897,
+        "schedule_known": false,
+        "rest_c": 2.0,
+        "b2b": 0,
+        "rest_days": null,
+        "schedule_reason": "no tipoff date was supplied, so the gap since this team's last played game is not computable",
+        "last_game_date": "2025-12-07 13:00:00",
+        "std_net": 8.939816443943238,
+        "form_status": "available",
+        "r10_pd": 4.5,
+        "continuity_norm": 0.8913043478260869,
+        "talent": 13.926173663856225,
+        "pm_weighted": -0.45617587433899165,
+        "avail_share": 0.9896772195201466,
+        "n_rot": 8,
+        "hhi": 0.12447152310357856,
+        "top5_share": 0.6953947776643332,
+        "vintage": {
+          "convention": "every component of a team's state is measured as of after that team's last played game and before its next game, which is the row the training pipeline would write for the next game",
+          "basis_season": 2025,
+          "league_latest_season": 2025,
+          "next_game_season": 2025,
+          "games_played": 23,
+          "as_of": "2025-12-07 13:00:00",
+          "carried_forward": false,
+          "elo_carryover_applied": false,
+          "form_available": true,
+          "form_status": "available",
+          "r10_available": true,
+          "rotation_source": "projected_roster",
+          "reason": null
+        },
+        "roster": [
+          {
+            "person_id": 1629661,
+            "name": "Cameron Johnson",
+            "exp_min": 35.673333,
+            "part": 1.0,
+            "gs36": 13.235873,
+            "pm36": 0.152357
+          },
+          {
+            "person_id": 203999,
+            "name": "Nikola Jokic",
+            "exp_min": 34.823333,
+            "part": 1.0,
+            "gs36": 24.531714,
+            "pm36": 3.647828
+          },
+          {
+            "person_id": 1627750,
+            "name": "Jamal Murray",
+            "exp_min": 34.556667,
+            "part": 1.0,
+            "gs36": 15.850812,
+            "pm36": 2.025196
+          },
+          {
+            "person_id": 1631212,
+            "name": "Peyton Watson",
+            "exp_min": 31.44,
+            "part": 1.0,
+            "gs36": 10.405982,
+            "pm36": -4.222339
+          },
+          {
+            "person_id": 203501,
+            "name": "Tim Hardaway Jr.",
+            "exp_min": 27.876667,
+            "part": 1.0,
+            "gs36": 11.560709,
+            "pm36": 0.02069
+          },
+          {
+            "person_id": 1642461,
+            "name": "Spencer Jones",
+            "exp_min": 26.323333,
+            "part": 1.0,
+            "gs36": 7.659893,
+            "pm36": -2.991174
+          },
+          {
+            "person_id": 1628971,
+            "name": "Bruce Brown",
+            "exp_min": 25.026667,
+            "part": 1.0,
+            "gs36": 11.036634,
+            "pm36": -1.679432
+          },
+          {
+            "person_id": 202685,
+            "name": "Jonas Valanciunas",
+            "exp_min": 12.49,
+            "part": 1.0,
+            "gs36": 16.738789,
+            "pm36": -0.481693
+          },
+          {
+            "person_id": 1630192,
+            "name": "Zeke Nnaji",
+            "exp_min": 6.683333,
+            "part": 0.8,
+            "gs36": 10.420677,
+            "pm36": -8.218907
+          },
+          {
+            "person_id": 1629618,
+            "name": "Jalen Pickett",
+            "exp_min": 3.843333,
+            "part": 0.6,
+            "gs36": 9.254763,
+            "pm36": -2.50214
+          },
+          {
+            "person_id": 1641816,
+            "name": "Hunter Tyson",
+            "exp_min": 0.633333,
+            "part": 0.4,
+            "gs36": 8.203344,
+            "pm36": -6.497958
+          },
+          {
+            "person_id": 1642938,
+            "name": "Curtis Jones",
+            "exp_min": 0.633333,
+            "part": 0.4,
+            "gs36": 8.053245,
+            "pm36": 0.171238
+          }
+        ]
+      },
+      {
+        "team_id": 1610612744,
+        "as_of": "2025-12-07 14:00:00",
+        "season_start": 2025,
+        "games_played": 25,
+        "record": {
+          "w": 13,
+          "l": 12
+        },
+        "team_city": "Golden State",
+        "team_name": "Warriors",
+        "elo": 1577.4771823800913,
+        "schedule_known": false,
+        "rest_c": 2.0,
+        "b2b": 0,
+        "rest_days": null,
+        "schedule_reason": "no tipoff date was supplied, so the gap since this team's last played game is not computable",
+        "last_game_date": "2025-12-07 14:00:00",
+        "std_net": 1.9339036493587844,
+        "form_status": "available",
+        "r10_pd": 1.9,
+        "continuity_norm": 0.71,
+        "talent": 12.378814971955606,
+        "pm_weighted": 0.5534247992810426,
+        "avail_share": 0.8442674765035623,
+        "n_rot": 8,
+        "hhi": 0.09394136653338801,
+        "top5_share": 0.5787884586072366,
+        "vintage": {
+          "convention": "every component of a team's state is measured as of after that team's last played game and before its next game, which is the row the training pipeline would write for the next game",
+          "basis_season": 2025,
+          "league_latest_season": 2025,
+          "next_game_season": 2025,
+          "games_played": 25,
+          "as_of": "2025-12-07 14:00:00",
+          "carried_forward": false,
+          "elo_carryover_applied": false,
+          "form_available": true,
+          "form_status": "available",
+          "r10_available": true,
+          "rotation_source": "projected_roster",
+          "reason": null
+        },
+        "roster": [
+          {
+            "person_id": 1641764,
+            "name": "Brandin Podziemski",
+            "exp_min": 26.063333,
+            "part": 1.0,
+            "gs36": 12.253324,
+            "pm36": 1.466787
+          },
+          {
+            "person_id": 1627741,
+            "name": "Buddy Hield",
+            "exp_min": 23.896667,
+            "part": 1.0,
+            "gs36": 13.060933,
+            "pm36": 0.653393
+          },
+          {
+            "person_id": 1642366,
+            "name": "Quinten Post",
+            "exp_min": 23.67,
+            "part": 1.0,
+            "gs36": 11.409332,
+            "pm36": 1.432456
+          },
+          {
+            "person_id": 1630311,
+            "name": "Pat Spencer",
+            "exp_min": 23.33,
+            "part": 1.0,
+            "gs36": 11.673142,
+            "pm36": 0.931226
+          },
+          {
+            "person_id": 1642954,
+            "name": "Will Richard",
+            "exp_min": 22.02,
+            "part": 1.0,
+            "gs36": 10.516972,
+            "pm36": 0.058229
+          },
+          {
+            "person_id": 1630541,
+            "name": "Moses Moody",
+            "exp_min": 20.766667,
+            "part": 1.0,
+            "gs36": 11.536304,
+            "pm36": -0.412117
+          },
+          {
+            "person_id": 1627780,
+            "name": "Gary Payton II",
+            "exp_min": 17.18,
+            "part": 1.0,
+            "gs36": 12.698409,
+            "pm36": -0.652641
+          },
+          {
+            "person_id": 202710,
+            "name": "Jimmy Butler III",
+            "exp_min": 16.243333,
+            "part": 0.6,
+            "gs36": 18.063654,
+            "pm36": 1.229461
+          },
+          {
+            "person_id": 1630228,
+            "name": "Jonathan Kuminga",
+            "exp_min": 15.24,
+            "part": 0.8,
+            "gs36": 14.407312,
+            "pm36": -1.56533
+          },
+          {
+            "person_id": 203110,
+            "name": "Draymond Green",
+            "exp_min": 13.916667,
+            "part": 0.6,
+            "gs36": 12.379656,
+            "pm36": 2.153661
+          },
+          {
+            "person_id": 1630611,
+            "name": "Gui Santos",
+            "exp_min": 11.543333,
+            "part": 0.6,
+            "gs36": 10.018242,
+            "pm36": 2.139199
+          },
+          {
+            "person_id": 1631218,
+            "name": "Trayce Jackson-Davis",
+            "exp_min": 8.446667,
+            "part": 0.6,
+            "gs36": 15.945933,
+            "pm36": -1.685517
+          },
+          {
+            "person_id": 1629001,
+            "name": "De'Anthony Melton",
+            "exp_min": 7.693333,
+            "part": 0.4,
+            "gs36": 11.881566,
+            "pm36": 0.762096
+          },
+          {
+            "person_id": 203552,
+            "name": "Seth Curry",
+            "exp_min": 6.416667,
+            "part": 0.4,
+            "gs36": 11.599732,
+            "pm36": 1.028837
+          },
+          {
+            "person_id": 201143,
+            "name": "Al Horford",
+            "exp_min": 3.573333,
+            "part": 0.2,
+            "gs36": 13.837978,
+            "pm36": 0.893894
+          }
+        ]
+      },
+      {
+        "team_id": 1610612745,
+        "as_of": "2025-12-06 15:30:00",
+        "season_start": 2025,
+        "games_played": 21,
+        "record": {
+          "w": 15,
+          "l": 6
+        },
+        "team_city": "Houston",
+        "team_name": "Rockets",
+        "elo": 1637.7202163503707,
+        "schedule_known": false,
+        "rest_c": 2.0,
+        "b2b": 0,
+        "rest_days": null,
+        "schedule_reason": "no tipoff date was supplied, so the gap since this team's last played game is not computable",
+        "last_game_date": "2025-12-06 15:30:00",
+        "std_net": 10.871176207763234,
+        "form_status": "available",
+        "r10_pd": 8.9,
+        "continuity_norm": 0.7210884353741497,
+        "talent": 13.771936526879786,
+        "pm_weighted": 0.1344679156016006,
+        "avail_share": 0.9328612296832188,
+        "n_rot": 9,
+        "hhi": 0.11101368440957357,
+        "top5_share": 0.6686670540934806,
+        "vintage": {
+          "convention": "every component of a team's state is measured as of after that team's last played game and before its next game, which is the row the training pipeline would write for the next game",
+          "basis_season": 2025,
+          "league_latest_season": 2025,
+          "next_game_season": 2025,
+          "games_played": 21,
+          "as_of": "2025-12-06 15:30:00",
+          "carried_forward": false,
+          "elo_carryover_applied": false,
+          "form_available": true,
+          "form_status": "available",
+          "r10_available": true,
+          "rotation_source": "projected_roster",
+          "reason": null
+        },
+        "roster": [
+          {
+            "person_id": 1641708,
+            "name": "Amen Thompson",
+            "exp_min": 33.903333,
+            "part": 1.0,
+            "gs36": 15.173443,
+            "pm36": 0.929011
+          },
+          {
+            "person_id": 1631095,
+            "name": "Jabari Smith Jr.",
+            "exp_min": 33.53,
+            "part": 1.0,
+            "gs36": 11.426221,
+            "pm36": -0.998127
+          },
+          {
+            "person_id": 201142,
+            "name": "Kevin Durant",
+            "exp_min": 33.126667,
+            "part": 1.0,
+            "gs36": 20.398266,
+            "pm36": 1.489303
+          },
+          {
+            "person_id": 1628988,
+            "name": "Aaron Holiday",
+            "exp_min": 25.1,
+            "part": 1.0,
+            "gs36": 10.570331,
+            "pm36": 0.666335
+          },
+          {
+            "person_id": 1642263,
+            "name": "Reed Sheppard",
+            "exp_min": 24.686667,
+            "part": 1.0,
+            "gs36": 10.959032,
+            "pm36": -1.055908
+          },
+          {
+            "person_id": 1630578,
+            "name": "Alperen Sengun",
+            "exp_min": 19.27,
+            "part": 0.6,
+            "gs36": 17.771499,
+            "pm36": 0.869104
+          },
+          {
+            "person_id": 1629006,
+            "name": "Josh Okogie",
+            "exp_min": 18.973333,
+            "part": 1.0,
+            "gs36": 9.994627,
+            "pm36": -0.397502
+          },
+          {
+            "person_id": 203991,
+            "name": "Clint Capela",
+            "exp_min": 16.17,
+            "part": 1.0,
+            "gs36": 17.148773,
+            "pm36": 0.190206
+          },
+          {
+            "person_id": 203500,
+            "name": "Steven Adams",
+            "exp_min": 12.93,
+            "part": 0.6,
+            "gs36": 13.112818,
+            "pm36": 1.782537
+          },
+          {
+            "person_id": 1630256,
+            "name": "Jae'Sean Tate",
+            "exp_min": 12.603333,
+            "part": 1.0,
+            "gs36": 11.191678,
+            "pm36": 0.077227
+          },
+          {
+            "person_id": 201145,
+            "name": "Jeff Green",
+            "exp_min": 4.833333,
+            "part": 0.8,
+            "gs36": 10.61724,
+            "pm36": -1.475135
+          },
+          {
+            "person_id": 1631120,
+            "name": "JD Davison",
+            "exp_min": 4.456667,
+            "part": 0.8,
+            "gs36": 8.746506,
+            "pm36": -6.302177
+          }
+        ]
+      },
+      {
+        "team_id": 1610612746,
+        "as_of": "2025-12-06 15:00:00",
+        "season_start": 2025,
+        "games_played": 24,
+        "record": {
+          "w": 6,
+          "l": 18
+        },
+        "team_city": "LA",
+        "team_name": "Clippers",
+        "elo": 1479.4147382270587,
+        "schedule_known": false,
+        "rest_c": 2.0,
+        "b2b": 0,
+        "rest_days": null,
+        "schedule_reason": "no tipoff date was supplied, so the gap since this team's last played game is not computable",
+        "last_game_date": "2025-12-06 15:00:00",
+        "std_net": -5.401292551651811,
+        "form_status": "available",
+        "r10_pd": -6.0,
+        "continuity_norm": 0.6904761904761906,
+        "talent": 14.462091500012205,
+        "pm_weighted": 0.6875259636633005,
+        "avail_share": 0.9394646053093878,
+        "n_rot": 8,
+        "hhi": 0.1238467845988483,
+        "top5_share": 0.7076982061181883,
+        "vintage": {
+          "convention": "every component of a team's state is measured as of after that team's last played game and before its next game, which is the row the training pipeline would write for the next game",
+          "basis_season": 2025,
+          "league_latest_season": 2025,
+          "next_game_season": 2025,
+          "games_played": 24,
+          "as_of": "2025-12-06 15:00:00",
+          "carried_forward": false,
+          "elo_carryover_applied": false,
+          "form_available": true,
+          "form_status": "available",
+          "r10_available": true,
+          "rotation_source": "projected_roster",
+          "reason": null
+        },
+        "roster": [
+          {
+            "person_id": 1627826,
+            "name": "Ivica Zubac",
+            "exp_min": 34.93,
+            "part": 1.0,
+            "gs36": 15.848312,
+            "pm36": 0.497931
+          },
+          {
+            "person_id": 201935,
+            "name": "James Harden",
+            "exp_min": 33.66,
+            "part": 1.0,
+            "gs36": 19.885881,
+            "pm36": 1.233345
+          },
+          {
+            "person_id": 202695,
+            "name": "Kawhi Leonard",
+            "exp_min": 32.14,
+            "part": 1.0,
+            "gs36": 19.170124,
+            "pm36": 1.792264
+          },
+          {
+            "person_id": 1628381,
+            "name": "John Collins",
+            "exp_min": 29.566667,
+            "part": 1.0,
+            "gs36": 15.803903,
+            "pm36": 0.569051
+          },
+          {
+            "person_id": 1627739,
+            "name": "Kris Dunn",
+            "exp_min": 27.216667,
+            "part": 1.0,
+            "gs36": 10.616507,
+            "pm36": -0.210467
+          },
+          {
+            "person_id": 201587,
+            "name": "Nicolas Batum",
+            "exp_min": 23.35,
+            "part": 1.0,
+            "gs36": 10.984051,
+            "pm36": 0.377371
+          },
+          {
+            "person_id": 1642920,
+            "name": "Kobe Sanders",
+            "exp_min": 20.95,
+            "part": 1.0,
+            "gs36": 7.640812,
+            "pm36": 2.030227
+          },
+          {
+            "person_id": 1641738,
+            "name": "Kobe Brown",
+            "exp_min": 13.593333,
+            "part": 0.8,
+            "gs36": 8.645663,
+            "pm36": -4.065745
+          },
+          {
+            "person_id": 1642353,
+            "name": "Cam Christie",
+            "exp_min": 8.33,
+            "part": 0.6,
+            "gs36": 8.736025,
+            "pm36": 2.517101
+          },
+          {
+            "person_id": 101108,
+            "name": "Chris Paul",
+            "exp_min": 5.16,
+            "part": 0.4,
+            "gs36": 18.359649,
+            "pm36": 2.265301
+          },
+          {
+            "person_id": 203992,
+            "name": "Bogdan Bogdanovic",
+            "exp_min": 4.57,
+            "part": 0.2,
+            "gs36": 12.927556,
+            "pm36": 1.319056
+          },
+          {
+            "person_id": 1642949,
+            "name": "Yanic Konan Niederhauser",
+            "exp_min": 3.003333,
+            "part": 0.4,
+            "gs36": 9.252664,
+            "pm36": 0.097294
+          },
+          {
+            "person_id": 201572,
+            "name": "Brook Lopez",
+            "exp_min": 1.906667,
+            "part": 0.2,
+            "gs36": 14.674338,
+            "pm36": 1.00743
+          },
+          {
+            "person_id": 1641757,
+            "name": "Jordan Miller",
+            "exp_min": 1.103333,
+            "part": 0.2,
+            "gs36": 9.824929,
+            "pm36": -3.101881
+          },
+          {
+            "person_id": 1643141,
+            "name": "Jahmyl Telfort",
+            "exp_min": 0.52,
+            "part": 0.2,
+            "gs36": 7.123524,
+            "pm36": 0.06588
+          }
+        ]
+      },
+      {
+        "team_id": 1610612747,
+        "as_of": "2025-12-07 14:30:00",
+        "season_start": 2025,
+        "games_played": 23,
+        "record": {
+          "w": 17,
+          "l": 6
+        },
+        "team_city": "Los Angeles",
+        "team_name": "Lakers",
+        "elo": 1580.9765292418347,
+        "schedule_known": false,
+        "rest_c": 2.0,
+        "b2b": 0,
+        "rest_days": null,
+        "schedule_reason": "no tipoff date was supplied, so the gap since this team's last played game is not computable",
+        "last_game_date": "2025-12-07 14:30:00",
+        "std_net": 2.250920391966049,
+        "form_status": "available",
+        "r10_pd": 4.8,
+        "continuity_norm": 0.5993788819875777,
+        "talent": 13.552024373175747,
+        "pm_weighted": -0.23377137974088638,
+        "avail_share": 0.8578858174108929,
+        "n_rot": 8,
+        "hhi": 0.11157090992841184,
+        "top5_share": 0.6748538674372268,
+        "vintage": {
+          "convention": "every component of a team's state is measured as of after that team's last played game and before its next game, which is the row the training pipeline would write for the next game",
+          "basis_season": 2025,
+          "league_latest_season": 2025,
+          "next_game_season": 2025,
+          "games_played": 23,
+          "as_of": "2025-12-07 14:30:00",
+          "carried_forward": false,
+          "elo_carryover_applied": false,
+          "form_available": true,
+          "form_status": "available",
+          "r10_available": true,
+          "rotation_source": "projected_roster",
+          "reason": null
+        },
+        "roster": [
+          {
+            "person_id": 1630559,
+            "name": "Austin Reaves",
+            "exp_min": 37.25,
+            "part": 1.0,
+            "gs36": 14.812837,
+            "pm36": 1.085361
+          },
+          {
+            "person_id": 1629060,
+            "name": "Rui Hachimura",
+            "exp_min": 31.38,
+            "part": 1.0,
+            "gs36": 12.251042,
+            "pm36": -0.927959
+          },
+          {
+            "person_id": 1629028,
+            "name": "Deandre Ayton",
+            "exp_min": 29.09,
+            "part": 1.0,
+            "gs36": 16.823849,
+            "pm36": 0.157888
+          },
+          {
+            "person_id": 1629216,
+            "name": "Gabe Vincent",
+            "exp_min": 23.703333,
+            "part": 1.0,
+            "gs36": 8.000817,
+            "pm36": -0.449546
+          },
+          {
+            "person_id": 1631222,
+            "name": "Jake LaRavia",
+            "exp_min": 21.506667,
+            "part": 1.0,
+            "gs36": 10.589558,
+            "pm36": -1.945337
+          },
+          {
+            "person_id": 1629029,
+            "name": "Luka Doncic",
+            "exp_min": 21.113333,
+            "part": 0.6,
+            "gs36": 23.161312,
+            "pm36": 0.99955
+          },
+          {
+            "person_id": 2544,
+            "name": "LeBron James",
+            "exp_min": 20.28,
+            "part": 0.6,
+            "gs36": 21.165374,
+            "pm36": 1.825409
+          },
+          {
+            "person_id": 1629637,
+            "name": "Jaxson Hayes",
+            "exp_min": 16.423333,
+            "part": 1.0,
+            "gs36": 13.66134,
+            "pm36": -1.611006
+          },
+          {
+            "person_id": 1642261,
+            "name": "Dalton Knecht",
+            "exp_min": 10.036667,
+            "part": 0.8,
+            "gs36": 10.965785,
+            "pm36": -1.078775
+          },
+          {
+            "person_id": 1641733,
+            "name": "Nick Smith Jr.",
+            "exp_min": 8.703333,
+            "part": 0.6,
+            "gs36": 8.877731,
+            "pm36": -0.225954
+          },
+          {
+            "person_id": 1642876,
+            "name": "Adou Thiero",
+            "exp_min": 8.303333,
+            "part": 1.0,
+            "gs36": 7.638984,
+            "pm36": -1.145776
+          },
+          {
+            "person_id": 1628467,
+            "name": "Maxi Kleber",
+            "exp_min": 7.783333,
+            "part": 0.6,
+            "gs36": 9.17723,
+            "pm36": -0.153926
+          },
+          {
+            "person_id": 1642355,
+            "name": "Bronny James",
+            "exp_min": 2.473333,
+            "part": 0.4,
+            "gs36": 7.351953,
+            "pm36": -1.255249
+          },
+          {
+            "person_id": 1631166,
+            "name": "Drew Timme",
+            "exp_min": 1.326667,
+            "part": 0.2,
+            "gs36": 9.182782,
+            "pm36": 0.128354
+          },
+          {
+            "person_id": 1629020,
+            "name": "Jarred Vanderbilt",
+            "exp_min": 0.626667,
+            "part": 0.2,
+            "gs36": 12.023914,
+            "pm36": -0.437767
+          }
+        ]
+      },
+      {
+        "team_id": 1610612748,
+        "as_of": "2025-12-06 15:00:00",
+        "season_start": 2025,
+        "games_played": 24,
+        "record": {
+          "w": 14,
+          "l": 10
+        },
+        "team_city": "Miami",
+        "team_name": "Heat",
+        "elo": 1538.657541847323,
+        "schedule_known": false,
+        "rest_c": 2.0,
+        "b2b": 0,
+        "rest_days": null,
+        "schedule_reason": "no tipoff date was supplied, so the gap since this team's last played game is not computable",
+        "last_game_date": "2025-12-06 15:00:00",
+        "std_net": 3.6564398616638414,
+        "form_status": "available",
+        "r10_pd": 5.4,
+        "continuity_norm": 0.8258928571428572,
+        "talent": 12.921948330209075,
+        "pm_weighted": -0.17046983530895882,
+        "avail_share": 0.8700722970006753,
+        "n_rot": 10,
+        "hhi": 0.10484933542271516,
+        "top5_share": 0.611460456089277,
+        "vintage": {
+          "convention": "every component of a team's state is measured as of after that team's last played game and before its next game, which is the row the training pipeline would write for the next game",
+          "basis_season": 2025,
+          "league_latest_season": 2025,
+          "next_game_season": 2025,
+          "games_played": 24,
+          "as_of": "2025-12-06 15:00:00",
+          "carried_forward": false,
+          "elo_carryover_applied": false,
+          "form_available": true,
+          "form_status": "available",
+          "r10_available": true,
+          "rotation_source": "projected_roster",
+          "reason": null
+        },
+        "roster": [
+          {
+            "person_id": 203952,
+            "name": "Andrew Wiggins",
+            "exp_min": 32.38,
+            "part": 1.0,
+            "gs36": 13.098523,
+            "pm36": -0.014978
+          },
+          {
+            "person_id": 1628389,
+            "name": "Bam Adebayo",
+            "exp_min": 31.466667,
+            "part": 1.0,
+            "gs36": 16.715886,
+            "pm36": 1.063254
+          },
+          {
+            "person_id": 1626181,
+            "name": "Norman Powell",
+            "exp_min": 24.756667,
+            "part": 0.8,
+            "gs36": 13.514653,
+            "pm36": -0.544557
+          },
+          {
+            "person_id": 1630558,
+            "name": "Davion Mitchell",
+            "exp_min": 24.2,
+            "part": 0.8,
+            "gs36": 9.924808,
+            "pm36": -0.304097
+          },
+          {
+            "person_id": 1642276,
+            "name": "Kel'el Ware",
+            "exp_min": 23.01,
+            "part": 1.0,
+            "gs36": 14.263872,
+            "pm36": -0.073582
+          },
+          {
+            "person_id": 1631170,
+            "name": "Jaime Jaquez Jr.",
+            "exp_min": 22.216667,
+            "part": 0.8,
+            "gs36": 12.519465,
+            "pm36": -0.399893
+          },
+          {
+            "person_id": 1629639,
+            "name": "Tyler Herro",
+            "exp_min": 18.946667,
+            "part": 0.6,
+            "gs36": 14.645201,
+            "pm36": 0.03407
+          },
+          {
+            "person_id": 1630696,
+            "name": "Dru Smith",
+            "exp_min": 17.243333,
+            "part": 1.0,
+            "gs36": 11.031942,
+            "pm36": -1.561838
+          },
+          {
+            "person_id": 1631323,
+            "name": "Simone Fontecchio",
+            "exp_min": 16.58,
+            "part": 0.8,
+            "gs36": 10.302309,
+            "pm36": -1.278268
+          },
+          {
+            "person_id": 1641796,
+            "name": "Pelle Larsson",
+            "exp_min": 14.826667,
+            "part": 0.8,
+            "gs36": 9.646893,
+            "pm36": -0.864222
+          },
+          {
+            "person_id": 1631107,
+            "name": "Nikola Jovic",
+            "exp_min": 9.606667,
+            "part": 0.8,
+            "gs36": 11.302019,
+            "pm36": 1.563788
+          },
+          {
+            "person_id": 1642352,
+            "name": "Keshad Johnson",
+            "exp_min": 2.883333,
+            "part": 0.2,
+            "gs36": 9.224696,
+            "pm36": -0.114765
+          },
+          {
+            "person_id": 1642443,
+            "name": "Jahmir Young",
+            "exp_min": 1.53,
+            "part": 0.2,
+            "gs36": 8.467531,
+            "pm36": -2.729305
+          }
+        ]
+      },
+      {
+        "team_id": 1610612749,
+        "as_of": "2025-12-06 14:30:00",
+        "season_start": 2025,
+        "games_played": 25,
+        "record": {
+          "w": 10,
+          "l": 15
+        },
+        "team_city": "Milwaukee",
+        "team_name": "Bucks",
+        "elo": 1443.1088234419958,
+        "schedule_known": false,
+        "rest_c": 2.0,
+        "b2b": 0,
+        "rest_days": null,
+        "schedule_reason": "no tipoff date was supplied, so the gap since this team's last played game is not computable",
+        "last_game_date": "2025-12-06 14:30:00",
+        "std_net": -3.123935955893221,
+        "form_status": "available",
+        "r10_pd": -5.5,
+        "continuity_norm": 0.712857142857143,
+        "talent": 12.520854081777857,
+        "pm_weighted": -0.41148379502801147,
+        "avail_share": 0.9289221695666185,
+        "n_rot": 8,
+        "hhi": 0.10927079593658308,
+        "top5_share": 0.6301572706320678,
+        "vintage": {
+          "convention": "every component of a team's state is measured as of after that team's last played game and before its next game, which is the row the training pipeline would write for the next game",
+          "basis_season": 2025,
+          "league_latest_season": 2025,
+          "next_game_season": 2025,
+          "games_played": 25,
+          "as_of": "2025-12-06 14:30:00",
+          "carried_forward": false,
+          "elo_carryover_applied": false,
+          "form_available": true,
+          "form_status": "available",
+          "r10_available": true,
+          "rotation_source": "projected_roster",
+          "reason": null
+        },
+        "roster": [
+          {
+            "person_id": 1629645,
+            "name": "Kevin Porter Jr.",
+            "exp_min": 32.776667,
+            "part": 1.0,
+            "gs36": 13.34901,
+            "pm36": -1.180628
+          },
+          {
+            "person_id": 1631157,
+            "name": "Ryan Rollins",
+            "exp_min": 31.396667,
+            "part": 1.0,
+            "gs36": 12.682445,
+            "pm36": 1.377515
+          },
+          {
+            "person_id": 1630579,
+            "name": "Jericho Sims",
+            "exp_min": 26.396667,
+            "part": 1.0,
+            "gs36": 9.033009,
+            "pm36": -3.045296
+          },
+          {
+            "person_id": 1629018,
+            "name": "Gary Trent Jr.",
+            "exp_min": 25.96,
+            "part": 1.0,
+            "gs36": 11.626403,
+            "pm36": -0.911995
+          },
+          {
+            "person_id": 1628398,
+            "name": "Kyle Kuzma",
+            "exp_min": 24.19,
+            "part": 1.0,
+            "gs36": 12.901415,
+            "pm36": -1.415396
+          },
+          {
+            "person_id": 1626167,
+            "name": "Myles Turner",
+            "exp_min": 23.25,
+            "part": 1.0,
+            "gs36": 14.445287,
+            "pm36": 0.562811
+          },
+          {
+            "person_id": 1626171,
+            "name": "Bobby Portis",
+            "exp_min": 22.413333,
+            "part": 1.0,
+            "gs36": 14.859349,
+            "pm36": -0.08555
+          },
+          {
+            "person_id": 1631260,
+            "name": "AJ Green",
+            "exp_min": 21.806667,
+            "part": 0.8,
+            "gs36": 9.386997,
+            "pm36": 1.745152
+          },
+          {
+            "person_id": 203507,
+            "name": "Giannis Antetokounmpo",
+            "exp_min": 10.716667,
+            "part": 0.6,
+            "gs36": 22.450576,
+            "pm36": 2.324246
+          },
+          {
+            "person_id": 203914,
+            "name": "Gary Harris",
+            "exp_min": 9.216667,
+            "part": 0.6,
+            "gs36": 9.992572,
+            "pm36": 0.112512
+          },
+          {
+            "person_id": 1641748,
+            "name": "Andre Jackson Jr.",
+            "exp_min": 3.456667,
+            "part": 0.6,
+            "gs36": 7.603747,
+            "pm36": -2.498882
+          },
+          {
+            "person_id": 1630175,
+            "name": "Cole Anthony",
+            "exp_min": 3.083333,
+            "part": 0.8,
+            "gs36": 13.128062,
+            "pm36": 0.34368
+          },
+          {
+            "person_id": 1629599,
+            "name": "Amir Coffey",
+            "exp_min": 2.506667,
+            "part": 0.6,
+            "gs36": 9.587901,
+            "pm36": -3.025171
+          },
+          {
+            "person_id": 203648,
+            "name": "Thanasis Antetokounmpo",
+            "exp_min": 1.713333,
+            "part": 0.6,
+            "gs36": 9.28526,
+            "pm36": -6.710563
+          },
+          {
+            "person_id": 1631250,
+            "name": "Pete Nance",
+            "exp_min": 1.12,
+            "part": 0.4,
+            "gs36": 7.944221,
+            "pm36": 1.032302
+          }
+        ]
+      },
+      {
+        "team_id": 1610612750,
+        "as_of": "2025-12-06 15:00:00",
+        "season_start": 2025,
+        "games_played": 23,
+        "record": {
+          "w": 15,
+          "l": 8
+        },
+        "team_city": "Minnesota",
+        "team_name": "Timberwolves",
+        "elo": 1628.6197608652649,
+        "schedule_known": false,
+        "rest_c": 2.0,
+        "b2b": 0,
+        "rest_days": null,
+        "schedule_reason": "no tipoff date was supplied, so the gap since this team's last played game is not computable",
+        "last_game_date": "2025-12-06 15:00:00",
+        "std_net": 4.880018599491104,
+        "form_status": "available",
+        "r10_pd": 5.7,
+        "continuity_norm": 0.9161490683229815,
+        "talent": 13.86220412310156,
+        "pm_weighted": -0.16473290715393593,
+        "avail_share": 1.0,
+        "n_rot": 9,
+        "hhi": 0.11874804869087033,
+        "top5_share": 0.6813420912480028,
+        "vintage": {
+          "convention": "every component of a team's state is measured as of after that team's last played game and before its next game, which is the row the training pipeline would write for the next game",
+          "basis_season": 2025,
+          "league_latest_season": 2025,
+          "next_game_season": 2025,
+          "games_played": 23,
+          "as_of": "2025-12-06 15:00:00",
+          "carried_forward": false,
+          "elo_carryover_applied": false,
+          "form_available": true,
+          "form_status": "available",
+          "r10_available": true,
+          "rotation_source": "projected_roster",
+          "reason": null
+        },
+        "roster": [
+          {
+            "person_id": 1630162,
+            "name": "Anthony Edwards",
+            "exp_min": 37.853333,
+            "part": 1.0,
+            "gs36": 17.350455,
+            "pm36": 0.955211
+          },
+          {
+            "person_id": 203944,
+            "name": "Julius Randle",
+            "exp_min": 33.99,
+            "part": 1.0,
+            "gs36": 16.045149,
+            "pm36": -0.745163
+          },
+          {
+            "person_id": 1630183,
+            "name": "Jaden McDaniels",
+            "exp_min": 32.756667,
+            "part": 1.0,
+            "gs36": 10.325576,
+            "pm36": -0.085781
+          },
+          {
+            "person_id": 1628978,
+            "name": "Donte DiVincenzo",
+            "exp_min": 31.64,
+            "part": 1.0,
+            "gs36": 12.304073,
+            "pm36": 0.004952
+          },
+          {
+            "person_id": 1629675,
+            "name": "Naz Reid",
+            "exp_min": 30.073333,
+            "part": 1.0,
+            "gs36": 14.853904,
+            "pm36": -1.094295
+          },
+          {
+            "person_id": 203497,
+            "name": "Rudy Gobert",
+            "exp_min": 29.766667,
+            "part": 1.0,
+            "gs36": 16.279491,
+            "pm36": 1.668147
+          },
+          {
+            "person_id": 201144,
+            "name": "Mike Conley",
+            "exp_min": 16.536667,
+            "part": 1.0,
+            "gs36": 13.641051,
+            "pm36": 1.577283
+          },
+          {
+            "person_id": 1641740,
+            "name": "Jaylen Clark",
+            "exp_min": 13.686667,
+            "part": 1.0,
+            "gs36": 9.469918,
+            "pm36": -1.959865
+          },
+          {
+            "person_id": 1630545,
+            "name": "Terrence Shannon Jr.",
+            "exp_min": 10.23,
+            "part": 1.0,
+            "gs36": 9.536357,
+            "pm36": -3.918615
+          },
+          {
+            "person_id": 1642265,
+            "name": "Rob Dillingham",
+            "exp_min": 7.563333,
+            "part": 1.0,
+            "gs36": 9.255132,
+            "pm36": -3.21353
+          }
+        ]
+      },
+      {
+        "team_id": 1610612751,
+        "as_of": "2025-12-06 12:00:00",
+        "season_start": 2025,
+        "games_played": 23,
+        "record": {
+          "w": 6,
+          "l": 17
+        },
+        "team_city": "Brooklyn",
+        "team_name": "Nets",
+        "elo": 1333.9276546324807,
+        "schedule_known": false,
+        "rest_c": 2.0,
+        "b2b": 0,
+        "rest_days": null,
+        "schedule_reason": "no tipoff date was supplied, so the gap since this team's last played game is not computable",
+        "last_game_date": "2025-12-06 12:00:00",
+        "std_net": -8.084771877009143,
+        "form_status": "available",
+        "r10_pd": -3.0,
+        "continuity_norm": 0.6288819875776397,
+        "talent": 11.03265201504635,
+        "pm_weighted": 0.09037055030828575,
+        "avail_share": 0.8813835492689354,
+        "n_rot": 10,
+        "hhi": 0.09911004135012505,
+        "top5_share": 0.600358422939068,
+        "vintage": {
+          "convention": "every component of a team's state is measured as of after that team's last played game and before its next game, which is the row the training pipeline would write for the next game",
+          "basis_season": 2025,
+          "league_latest_season": 2025,
+          "next_game_season": 2025,
+          "games_played": 23,
+          "as_of": "2025-12-06 12:00:00",
+          "carried_forward": false,
+          "elo_carryover_applied": false,
+          "form_available": true,
+          "form_status": "available",
+          "r10_available": true,
+          "rotation_source": "projected_roster",
+          "reason": null
+        },
+        "roster": [
+          {
+            "person_id": 1629651,
+            "name": "Nic Claxton",
+            "exp_min": 30.463333,
+            "part": 1.0,
+            "gs36": 15.332442,
+            "pm36": -1.450241
+          },
+          {
+            "person_id": 1641730,
+            "name": "Noah Clowney",
+            "exp_min": 29.876667,
+            "part": 1.0,
+            "gs36": 10.021949,
+            "pm36": -0.475491
+          },
+          {
+            "person_id": 1642874,
+            "name": "Danny Wolf",
+            "exp_min": 24.186667,
+            "part": 1.0,
+            "gs36": 9.42902,
+            "pm36": 1.616752
+          },
+          {
+            "person_id": 1642879,
+            "name": "Ben Saraf",
+            "exp_min": 21.286667,
+            "part": 1.0,
+            "gs36": 7.802106,
+            "pm36": 0.889247
+          },
+          {
+            "person_id": 1630533,
+            "name": "Ziaire Williams",
+            "exp_min": 21.263333,
+            "part": 1.0,
+            "gs36": 9.545737,
+            "pm36": -3.275922
+          },
+          {
+            "person_id": 1629008,
+            "name": "Michael Porter Jr.",
+            "exp_min": 20.596667,
+            "part": 0.6,
+            "gs36": 14.889058,
+            "pm36": 2.614685
+          },
+          {
+            "person_id": 1642856,
+            "name": "Egor Demin",
+            "exp_min": 19.423333,
+            "part": 0.8,
+            "gs36": 9.070788,
+            "pm36": -0.654973
+          },
+          {
+            "person_id": 1630549,
+            "name": "Day'Ron Sharpe",
+            "exp_min": 17.536667,
+            "part": 1.0,
+            "gs36": 15.494045,
+            "pm36": 4.256197
+          },
+          {
+            "person_id": 1631213,
+            "name": "Tyrese Martin",
+            "exp_min": 17.233333,
+            "part": 0.8,
+            "gs36": 9.898998,
+            "pm36": 0.153451
+          },
+          {
+            "person_id": 1642962,
+            "name": "Drake Powell",
+            "exp_min": 15.72,
+            "part": 0.8,
+            "gs36": 8.635567,
+            "pm36": -0.691277
+          },
+          {
+            "person_id": 1629611,
+            "name": "Terance Mann",
+            "exp_min": 13.036667,
+            "part": 0.6,
+            "gs36": 11.075667,
+            "pm36": -1.091489
+          },
+          {
+            "person_id": 1630592,
+            "name": "Jalen Wilson",
+            "exp_min": 7.103333,
+            "part": 0.6,
+            "gs36": 8.913086,
+            "pm36": 1.608788
+          },
+          {
+            "person_id": 1630623,
+            "name": "Tyson Etienne",
+            "exp_min": 1.286667,
+            "part": 0.4,
+            "gs36": 7.101142,
+            "pm36": 0.436238
+          },
+          {
+            "person_id": 1630604,
+            "name": "E.J. Liddell",
+            "exp_min": 0.983333,
+            "part": 0.2,
+            "gs36": 8.31869,
+            "pm36": 2.02301
+          }
+        ]
+      },
+      {
+        "team_id": 1610612752,
+        "as_of": "2025-12-07 07:00:00",
+        "season_start": 2025,
+        "games_played": 23,
+        "record": {
+          "w": 16,
+          "l": 7
+        },
+        "team_city": "New York",
+        "team_name": "Knicks",
+        "elo": 1615.111458325292,
+        "schedule_known": false,
+        "rest_c": 2.0,
+        "b2b": 0,
+        "rest_days": null,
+        "schedule_reason": "no tipoff date was supplied, so the gap since this team's last played game is not computable",
+        "last_game_date": "2025-12-07 07:00:00",
+        "std_net": 8.468608943339005,
+        "form_status": "available",
+        "r10_pd": 11.1,
+        "continuity_norm": 0.75,
+        "talent": 13.27240619602132,
+        "pm_weighted": -0.0543846510849436,
+        "avail_share": 0.9272259722403612,
+        "n_rot": 8,
+        "hhi": 0.11382325171966119,
+        "top5_share": 0.6850892686652663,
+        "vintage": {
+          "convention": "every component of a team's state is measured as of after that team's last played game and before its next game, which is the row the training pipeline would write for the next game",
+          "basis_season": 2025,
+          "league_latest_season": 2025,
+          "next_game_season": 2025,
+          "games_played": 23,
+          "as_of": "2025-12-07 07:00:00",
+          "carried_forward": false,
+          "elo_carryover_applied": false,
+          "form_available": true,
+          "form_status": "available",
+          "r10_available": true,
+          "rotation_source": "projected_roster",
+          "reason": null
+        },
+        "roster": [
+          {
+            "person_id": 1628973,
+            "name": "Jalen Brunson",
+            "exp_min": 35.626667,
+            "part": 1.0,
+            "gs36": 17.458407,
+            "pm36": 1.219305
+          },
+          {
+            "person_id": 1628404,
+            "name": "Josh Hart",
+            "exp_min": 33.826667,
+            "part": 1.0,
+            "gs36": 11.772344,
+            "pm36": 0.227316
+          },
+          {
+            "person_id": 1628969,
+            "name": "Mikal Bridges",
+            "exp_min": 31.41,
+            "part": 1.0,
+            "gs36": 12.871326,
+            "pm36": 0.525641
+          },
+          {
+            "person_id": 1630540,
+            "name": "Miles McBride",
+            "exp_min": 29.65,
+            "part": 1.0,
+            "gs36": 10.108814,
+            "pm36": 0.217595
+          },
+          {
+            "person_id": 1626157,
+            "name": "Karl-Anthony Towns",
+            "exp_min": 25.146667,
+            "part": 0.8,
+            "gs36": 19.814303,
+            "pm36": 1.64685
+          },
+          {
+            "person_id": 203903,
+            "name": "Jordan Clarkson",
+            "exp_min": 22.566667,
+            "part": 1.0,
+            "gs36": 13.472113,
+            "pm36": -0.416733
+          },
+          {
+            "person_id": 1629011,
+            "name": "Mitchell Robinson",
+            "exp_min": 14.66,
+            "part": 0.8,
+            "gs36": 14.641378,
+            "pm36": 0.183552
+          },
+          {
+            "person_id": 1642278,
+            "name": "Tyler Kolek",
+            "exp_min": 12.94,
+            "part": 1.0,
+            "gs36": 9.300274,
+            "pm36": -4.900934
+          },
+          {
+            "person_id": 1630574,
+            "name": "Ariel Hukporti",
+            "exp_min": 10.18,
+            "part": 0.8,
+            "gs36": 7.486976,
+            "pm36": -4.698255
+          },
+          {
+            "person_id": 1628384,
+            "name": "OG Anunoby",
+            "exp_min": 10.073333,
+            "part": 0.4,
+            "gs36": 11.749442,
+            "pm36": 0.637761
+          },
+          {
+            "person_id": 1627824,
+            "name": "Guerschon Yabusele",
+            "exp_min": 9.386667,
+            "part": 1.0,
+            "gs36": 11.349147,
+            "pm36": -0.346663
+          },
+          {
+            "person_id": 1642885,
+            "name": "Mohamed Diawara",
+            "exp_min": 3.746667,
+            "part": 1.0,
+            "gs36": 7.816186,
+            "pm36": -2.684407
+          },
+          {
+            "person_id": 1641787,
+            "name": "Tosan Evbuomwan",
+            "exp_min": 0.683333,
+            "part": 0.4,
+            "gs36": 9.569452,
+            "pm36": 1.10004
+          }
+        ]
+      },
+      {
+        "team_id": 1610612753,
+        "as_of": "2025-12-07 07:00:00",
+        "season_start": 2025,
+        "games_played": 24,
+        "record": {
+          "w": 14,
+          "l": 10
+        },
+        "team_city": "Orlando",
+        "team_name": "Magic",
+        "elo": 1571.3277248230074,
+        "schedule_known": false,
+        "rest_c": 2.0,
+        "b2b": 0,
+        "rest_days": null,
+        "schedule_reason": "no tipoff date was supplied, so the gap since this team's last played game is not computable",
+        "last_game_date": "2025-12-07 07:00:00",
+        "std_net": 4.049560132441196,
+        "form_status": "available",
+        "r10_pd": 8.1,
+        "continuity_norm": 0.9315476190476191,
+        "talent": 13.072146565094023,
+        "pm_weighted": 0.286941098028695,
+        "avail_share": 0.9510746769986616,
+        "n_rot": 8,
+        "hhi": 0.115713628746087,
+        "top5_share": 0.6856382263729712,
+        "vintage": {
+          "convention": "every component of a team's state is measured as of after that team's last played game and before its next game, which is the row the training pipeline would write for the next game",
+          "basis_season": 2025,
+          "league_latest_season": 2025,
+          "next_game_season": 2025,
+          "games_played": 24,
+          "as_of": "2025-12-07 07:00:00",
+          "carried_forward": false,
+          "elo_carryover_applied": false,
+          "form_available": true,
+          "form_status": "available",
+          "r10_available": true,
+          "rotation_source": "projected_roster",
+          "reason": null
+        },
+        "roster": [
+          {
+            "person_id": 1630217,
+            "name": "Desmond Bane",
+            "exp_min": 35.596667,
+            "part": 1.0,
+            "gs36": 15.744599,
+            "pm36": 1.216533
+          },
+          {
+            "person_id": 1641710,
+            "name": "Anthony Black",
+            "exp_min": 30.986667,
+            "part": 1.0,
+            "gs36": 10.068913,
+            "pm36": -0.869166
+          },
+          {
+            "person_id": 1628976,
+            "name": "Wendell Carter Jr.",
+            "exp_min": 30.42,
+            "part": 1.0,
+            "gs36": 13.679435,
+            "pm36": 0.023685
+          },
+          {
+            "person_id": 1630591,
+            "name": "Jalen Suggs",
+            "exp_min": 30.31,
+            "part": 1.0,
+            "gs36": 12.039647,
+            "pm36": 0.221593
+          },
+          {
+            "person_id": 1630532,
+            "name": "Franz Wagner",
+            "exp_min": 29.11,
+            "part": 1.0,
+            "gs36": 15.835706,
+            "pm36": 1.777276
+          },
+          {
+            "person_id": 1641783,
+            "name": "Tristan da Silva",
+            "exp_min": 21.976667,
+            "part": 1.0,
+            "gs36": 9.459506,
+            "pm36": -0.765882
+          },
+          {
+            "person_id": 1629048,
+            "name": "Goga Bitadze",
+            "exp_min": 16.873333,
+            "part": 1.0,
+            "gs36": 14.361831,
+            "pm36": 0.832451
+          },
+          {
+            "person_id": 1626145,
+            "name": "Tyus Jones",
+            "exp_min": 16.08,
+            "part": 1.0,
+            "gs36": 13.341841,
+            "pm36": -0.478831
+          },
+          {
+            "person_id": 1631094,
+            "name": "Paolo Banchero",
+            "exp_min": 8.933333,
+            "part": 0.4,
+            "gs36": 16.407286,
+            "pm36": -0.65586
+          },
+          {
+            "person_id": 1628371,
+            "name": "Jonathan Isaac",
+            "exp_min": 8.783333,
+            "part": 0.8,
+            "gs36": 12.271847,
+            "pm36": -0.498204
+          },
+          {
+            "person_id": 1642859,
+            "name": "Jase Richardson",
+            "exp_min": 5.09,
+            "part": 0.6,
+            "gs36": 9.408902,
+            "pm36": 1.408112
+          },
+          {
+            "person_id": 1642869,
+            "name": "Noah Penda",
+            "exp_min": 4.003333,
+            "part": 0.6,
+            "gs36": 9.721184,
+            "pm36": 1.634274
+          },
+          {
+            "person_id": 1641724,
+            "name": "Jett Howard",
+            "exp_min": 1.833333,
+            "part": 0.4,
+            "gs36": 8.356979,
+            "pm36": -2.698118
+          }
+        ]
+      },
+      {
+        "team_id": 1610612754,
+        "as_of": "2025-12-05 15:00:00",
+        "season_start": 2025,
+        "games_played": 23,
+        "record": {
+          "w": 5,
+          "l": 18
+        },
+        "team_city": "Indiana",
+        "team_name": "Pacers",
+        "elo": 1452.5791862760516,
+        "schedule_known": false,
+        "rest_c": 2.0,
+        "b2b": 0,
+        "rest_days": null,
+        "schedule_reason": "no tipoff date was supplied, so the gap since this team's last played game is not computable",
+        "last_game_date": "2025-12-05 15:00:00",
+        "std_net": -8.207620979594658,
+        "form_status": "available",
+        "r10_pd": -0.5,
+        "continuity_norm": 0.5760869565217391,
+        "talent": 12.570034003639687,
+        "pm_weighted": -0.5381412927564669,
+        "avail_share": 0.9339434053910791,
+        "n_rot": 9,
+        "hhi": 0.09777547962287225,
+        "top5_share": 0.5858952276033329,
+        "vintage": {
+          "convention": "every component of a team's state is measured as of after that team's last played game and before its next game, which is the row the training pipeline would write for the next game",
+          "basis_season": 2025,
+          "league_latest_season": 2025,
+          "next_game_season": 2025,
+          "games_played": 23,
+          "as_of": "2025-12-05 15:00:00",
+          "carried_forward": false,
+          "elo_carryover_applied": false,
+          "form_available": true,
+          "form_status": "available",
+          "r10_available": true,
+          "rotation_source": "projected_roster",
+          "reason": null
+        },
+        "roster": [
+          {
+            "person_id": 1631097,
+            "name": "Bennedict Mathurin",
+            "exp_min": 32.026667,
+            "part": 1.0,
+            "gs36": 13.472165,
+            "pm36": -1.376757
+          },
+          {
+            "person_id": 1627783,
+            "name": "Pascal Siakam",
+            "exp_min": 31.816667,
+            "part": 1.0,
+            "gs36": 16.420343,
+            "pm36": 1.481908
+          },
+          {
+            "person_id": 1629614,
+            "name": "Andrew Nembhard",
+            "exp_min": 25.036667,
+            "part": 0.8,
+            "gs36": 11.163642,
+            "pm36": -0.902817
+          },
+          {
+            "person_id": 1630643,
+            "name": "Jay Huff",
+            "exp_min": 23.796667,
+            "part": 1.0,
+            "gs36": 14.085915,
+            "pm36": -1.18706
+          },
+          {
+            "person_id": 1641716,
+            "name": "Jarace Walker",
+            "exp_min": 20.68,
+            "part": 1.0,
+            "gs36": 9.797255,
+            "pm36": -2.781296
+          },
+          {
+            "person_id": 1630543,
+            "name": "Isaiah Jackson",
+            "exp_min": 18.33,
+            "part": 1.0,
+            "gs36": 15.492044,
+            "pm36": 0.288485
+          },
+          {
+            "person_id": 1629726,
+            "name": "Garrison Mathews",
+            "exp_min": 18.006667,
+            "part": 1.0,
+            "gs36": 9.527201,
+            "pm36": -0.17481
+          },
+          {
+            "person_id": 1641767,
+            "name": "Ben Sheppard",
+            "exp_min": 17.42,
+            "part": 0.8,
+            "gs36": 7.74715,
+            "pm36": -1.554225
+          },
+          {
+            "person_id": 204456,
+            "name": "T.J. McConnell",
+            "exp_min": 16.086667,
+            "part": 1.0,
+            "gs36": 14.167521,
+            "pm36": -0.975394
+          },
+          {
+            "person_id": 1630526,
+            "name": "Jeremiah Robinson-Earl",
+            "exp_min": 11.373333,
+            "part": 0.8,
+            "gs36": 10.620538,
+            "pm36": -0.466766
+          },
+          {
+            "person_id": 1630679,
+            "name": "Ethan Thompson",
+            "exp_min": 8.89,
+            "part": 0.6,
+            "gs36": 8.269097,
+            "pm36": 1.506412
+          },
+          {
+            "person_id": 1642277,
+            "name": "Johnny Furphy",
+            "exp_min": 6.523333,
+            "part": 0.4,
+            "gs36": 7.479432,
+            "pm36": 0.888962
+          },
+          {
+            "person_id": 1628396,
+            "name": "Tony Bradley",
+            "exp_min": 5.873333,
+            "part": 0.8,
+            "gs36": 14.306046,
+            "pm36": 2.60179
+          },
+          {
+            "person_id": 1643007,
+            "name": "Taelon Peter",
+            "exp_min": 2.98,
+            "part": 0.8,
+            "gs36": 7.345131,
+            "pm36": -0.25978
+          },
+          {
+            "person_id": 1642484,
+            "name": "RayJ Dennis",
+            "exp_min": 1.16,
+            "part": 0.2,
+            "gs36": 8.460567,
+            "pm36": 1.725937
+          }
+        ]
+      },
+      {
+        "team_id": 1610612755,
+        "as_of": "2025-12-07 14:30:00",
+        "season_start": 2025,
+        "games_played": 23,
+        "record": {
+          "w": 13,
+          "l": 10
+        },
+        "team_city": "Philadelphia",
+        "team_name": "76ers",
+        "elo": 1423.4919506956319,
+        "schedule_known": false,
+        "rest_c": 2.0,
+        "b2b": 0,
+        "rest_days": null,
+        "schedule_reason": "no tipoff date was supplied, so the gap since this team's last played game is not computable",
+        "last_game_date": "2025-12-07 14:30:00",
+        "std_net": 0.880036693459379,
+        "form_status": "available",
+        "r10_pd": -1.6,
+        "continuity_norm": 0.562111801242236,
+        "talent": 13.315898836375135,
+        "pm_weighted": 0.3651017552942868,
+        "avail_share": 0.865697044846632,
+        "n_rot": 11,
+        "hhi": 0.10748894528927236,
+        "top5_share": 0.6385193047955443,
+        "vintage": {
+          "convention": "every component of a team's state is measured as of after that team's last played game and before its next game, which is the row the training pipeline would write for the next game",
+          "basis_season": 2025,
+          "league_latest_season": 2025,
+          "next_game_season": 2025,
+          "games_played": 23,
+          "as_of": "2025-12-07 14:30:00",
+          "carried_forward": false,
+          "elo_carryover_applied": false,
+          "form_available": true,
+          "form_status": "available",
+          "r10_available": true,
+          "rotation_source": "projected_roster",
+          "reason": null
+        },
+        "roster": [
+          {
+            "person_id": 1630178,
+            "name": "Tyrese Maxey",
+            "exp_min": 39.28,
+            "part": 1.0,
+            "gs36": 16.438616,
+            "pm36": 0.452088
+          },
+          {
+            "person_id": 1631230,
+            "name": "Dominick Barlow",
+            "exp_min": 29.086667,
+            "part": 1.0,
+            "gs36": 11.331257,
+            "pm36": 0.001084
+          },
+          {
+            "person_id": 1629656,
+            "name": "Quentin Grimes",
+            "exp_min": 28.563333,
+            "part": 0.8,
+            "gs36": 11.217242,
+            "pm36": -1.05223
+          },
+          {
+            "person_id": 1642845,
+            "name": "VJ Edgecombe",
+            "exp_min": 26.246667,
+            "part": 1.0,
+            "gs36": 10.136639,
+            "pm36": 0.804703
+          },
+          {
+            "person_id": 1642272,
+            "name": "Jared McCain",
+            "exp_min": 22.093333,
+            "part": 1.0,
+            "gs36": 11.217489,
+            "pm36": 1.452274
+          },
+          {
+            "person_id": 202331,
+            "name": "Paul George",
+            "exp_min": 21.573333,
+            "part": 0.8,
+            "gs36": 15.947923,
+            "pm36": 1.898126
+          },
+          {
+            "person_id": 203954,
+            "name": "Joel Embiid",
+            "exp_min": 17.096667,
+            "part": 0.6,
+            "gs36": 24.104346,
+            "pm36": 3.374186
+          },
+          {
+            "person_id": 203083,
+            "name": "Andre Drummond",
+            "exp_min": 16.176667,
+            "part": 1.0,
+            "gs36": 16.608922,
+            "pm36": -0.188881
+          },
+          {
+            "person_id": 1641737,
+            "name": "Adem Bona",
+            "exp_min": 14.673333,
+            "part": 0.8,
+            "gs36": 11.201504,
+            "pm36": 0.472613
+          },
+          {
+            "person_id": 1631133,
+            "name": "Jabari Walker",
+            "exp_min": 14.426667,
+            "part": 0.8,
+            "gs36": 11.047014,
+            "pm36": -0.24302
+          },
+          {
+            "person_id": 1642348,
+            "name": "Justin Edwards",
+            "exp_min": 13.126667,
+            "part": 0.8,
+            "gs36": 9.39027,
+            "pm36": -3.256865
+          },
+          {
+            "person_id": 201569,
+            "name": "Eric Gordon",
+            "exp_min": 2.56,
+            "part": 0.2,
+            "gs36": 11.487935,
+            "pm36": 0.392784
+          },
+          {
+            "person_id": 200768,
+            "name": "Kyle Lowry",
+            "exp_min": 1.96,
+            "part": 0.2,
+            "gs36": 13.774469,
+            "pm36": 1.470583
+          },
+          {
+            "person_id": 1641780,
+            "name": "Johni Broome",
+            "exp_min": 1.57,
+            "part": 0.2,
+            "gs36": 7.606801,
+            "pm36": -1.415623
+          },
+          {
+            "person_id": 1642282,
+            "name": "Hunter Sallis",
+            "exp_min": 1.57,
+            "part": 0.2,
+            "gs36": 7.723024,
+            "pm36": -1.096862
+          }
+        ]
+      },
+      {
+        "team_id": 1610612756,
+        "as_of": "2025-12-05 15:00:00",
+        "season_start": 2025,
+        "games_played": 23,
+        "record": {
+          "w": 13,
+          "l": 10
+        },
+        "team_city": "Phoenix",
+        "team_name": "Suns",
+        "elo": 1537.0750841460447,
+        "schedule_known": false,
+        "rest_c": 2.0,
+        "b2b": 0,
+        "rest_days": null,
+        "schedule_reason": "no tipoff date was supplied, so the gap since this team's last played game is not computable",
+        "last_game_date": "2025-12-05 15:00:00",
+        "std_net": 2.4009356497195453,
+        "form_status": "available",
+        "r10_pd": -0.9,
+        "continuity_norm": 0.656832298136646,
+        "talent": 11.518856714441634,
+        "pm_weighted": 0.23352185128937036,
+        "avail_share": 0.8813853690993831,
+        "n_rot": 8,
+        "hhi": 0.10856494202411905,
+        "top5_share": 0.6464817923493168,
+        "vintage": {
+          "convention": "every component of a team's state is measured as of after that team's last played game and before its next game, which is the row the training pipeline would write for the next game",
+          "basis_season": 2025,
+          "league_latest_season": 2025,
+          "next_game_season": 2025,
+          "games_played": 23,
+          "as_of": "2025-12-05 15:00:00",
+          "carried_forward": false,
+          "elo_carryover_applied": false,
+          "form_available": true,
+          "form_status": "available",
+          "r10_available": true,
+          "rotation_source": "projected_roster",
+          "reason": null
+        },
+        "roster": [
+          {
+            "person_id": 1628415,
+            "name": "Dillon Brooks",
+            "exp_min": 32.843333,
+            "part": 1.0,
+            "gs36": 10.385818,
+            "pm36": 0.270717
+          },
+          {
+            "person_id": 1631221,
+            "name": "Collin Gillespie",
+            "exp_min": 31.733333,
+            "part": 1.0,
+            "gs36": 13.094155,
+            "pm36": 1.111558
+          },
+          {
+            "person_id": 1626220,
+            "name": "Royce O'Neale",
+            "exp_min": 28.506667,
+            "part": 1.0,
+            "gs36": 8.917653,
+            "pm36": 0.05147
+          },
+          {
+            "person_id": 1626164,
+            "name": "Devin Booker",
+            "exp_min": 24.556667,
+            "part": 0.8,
+            "gs36": 17.549787,
+            "pm36": 0.714783
+          },
+          {
+            "person_id": 1642345,
+            "name": "Oso Ighodaro",
+            "exp_min": 22.506667,
+            "part": 1.0,
+            "gs36": 8.947095,
+            "pm36": 1.462207
+          },
+          {
+            "person_id": 1630692,
+            "name": "Jordan Goodwin",
+            "exp_min": 22.28,
+            "part": 1.0,
+            "gs36": 11.715276,
+            "pm36": -0.340607
+          },
+          {
+            "person_id": 1631109,
+            "name": "Mark Williams",
+            "exp_min": 18.58,
+            "part": 0.8,
+            "gs36": 17.835072,
+            "pm36": -0.180884
+          },
+          {
+            "person_id": 1631123,
+            "name": "Jamaree Bouyea",
+            "exp_min": 17.653333,
+            "part": 1.0,
+            "gs36": 8.801824,
+            "pm36": -0.020817
+          },
+          {
+            "person_id": 1628502,
+            "name": "Nigel Hayes-Davis",
+            "exp_min": 10.46,
+            "part": 0.8,
+            "gs36": 6.659958,
+            "pm36": -2.437728
+          },
+          {
+            "person_id": 1628960,
+            "name": "Grayson Allen",
+            "exp_min": 10.39,
+            "part": 0.4,
+            "gs36": 11.643071,
+            "pm36": 0.294255
+          },
+          {
+            "person_id": 1642346,
+            "name": "Ryan Dunn",
+            "exp_min": 7.773333,
+            "part": 0.4,
+            "gs36": 9.779615,
+            "pm36": -1.169413
+          },
+          {
+            "person_id": 1630208,
+            "name": "Nick Richards",
+            "exp_min": 4.973333,
+            "part": 0.8,
+            "gs36": 13.870483,
+            "pm36": -1.435574
+          },
+          {
+            "person_id": 1642853,
+            "name": "Rasheer Fleming",
+            "exp_min": 2.886667,
+            "part": 0.6,
+            "gs36": 7.980331,
+            "pm36": -1.434087
+          },
+          {
+            "person_id": 1642863,
+            "name": "Khaman Maluach",
+            "exp_min": 2.28,
+            "part": 0.6,
+            "gs36": 7.697089,
+            "pm36": -0.742406
+          },
+          {
+            "person_id": 1630587,
+            "name": "Isaiah Livers",
+            "exp_min": 1.836667,
+            "part": 0.2,
+            "gs36": 7.51896,
+            "pm36": 0.035877
+          },
+          {
+            "person_id": 1642886,
+            "name": "Koby Brea",
+            "exp_min": 0.75,
+            "part": 0.2,
+            "gs36": 8.199763,
+            "pm36": -0.848365
+          }
+        ]
+      },
+      {
+        "team_id": 1610612757,
+        "as_of": "2025-12-07 13:00:00",
+        "season_start": 2025,
+        "games_played": 24,
+        "record": {
+          "w": 9,
+          "l": 15
+        },
+        "team_city": "Portland",
+        "team_name": "Trail Blazers",
+        "elo": 1491.9403356499313,
+        "schedule_known": false,
+        "rest_c": 2.0,
+        "b2b": 0,
+        "rest_days": null,
+        "schedule_reason": "no tipoff date was supplied, so the gap since this team's last played game is not computable",
+        "last_game_date": "2025-12-07 13:00:00",
+        "std_net": -3.162094419588577,
+        "form_status": "available",
+        "r10_pd": -5.3,
+        "continuity_norm": 0.6934523809523809,
+        "talent": 10.815433891651336,
+        "pm_weighted": 0.29223525105331005,
+        "avail_share": 0.9071451333387066,
+        "n_rot": 7,
+        "hhi": 0.11792393575717504,
+        "top5_share": 0.701561652387634,
+        "vintage": {
+          "convention": "every component of a team's state is measured as of after that team's last played game and before its next game, which is the row the training pipeline would write for the next game",
+          "basis_season": 2025,
+          "league_latest_season": 2025,
+          "next_game_season": 2025,
+          "games_played": 24,
+          "as_of": "2025-12-07 13:00:00",
+          "carried_forward": false,
+          "elo_carryover_applied": false,
+          "form_available": true,
+          "form_status": "available",
+          "r10_available": true,
+          "rotation_source": "projected_roster",
+          "reason": null
+        },
+        "roster": [
+          {
+            "person_id": 1630166,
+            "name": "Deni Avdija",
+            "exp_min": 35.903333,
+            "part": 1.0,
+            "gs36": 12.935722,
+            "pm36": 0.595256
+          },
+          {
+            "person_id": 203924,
+            "name": "Jerami Grant",
+            "exp_min": 33.24,
+            "part": 1.0,
+            "gs36": 12.22567,
+            "pm36": -0.833574
+          },
+          {
+            "person_id": 1641739,
+            "name": "Toumani Camara",
+            "exp_min": 33.176667,
+            "part": 1.0,
+            "gs36": 10.046285,
+            "pm36": 0.90973
+          },
+          {
+            "person_id": 1631101,
+            "name": "Shaedon Sharpe",
+            "exp_min": 29.18,
+            "part": 1.0,
+            "gs36": 12.446149,
+            "pm36": -0.978418
+          },
+          {
+            "person_id": 1631321,
+            "name": "Sidy Cissoko",
+            "exp_min": 22.83,
+            "part": 1.0,
+            "gs36": 7.458178,
+            "pm36": 3.156513
+          },
+          {
+            "person_id": 1631200,
+            "name": "Kris Murray",
+            "exp_min": 22.153333,
+            "part": 0.8,
+            "gs36": 8.050035,
+            "pm36": 1.391548
+          },
+          {
+            "person_id": 1631126,
+            "name": "Caleb Love",
+            "exp_min": 18.203333,
+            "part": 1.0,
+            "gs36": 8.295041,
+            "pm36": -2.598684
+          },
+          {
+            "person_id": 1629057,
+            "name": "Robert Williams III",
+            "exp_min": 13.21,
+            "part": 0.6,
+            "gs36": 16.4768,
+            "pm36": 0.385525
+          },
+          {
+            "person_id": 1641871,
+            "name": "Duop Reath",
+            "exp_min": 9.473333,
+            "part": 0.8,
+            "gs36": 12.257403,
+            "pm36": 0.414155
+          },
+          {
+            "person_id": 1642270,
+            "name": "Donovan Clingan",
+            "exp_min": 9.303333,
+            "part": 0.4,
+            "gs36": 13.638699,
+            "pm36": 1.157223
+          },
+          {
+            "person_id": 1641712,
+            "name": "Rayan Rupert",
+            "exp_min": 6.896667,
+            "part": 1.0,
+            "gs36": 6.74456,
+            "pm36": 1.370188
+          },
+          {
+            "person_id": 1642905,
+            "name": "Hansen Yang",
+            "exp_min": 5.786667,
+            "part": 0.6,
+            "gs36": 7.545712,
+            "pm36": -0.115705
+          },
+          {
+            "person_id": 1631451,
+            "name": "Javonte Cooke",
+            "exp_min": 0.65,
+            "part": 0.2,
+            "gs36": 7.655827,
+            "pm36": 0.1665
+          }
+        ]
+      },
+      {
+        "team_id": 1610612758,
+        "as_of": "2025-12-06 15:00:00",
+        "season_start": 2025,
+        "games_played": 23,
+        "record": {
+          "w": 6,
+          "l": 17
+        },
+        "team_city": "Sacramento",
+        "team_name": "Kings",
+        "elo": 1417.9428912415035,
+        "schedule_known": false,
+        "rest_c": 2.0,
+        "b2b": 0,
+        "rest_days": null,
+        "schedule_reason": "no tipoff date was supplied, so the gap since this team's last played game is not computable",
+        "last_game_date": "2025-12-06 15:00:00",
+        "std_net": -10.391417616515266,
+        "form_status": "available",
+        "r10_pd": -9.7,
+        "continuity_norm": 0.6164596273291926,
+        "talent": 13.399124922535096,
+        "pm_weighted": -0.014002581398616163,
+        "avail_share": 1.0,
+        "n_rot": 10,
+        "hhi": 0.1132333950617284,
+        "top5_share": 0.6587083333333333,
+        "vintage": {
+          "convention": "every component of a team's state is measured as of after that team's last played game and before its next game, which is the row the training pipeline would write for the next game",
+          "basis_season": 2025,
+          "league_latest_season": 2025,
+          "next_game_season": 2025,
+          "games_played": 23,
+          "as_of": "2025-12-06 15:00:00",
+          "carried_forward": false,
+          "elo_carryover_applied": false,
+          "form_available": true,
+          "form_status": "available",
+          "r10_available": true,
+          "rotation_source": "projected_roster",
+          "reason": null
+        },
+        "roster": [
+          {
+            "person_id": 1631099,
+            "name": "Keegan Murray",
+            "exp_min": 37.786667,
+            "part": 1.0,
+            "gs36": 11.442967,
+            "pm36": 0.344047
+          },
+          {
+            "person_id": 201942,
+            "name": "DeMar DeRozan",
+            "exp_min": 33.943333,
+            "part": 1.0,
+            "gs36": 15.881175,
+            "pm36": -0.372223
+          },
+          {
+            "person_id": 203897,
+            "name": "Zach LaVine",
+            "exp_min": 32.78,
+            "part": 1.0,
+            "gs36": 15.53873,
+            "pm36": -0.828227
+          },
+          {
+            "person_id": 201566,
+            "name": "Russell Westbrook",
+            "exp_min": 28.743333,
+            "part": 1.0,
+            "gs36": 18.06815,
+            "pm36": 0.754479
+          },
+          {
+            "person_id": 1628370,
+            "name": "Malik Monk",
+            "exp_min": 24.836667,
+            "part": 1.0,
+            "gs36": 13.61392,
+            "pm36": 0.385103
+          },
+          {
+            "person_id": 1642875,
+            "name": "Maxime Raynaud",
+            "exp_min": 22.106667,
+            "part": 1.0,
+            "gs36": 10.199412,
+            "pm36": 1.372721
+          },
+          {
+            "person_id": 1630173,
+            "name": "Precious Achiuwa",
+            "exp_min": 20.513333,
+            "part": 1.0,
+            "gs36": 11.714916,
+            "pm36": -2.194901
+          },
+          {
+            "person_id": 1642363,
+            "name": "Nique Clifford",
+            "exp_min": 13.643333,
+            "part": 1.0,
+            "gs36": 7.641364,
+            "pm36": 2.046466
+          },
+          {
+            "person_id": 1631165,
+            "name": "Keon Ellis",
+            "exp_min": 13.12,
+            "part": 1.0,
+            "gs36": 10.649672,
+            "pm36": 0.285152
+          },
+          {
+            "person_id": 1629234,
+            "name": "Drew Eubanks",
+            "exp_min": 12.526667,
+            "part": 1.0,
+            "gs36": 13.39153,
+            "pm36": -1.980696
+          }
+        ]
+      },
+      {
+        "team_id": 1610612759,
+        "as_of": "2025-12-05 14:30:00",
+        "season_start": 2025,
+        "games_played": 22,
+        "record": {
+          "w": 15,
+          "l": 7
+        },
+        "team_city": "San Antonio",
+        "team_name": "Spurs",
+        "elo": 1543.790910196112,
+        "schedule_known": false,
+        "rest_c": 2.0,
+        "b2b": 0,
+        "rest_days": null,
+        "schedule_reason": "no tipoff date was supplied, so the gap since this team's last played game is not computable",
+        "last_game_date": "2025-12-05 14:30:00",
+        "std_net": 4.363596484008308,
+        "form_status": "available",
+        "r10_pd": 2.2,
+        "continuity_norm": 0.6704545454545454,
+        "talent": 12.809780638759996,
+        "pm_weighted": -0.08569446215815645,
+        "avail_share": 0.9640716982842206,
+        "n_rot": 9,
+        "hhi": 0.10839782777869328,
+        "top5_share": 0.6522002614514886,
+        "vintage": {
+          "convention": "every component of a team's state is measured as of after that team's last played game and before its next game, which is the row the training pipeline would write for the next game",
+          "basis_season": 2025,
+          "league_latest_season": 2025,
+          "next_game_season": 2025,
+          "games_played": 22,
+          "as_of": "2025-12-05 14:30:00",
+          "carried_forward": false,
+          "elo_carryover_applied": false,
+          "form_available": true,
+          "form_status": "available",
+          "r10_available": true,
+          "rotation_source": "projected_roster",
+          "reason": null
+        },
+        "roster": [
+          {
+            "person_id": 1630577,
+            "name": "Julian Champagnie",
+            "exp_min": 31.863333,
+            "part": 1.0,
+            "gs36": 10.995041,
+            "pm36": 0.616975
+          },
+          {
+            "person_id": 1628368,
+            "name": "De'Aaron Fox",
+            "exp_min": 31.856667,
+            "part": 1.0,
+            "gs36": 17.372019,
+            "pm36": 0.007137
+          },
+          {
+            "person_id": 203084,
+            "name": "Harrison Barnes",
+            "exp_min": 31.29,
+            "part": 1.0,
+            "gs36": 11.787841,
+            "pm36": -0.552447
+          },
+          {
+            "person_id": 1630170,
+            "name": "Devin Vassell",
+            "exp_min": 30.453333,
+            "part": 1.0,
+            "gs36": 13.544797,
+            "pm36": -0.524984
+          },
+          {
+            "person_id": 1629640,
+            "name": "Keldon Johnson",
+            "exp_min": 25.206667,
+            "part": 1.0,
+            "gs36": 14.301317,
+            "pm36": -1.058011
+          },
+          {
+            "person_id": 1628436,
+            "name": "Luke Kornet",
+            "exp_min": 21.566667,
+            "part": 0.8,
+            "gs36": 13.666316,
+            "pm36": 0.731379
+          },
+          {
+            "person_id": 1642844,
+            "name": "Dylan Harper",
+            "exp_min": 20.173333,
+            "part": 1.0,
+            "gs36": 11.151699,
+            "pm36": 0.035733
+          },
+          {
+            "person_id": 1631110,
+            "name": "Jeremy Sochan",
+            "exp_min": 18.156667,
+            "part": 1.0,
+            "gs36": 11.904762,
+            "pm36": -0.873674
+          },
+          {
+            "person_id": 1642868,
+            "name": "Carter Bryant",
+            "exp_min": 10.903333,
+            "part": 1.0,
+            "gs36": 7.297049,
+            "pm36": -0.195924
+          },
+          {
+            "person_id": 203482,
+            "name": "Kelly Olynyk",
+            "exp_min": 6.906667,
+            "part": 0.8,
+            "gs36": 13.458713,
+            "pm36": 1.956178
+          },
+          {
+            "person_id": 1630322,
+            "name": "Lindy Waters III",
+            "exp_min": 5.63,
+            "part": 0.8,
+            "gs36": 10.161318,
+            "pm36": 1.822609
+          },
+          {
+            "person_id": 1642357,
+            "name": "David Jones Garcia",
+            "exp_min": 3.583333,
+            "part": 0.8,
+            "gs36": 9.594177,
+            "pm36": 2.754303
+          },
+          {
+            "person_id": 202687,
+            "name": "Bismack Biyombo",
+            "exp_min": 2.413333,
+            "part": 0.4,
+            "gs36": 9.96463,
+            "pm36": -2.065907
+          }
+        ]
+      },
+      {
+        "team_id": 1610612760,
+        "as_of": "2025-12-07 15:00:00",
+        "season_start": 2025,
+        "games_played": 24,
+        "record": {
+          "w": 23,
+          "l": 1
+        },
+        "team_city": "Oklahoma City",
+        "team_name": "Thunder",
+        "elo": 1792.0178607156583,
+        "schedule_known": false,
+        "rest_c": 2.0,
+        "b2b": 0,
+        "rest_days": null,
+        "schedule_reason": "no tipoff date was supplied, so the gap since this team's last played game is not computable",
+        "last_game_date": "2025-12-07 15:00:00",
+        "std_net": 16.18046382325254,
+        "form_status": "available",
+        "r10_pd": 17.3,
+        "continuity_norm": 0.4925595238095238,
+        "talent": 13.793263820532296,
+        "pm_weighted": -0.19568125539834202,
+        "avail_share": 0.8598601682830713,
+        "n_rot": 8,
+        "hhi": 0.10428119007148576,
+        "top5_share": 0.6323573083090812,
+        "vintage": {
+          "convention": "every component of a team's state is measured as of after that team's last played game and before its next game, which is the row the training pipeline would write for the next game",
+          "basis_season": 2025,
+          "league_latest_season": 2025,
+          "next_game_season": 2025,
+          "games_played": 24,
+          "as_of": "2025-12-07 15:00:00",
+          "carried_forward": false,
+          "elo_carryover_applied": false,
+          "form_available": true,
+          "form_status": "available",
+          "r10_available": true,
+          "rotation_source": "projected_roster",
+          "reason": null
+        },
+        "roster": [
+          {
+            "person_id": 1631114,
+            "name": "Jalen Williams",
+            "exp_min": 29.073333,
+            "part": 1.0,
+            "gs36": 16.612236,
+            "pm36": -0.398643
+          },
+          {
+            "person_id": 1631096,
+            "name": "Chet Holmgren",
+            "exp_min": 27.56,
+            "part": 1.0,
+            "gs36": 16.895523,
+            "pm36": 1.971706
+          },
+          {
+            "person_id": 1628983,
+            "name": "Shai Gilgeous-Alexander",
+            "exp_min": 27.13,
+            "part": 0.8,
+            "gs36": 21.516537,
+            "pm36": 1.082003
+          },
+          {
+            "person_id": 1641717,
+            "name": "Cason Wallace",
+            "exp_min": 26.01,
+            "part": 1.0,
+            "gs36": 10.199234,
+            "pm36": -0.596438
+          },
+          {
+            "person_id": 1642349,
+            "name": "Ajay Mitchell",
+            "exp_min": 23.416667,
+            "part": 1.0,
+            "gs36": 11.940093,
+            "pm36": -0.789794
+          },
+          {
+            "person_id": 1631119,
+            "name": "Jaylin Williams",
+            "exp_min": 19.83,
+            "part": 1.0,
+            "gs36": 11.379022,
+            "pm36": -1.778929
+          },
+          {
+            "person_id": 1629026,
+            "name": "Kenrich Williams",
+            "exp_min": 16.463333,
+            "part": 1.0,
+            "gs36": 10.703922,
+            "pm36": 1.575367
+          },
+          {
+            "person_id": 1630598,
+            "name": "Aaron Wiggins",
+            "exp_min": 16.336667,
+            "part": 0.8,
+            "gs36": 12.302279,
+            "pm36": -0.556088
+          },
+          {
+            "person_id": 1629652,
+            "name": "Luguentz Dort",
+            "exp_min": 11.626667,
+            "part": 0.4,
+            "gs36": 9.804186,
+            "pm36": -0.229938
+          },
+          {
+            "person_id": 1630198,
+            "name": "Isaiah Joe",
+            "exp_min": 11.3,
+            "part": 0.6,
+            "gs36": 12.012391,
+            "pm36": 2.311621
+          },
+          {
+            "person_id": 1642382,
+            "name": "Branden Carlson",
+            "exp_min": 9.72,
+            "part": 0.6,
+            "gs36": 11.573403,
+            "pm36": -6.55155
+          },
+          {
+            "person_id": 1631172,
+            "name": "Ousmane Dieng",
+            "exp_min": 9.476667,
+            "part": 0.4,
+            "gs36": 9.38196,
+            "pm36": -4.426067
+          },
+          {
+            "person_id": 1627936,
+            "name": "Alex Caruso",
+            "exp_min": 4.813333,
+            "part": 0.2,
+            "gs36": 10.724681,
+            "pm36": 2.489596
+          },
+          {
+            "person_id": 1642964,
+            "name": "Brooks Barnhizer",
+            "exp_min": 3.846667,
+            "part": 0.4,
+            "gs36": 8.123875,
+            "pm36": -7.60637
+          },
+          {
+            "person_id": 1642959,
+            "name": "Chris Youngblood",
+            "exp_min": 3.406667,
+            "part": 0.4,
+            "gs36": 7.913379,
+            "pm36": -4.010249
+          }
+        ]
+      },
+      {
+        "team_id": 1610612761,
+        "as_of": "2025-12-07 10:30:00",
+        "season_start": 2025,
+        "games_played": 25,
+        "record": {
+          "w": 15,
+          "l": 10
+        },
+        "team_city": "Toronto",
+        "team_name": "Raptors",
+        "elo": 1481.4925661512068,
+        "schedule_known": false,
+        "rest_c": 2.0,
+        "b2b": 0,
+        "rest_days": null,
+        "schedule_reason": "no tipoff date was supplied, so the gap since this team's last played game is not computable",
+        "last_game_date": "2025-12-07 10:30:00",
+        "std_net": 2.5484356647923634,
+        "form_status": "available",
+        "r10_pd": -0.9,
+        "continuity_norm": 0.9028571428571429,
+        "talent": 12.954661044048343,
+        "pm_weighted": 0.2885779951859974,
+        "avail_share": 0.9301868561412049,
+        "n_rot": 8,
+        "hhi": 0.11254782097308404,
+        "top5_share": 0.6626238855953297,
+        "vintage": {
+          "convention": "every component of a team's state is measured as of after that team's last played game and before its next game, which is the row the training pipeline would write for the next game",
+          "basis_season": 2025,
+          "league_latest_season": 2025,
+          "next_game_season": 2025,
+          "games_played": 25,
+          "as_of": "2025-12-07 10:30:00",
+          "carried_forward": false,
+          "elo_carryover_applied": false,
+          "form_available": true,
+          "form_status": "available",
+          "r10_available": true,
+          "rotation_source": "projected_roster",
+          "reason": null
+        },
+        "roster": [
+          {
+            "person_id": 1630567,
+            "name": "Scottie Barnes",
+            "exp_min": 34.973333,
+            "part": 1.0,
+            "gs36": 15.621374,
+            "pm36": 0.312118
+          },
+          {
+            "person_id": 1627742,
+            "name": "Brandon Ingram",
+            "exp_min": 33.4,
+            "part": 1.0,
+            "gs36": 15.045294,
+            "pm36": -0.122494
+          },
+          {
+            "person_id": 1630193,
+            "name": "Immanuel Quickley",
+            "exp_min": 32.766667,
+            "part": 1.0,
+            "gs36": 14.618359,
+            "pm36": 2.860327
+          },
+          {
+            "person_id": 1630572,
+            "name": "Sandro Mamukelashvili",
+            "exp_min": 24.29,
+            "part": 1.0,
+            "gs36": 14.305758,
+            "pm36": 1.205813
+          },
+          {
+            "person_id": 1642347,
+            "name": "Jamal Shead",
+            "exp_min": 20.99,
+            "part": 1.0,
+            "gs36": 10.11731,
+            "pm36": -0.817465
+          },
+          {
+            "person_id": 1642266,
+            "name": "Ja'Kobe Walter",
+            "exp_min": 20.1,
+            "part": 1.0,
+            "gs36": 9.553298,
+            "pm36": -0.999213
+          },
+          {
+            "person_id": 1642867,
+            "name": "Collin Murray-Boyles",
+            "exp_min": 15.933333,
+            "part": 1.0,
+            "gs36": 9.795133,
+            "pm36": -1.784364
+          },
+          {
+            "person_id": 1641711,
+            "name": "Gradey Dick",
+            "exp_min": 15.863333,
+            "part": 1.0,
+            "gs36": 10.04896,
+            "pm36": -0.10171
+          },
+          {
+            "person_id": 1627751,
+            "name": "Jakob Poeltl",
+            "exp_min": 14.753333,
+            "part": 0.6,
+            "gs36": 15.33412,
+            "pm36": 1.267187
+          },
+          {
+            "person_id": 1630534,
+            "name": "Ochai Agbaji",
+            "exp_min": 10.183333,
+            "part": 0.6,
+            "gs36": 9.073069,
+            "pm36": -0.317478
+          },
+          {
+            "person_id": 1642419,
+            "name": "Jamison Battle",
+            "exp_min": 8.233333,
+            "part": 0.6,
+            "gs36": 9.96789,
+            "pm36": -0.941626
+          },
+          {
+            "person_id": 1630639,
+            "name": "A.J. Lawson",
+            "exp_min": 2.693333,
+            "part": 0.2,
+            "gs36": 10.940254,
+            "pm36": -1.334481
+          },
+          {
+            "person_id": 1642367,
+            "name": "Jonathan Mogbo",
+            "exp_min": 2.62,
+            "part": 0.6,
+            "gs36": 10.186999,
+            "pm36": -1.528644
+          },
+          {
+            "person_id": 202066,
+            "name": "Garrett Temple",
+            "exp_min": 1.35,
+            "part": 0.2,
+            "gs36": 8.017331,
+            "pm36": -1.340767
+          },
+          {
+            "person_id": 1642935,
+            "name": "Chucky Hepburn",
+            "exp_min": 0.97,
+            "part": 0.2,
+            "gs36": 7.797456,
+            "pm36": -0.158021
+          },
+          {
+            "person_id": 1642918,
+            "name": "Alijah Martin",
+            "exp_min": 0.883333,
+            "part": 0.2,
+            "gs36": 7.939336,
+            "pm36": 0.599629
+          }
+        ]
+      },
+      {
+        "team_id": 1610612762,
+        "as_of": "2025-12-07 15:00:00",
+        "season_start": 2025,
+        "games_played": 23,
+        "record": {
+          "w": 8,
+          "l": 15
+        },
+        "team_city": "Utah",
+        "team_name": "Jazz",
+        "elo": 1377.5465827720457,
+        "schedule_known": false,
+        "rest_c": 2.0,
+        "b2b": 0,
+        "rest_days": null,
+        "schedule_reason": "no tipoff date was supplied, so the gap since this team's last played game is not computable",
+        "last_game_date": "2025-12-07 15:00:00",
+        "std_net": -7.972064547594006,
+        "form_status": "available",
+        "r10_pd": -12.7,
+        "continuity_norm": 0.8307453416149069,
+        "talent": 11.82150055531317,
+        "pm_weighted": 0.167731739343833,
+        "avail_share": 0.896739207595727,
+        "n_rot": 9,
+        "hhi": 0.1054112583459028,
+        "top5_share": 0.634913827434306,
+        "vintage": {
+          "convention": "every component of a team's state is measured as of after that team's last played game and before its next game, which is the row the training pipeline would write for the next game",
+          "basis_season": 2025,
+          "league_latest_season": 2025,
+          "next_game_season": 2025,
+          "games_played": 23,
+          "as_of": "2025-12-07 15:00:00",
+          "carried_forward": false,
+          "elo_carryover_applied": false,
+          "form_available": true,
+          "form_status": "available",
+          "r10_available": true,
+          "rotation_source": "projected_roster",
+          "reason": null
+        },
+        "roster": [
+          {
+            "person_id": 1642271,
+            "name": "Kyle Filipowski",
+            "exp_min": 31.386667,
+            "part": 1.0,
+            "gs36": 12.612731,
+            "pm36": 0.123908
+          },
+          {
+            "person_id": 1642846,
+            "name": "Ace Bailey",
+            "exp_min": 30.22,
+            "part": 1.0,
+            "gs36": 9.580901,
+            "pm36": -0.392693
+          },
+          {
+            "person_id": 1641718,
+            "name": "Keyonte George",
+            "exp_min": 28.66,
+            "part": 1.0,
+            "gs36": 12.803338,
+            "pm36": -1.28671
+          },
+          {
+            "person_id": 1628374,
+            "name": "Lauri Markkanen",
+            "exp_min": 25.743333,
+            "part": 0.8,
+            "gs36": 15.989272,
+            "pm36": 0.802012
+          },
+          {
+            "person_id": 1629004,
+            "name": "Svi Mykhailiuk",
+            "exp_min": 25.626667,
+            "part": 1.0,
+            "gs36": 9.768149,
+            "pm36": 1.476849
+          },
+          {
+            "person_id": 1642383,
+            "name": "Walter Clayton Jr.",
+            "exp_min": 22.28,
+            "part": 1.0,
+            "gs36": 9.818307,
+            "pm36": 2.399299
+          },
+          {
+            "person_id": 203994,
+            "name": "Jusuf Nurkic",
+            "exp_min": 16.576667,
+            "part": 0.8,
+            "gs36": 15.386748,
+            "pm36": 1.901902
+          },
+          {
+            "person_id": 1641729,
+            "name": "Brice Sensabaugh",
+            "exp_min": 14.91,
+            "part": 1.0,
+            "gs36": 11.459971,
+            "pm36": -1.446952
+          },
+          {
+            "person_id": 1642268,
+            "name": "Isaiah Collier",
+            "exp_min": 14.65,
+            "part": 1.0,
+            "gs36": 9.705055,
+            "pm36": -1.9344
+          },
+          {
+            "person_id": 203937,
+            "name": "Kyle Anderson",
+            "exp_min": 10.703333,
+            "part": 0.6,
+            "gs36": 12.14061,
+            "pm36": -0.964939
+          },
+          {
+            "person_id": 201567,
+            "name": "Kevin Love",
+            "exp_min": 9.59,
+            "part": 0.6,
+            "gs36": 16.554687,
+            "pm36": 1.227841
+          },
+          {
+            "person_id": 1641707,
+            "name": "Taylor Hendricks",
+            "exp_min": 6.34,
+            "part": 0.4,
+            "gs36": 9.926244,
+            "pm36": 0.23859
+          },
+          {
+            "person_id": 1642262,
+            "name": "Cody Williams",
+            "exp_min": 3.31,
+            "part": 0.4,
+            "gs36": 4.868266,
+            "pm36": -2.450394
+          }
+        ]
+      },
+      {
+        "team_id": 1610612763,
+        "as_of": "2025-12-07 13:00:00",
+        "season_start": 2025,
+        "games_played": 24,
+        "record": {
+          "w": 11,
+          "l": 13
+        },
+        "team_city": "Memphis",
+        "team_name": "Grizzlies",
+        "elo": 1509.2865323794904,
+        "schedule_known": false,
+        "rest_c": 2.0,
+        "b2b": 0,
+        "rest_days": null,
+        "schedule_reason": "no tipoff date was supplied, so the gap since this team's last played game is not computable",
+        "last_game_date": "2025-12-07 13:00:00",
+        "std_net": -1.6624222062669283,
+        "form_status": "available",
+        "r10_pd": 7.0,
+        "continuity_norm": 0.7991071428571428,
+        "talent": 12.586741378631363,
+        "pm_weighted": 0.6834582934697835,
+        "avail_share": 0.9942501520287924,
+        "n_rot": 10,
+        "hhi": 0.1034187609045308,
+        "top5_share": 0.5849762998696073,
+        "vintage": {
+          "convention": "every component of a team's state is measured as of after that team's last played game and before its next game, which is the row the training pipeline would write for the next game",
+          "basis_season": 2025,
+          "league_latest_season": 2025,
+          "next_game_season": 2025,
+          "games_played": 24,
+          "as_of": "2025-12-07 13:00:00",
+          "carried_forward": false,
+          "elo_carryover_applied": false,
+          "form_available": true,
+          "form_status": "available",
+          "r10_available": true,
+          "rotation_source": "projected_roster",
+          "reason": null
+        },
+        "roster": [
+          {
+            "person_id": 1628991,
+            "name": "Jaren Jackson Jr.",
+            "exp_min": 29.16,
+            "part": 1.0,
+            "gs36": 16.147756,
+            "pm36": 0.785153
+          },
+          {
+            "person_id": 1641744,
+            "name": "Zach Edey",
+            "exp_min": 28.483333,
+            "part": 1.0,
+            "gs36": 14.760487,
+            "pm36": 1.803602
+          },
+          {
+            "person_id": 1642907,
+            "name": "Cedric Coward",
+            "exp_min": 28.273333,
+            "part": 1.0,
+            "gs36": 11.672056,
+            "pm36": 2.389481
+          },
+          {
+            "person_id": 1642377,
+            "name": "Jaylen Wells",
+            "exp_min": 27.803333,
+            "part": 1.0,
+            "gs36": 10.439952,
+            "pm36": -0.018751
+          },
+          {
+            "person_id": 1642285,
+            "name": "Cam Spencer",
+            "exp_min": 25.653333,
+            "part": 1.0,
+            "gs36": 12.888934,
+            "pm36": 0.148559
+          },
+          {
+            "person_id": 1630583,
+            "name": "Santi Aldama",
+            "exp_min": 24.286667,
+            "part": 1.0,
+            "gs36": 13.45368,
+            "pm36": -1.086664
+          },
+          {
+            "person_id": 1631246,
+            "name": "Vince Williams Jr.",
+            "exp_min": 22.43,
+            "part": 1.0,
+            "gs36": 10.626475,
+            "pm36": 1.295091
+          },
+          {
+            "person_id": 203484,
+            "name": "Kentavious Caldwell-Pope",
+            "exp_min": 19.38,
+            "part": 1.0,
+            "gs36": 9.844656,
+            "pm36": 0.625518
+          },
+          {
+            "person_id": 1629111,
+            "name": "Jock Landale",
+            "exp_min": 17.13,
+            "part": 1.0,
+            "gs36": 13.655336,
+            "pm36": 0.530328
+          },
+          {
+            "person_id": 1629723,
+            "name": "John Konchar",
+            "exp_min": 14.69,
+            "part": 1.0,
+            "gs36": 10.682839,
+            "pm36": -0.219899
+          },
+          {
+            "person_id": 1641765,
+            "name": "Olivier-Maxence Prosper",
+            "exp_min": 2.106667,
+            "part": 0.4,
+            "gs36": 10.570613,
+            "pm36": -3.368858
+          },
+          {
+            "person_id": 1642942,
+            "name": "Jahmai Mashack",
+            "exp_min": 0.61,
+            "part": 0.2,
+            "gs36": 8.158593,
+            "pm36": -0.607913
+          }
+        ]
+      },
+      {
+        "team_id": 1610612764,
+        "as_of": "2025-12-06 14:00:00",
+        "season_start": 2025,
+        "games_played": 22,
+        "record": {
+          "w": 3,
+          "l": 19
+        },
+        "team_city": "Washington",
+        "team_name": "Wizards",
+        "elo": 1242.8684737416256,
+        "schedule_known": false,
+        "rest_c": 2.0,
+        "b2b": 0,
+        "rest_days": null,
+        "schedule_reason": "no tipoff date was supplied, so the gap since this team's last played game is not computable",
+        "last_game_date": "2025-12-06 14:00:00",
+        "std_net": -15.716687671220685,
+        "form_status": "available",
+        "r10_pd": -15.5,
+        "continuity_norm": 0.6672077922077922,
+        "talent": 11.735382820600064,
+        "pm_weighted": -0.17714059601674795,
+        "avail_share": 0.8471817468438071,
+        "n_rot": 9,
+        "hhi": 0.10420607540718702,
+        "top5_share": 0.6367282530080873,
+        "vintage": {
+          "convention": "every component of a team's state is measured as of after that team's last played game and before its next game, which is the row the training pipeline would write for the next game",
+          "basis_season": 2025,
+          "league_latest_season": 2025,
+          "next_game_season": 2025,
+          "games_played": 22,
+          "as_of": "2025-12-06 14:00:00",
+          "carried_forward": false,
+          "elo_carryover_applied": false,
+          "form_available": true,
+          "form_status": "available",
+          "r10_available": true,
+          "rotation_source": "projected_roster",
+          "reason": null
+        },
+        "roster": [
+          {
+            "person_id": 203468,
+            "name": "CJ McCollum",
+            "exp_min": 31.083333,
+            "part": 1.0,
+            "gs36": 14.852055,
+            "pm36": 0.6198
+          },
+          {
+            "person_id": 1642273,
+            "name": "Kyshawn George",
+            "exp_min": 31.076667,
+            "part": 1.0,
+            "gs36": 9.405482,
+            "pm36": 0.856267
+          },
+          {
+            "person_id": 1642267,
+            "name": "Bub Carrington",
+            "exp_min": 27.54,
+            "part": 1.0,
+            "gs36": 8.46991,
+            "pm36": -2.838062
+          },
+          {
+            "person_id": 1630551,
+            "name": "Justin Champagnie",
+            "exp_min": 20.34,
+            "part": 1.0,
+            "gs36": 12.571143,
+            "pm36": 0.536007
+          },
+          {
+            "person_id": 1628963,
+            "name": "Marvin Bagley III",
+            "exp_min": 20.086667,
+            "part": 0.8,
+            "gs36": 15.306963,
+            "pm36": -0.571345
+          },
+          {
+            "person_id": 1641774,
+            "name": "Tristan Vukcevic",
+            "exp_min": 19.08,
+            "part": 1.0,
+            "gs36": 13.201107,
+            "pm36": -0.070985
+          },
+          {
+            "person_id": 1641731,
+            "name": "Bilal Coulibaly",
+            "exp_min": 17.626667,
+            "part": 0.6,
+            "gs36": 9.522167,
+            "pm36": -1.229045
+          },
+          {
+            "person_id": 203114,
+            "name": "Khris Middleton",
+            "exp_min": 16.493333,
+            "part": 0.6,
+            "gs36": 14.520594,
+            "pm36": 2.162418
+          },
+          {
+            "person_id": 1642860,
+            "name": "Will Riley",
+            "exp_min": 16.363333,
+            "part": 0.8,
+            "gs36": 8.704301,
+            "pm36": -0.195158
+          },
+          {
+            "person_id": 1641715,
+            "name": "Cam Whitmore",
+            "exp_min": 13.883333,
+            "part": 0.8,
+            "gs36": 13.923037,
+            "pm36": -0.910712
+          },
+          {
+            "person_id": 1631103,
+            "name": "Malaki Branham",
+            "exp_min": 8.09,
+            "part": 0.8,
+            "gs36": 10.014652,
+            "pm36": -1.024417
+          },
+          {
+            "person_id": 1642364,
+            "name": "Jamir Watkins",
+            "exp_min": 6.856667,
+            "part": 0.4,
+            "gs36": 7.741218,
+            "pm36": -0.277552
+          },
+          {
+            "person_id": 1642259,
+            "name": "Alex Sarr",
+            "exp_min": 6.546667,
+            "part": 0.2,
+            "gs36": 12.93006,
+            "pm36": -0.310845
+          },
+          {
+            "person_id": 1630264,
+            "name": "Anthony Gill",
+            "exp_min": 2.813333,
+            "part": 0.6,
+            "gs36": 10.626974,
+            "pm36": 4.787396
+          },
+          {
+            "person_id": 1642358,
+            "name": "AJ Johnson",
+            "exp_min": 1.46,
+            "part": 0.4,
+            "gs36": 7.219952,
+            "pm36": 0.810278
+          },
+          {
+            "person_id": 1630536,
+            "name": "Sharife Cooper",
+            "exp_min": 0.66,
+            "part": 0.2,
+            "gs36": 6.907445,
+            "pm36": -3.720053
+          }
+        ]
+      },
+      {
+        "team_id": 1610612765,
+        "as_of": "2025-12-06 14:30:00",
+        "season_start": 2025,
+        "games_played": 24,
+        "record": {
+          "w": 19,
+          "l": 5
+        },
+        "team_city": "Detroit",
+        "team_name": "Pistons",
+        "elo": 1609.3175174386372,
+        "schedule_known": false,
+        "rest_c": 2.0,
+        "b2b": 0,
+        "rest_days": null,
+        "schedule_reason": "no tipoff date was supplied, so the gap since this team's last played game is not computable",
+        "last_game_date": "2025-12-06 14:30:00",
+        "std_net": 5.48416516962259,
+        "form_status": "available",
+        "r10_pd": 3.8,
+        "continuity_norm": 0.613095238095238,
+        "talent": 13.206587525100172,
+        "pm_weighted": -0.21772444186797016,
+        "avail_share": 0.8968514672122632,
+        "n_rot": 11,
+        "hhi": 0.0995398588010877,
+        "top5_share": 0.5822533328382042,
+        "vintage": {
+          "convention": "every component of a team's state is measured as of after that team's last played game and before its next game, which is the row the training pipeline would write for the next game",
+          "basis_season": 2025,
+          "league_latest_season": 2025,
+          "next_game_season": 2025,
+          "games_played": 24,
+          "as_of": "2025-12-06 14:30:00",
+          "carried_forward": false,
+          "elo_carryover_applied": false,
+          "form_available": true,
+          "form_status": "available",
+          "r10_available": true,
+          "rotation_source": "projected_roster",
+          "reason": null
+        },
+        "roster": [
+          {
+            "person_id": 1630595,
+            "name": "Cade Cunningham",
+            "exp_min": 35.95,
+            "part": 1.0,
+            "gs36": 16.862299,
+            "pm36": 0.882441
+          },
+          {
+            "person_id": 1641709,
+            "name": "Ausar Thompson",
+            "exp_min": 27.616667,
+            "part": 1.0,
+            "gs36": 12.843387,
+            "pm36": 0.329271
+          },
+          {
+            "person_id": 1630191,
+            "name": "Isaiah Stewart",
+            "exp_min": 23.71,
+            "part": 1.0,
+            "gs36": 11.870685,
+            "pm36": -0.075547
+          },
+          {
+            "person_id": 1631105,
+            "name": "Jalen Duren",
+            "exp_min": 23.57,
+            "part": 0.8,
+            "gs36": 16.566688,
+            "pm36": -0.296509
+          },
+          {
+            "person_id": 202699,
+            "name": "Tobias Harris",
+            "exp_min": 23.383333,
+            "part": 0.8,
+            "gs36": 13.932234,
+            "pm36": 0.372239
+          },
+          {
+            "person_id": 1641842,
+            "name": "Ronald Holland II",
+            "exp_min": 19.303333,
+            "part": 1.0,
+            "gs36": 9.73836,
+            "pm36": -2.716975
+          },
+          {
+            "person_id": 1629130,
+            "name": "Duncan Robinson",
+            "exp_min": 17.893333,
+            "part": 0.6,
+            "gs36": 10.464074,
+            "pm36": 0.907844
+          },
+          {
+            "person_id": 1627747,
+            "name": "Caris LeVert",
+            "exp_min": 17.15,
+            "part": 0.8,
+            "gs36": 13.491963,
+            "pm36": -0.22808
+          },
+          {
+            "person_id": 1642450,
+            "name": "Daniss Jenkins",
+            "exp_min": 16.663333,
+            "part": 1.0,
+            "gs36": 10.375599,
+            "pm36": -0.616212
+          },
+          {
+            "person_id": 1631093,
+            "name": "Jaden Ivey",
+            "exp_min": 14.6,
+            "part": 1.0,
+            "gs36": 12.486151,
+            "pm36": -1.421793
+          },
+          {
+            "person_id": 1629750,
+            "name": "Javonte Green",
+            "exp_min": 10.236667,
+            "part": 1.0,
+            "gs36": 10.824343,
+            "pm36": -0.586936
+          },
+          {
+            "person_id": 1630194,
+            "name": "Paul Reed",
+            "exp_min": 8.37,
+            "part": 0.6,
+            "gs36": 14.967692,
+            "pm36": -0.871035
+          },
+          {
+            "person_id": 1631204,
+            "name": "Marcus Sasser",
+            "exp_min": 0.843333,
+            "part": 0.2,
+            "gs36": 11.755864,
+            "pm36": 0.951678
+          },
+          {
+            "person_id": 1642404,
+            "name": "Chaz Lanier",
+            "exp_min": 0.713333,
+            "part": 0.2,
+            "gs36": 8.333156,
+            "pm36": -1.57955
+          }
+        ]
+      },
+      {
+        "team_id": 1610612766,
+        "as_of": "2025-12-07 13:00:00",
+        "season_start": 2025,
+        "games_played": 24,
+        "record": {
+          "w": 7,
+          "l": 17
+        },
+        "team_city": "Charlotte",
+        "team_name": "Hornets",
+        "elo": 1358.637552052837,
+        "schedule_known": false,
+        "rest_c": 2.0,
+        "b2b": 0,
+        "rest_days": null,
+        "schedule_reason": "no tipoff date was supplied, so the gap since this team's last played game is not computable",
+        "last_game_date": "2025-12-07 13:00:00",
+        "std_net": -4.243188597606735,
+        "form_status": "available",
+        "r10_pd": -5.3,
+        "continuity_norm": 0.6934523809523809,
+        "talent": 11.752438003398117,
+        "pm_weighted": 0.2570795043191691,
+        "avail_share": 0.8555901170071142,
+        "n_rot": 9,
+        "hhi": 0.10640016364521404,
+        "top5_share": 0.6443372081295073,
+        "vintage": {
+          "convention": "every component of a team's state is measured as of after that team's last played game and before its next game, which is the row the training pipeline would write for the next game",
+          "basis_season": 2025,
+          "league_latest_season": 2025,
+          "next_game_season": 2025,
+          "games_played": 24,
+          "as_of": "2025-12-07 13:00:00",
+          "carried_forward": false,
+          "elo_carryover_applied": false,
+          "form_available": true,
+          "form_status": "available",
+          "r10_available": true,
+          "rotation_source": "projected_roster",
+          "reason": null
+        },
+        "roster": [
+          {
+            "person_id": 1642851,
+            "name": "Kon Knueppel",
+            "exp_min": 34.196667,
+            "part": 1.0,
+            "gs36": 11.851684,
+            "pm36": 0.378315
+          },
+          {
+            "person_id": 1628970,
+            "name": "Miles Bridges",
+            "exp_min": 33.856667,
+            "part": 1.0,
+            "gs36": 14.128041,
+            "pm36": -0.135102
+          },
+          {
+            "person_id": 1642883,
+            "name": "Sion James",
+            "exp_min": 25.873333,
+            "part": 1.0,
+            "gs36": 7.690474,
+            "pm36": 0.824141
+          },
+          {
+            "person_id": 1641750,
+            "name": "Ryan Kalkbrenner",
+            "exp_min": 24.563333,
+            "part": 1.0,
+            "gs36": 11.990228,
+            "pm36": -1.916583
+          },
+          {
+            "person_id": 1630163,
+            "name": "LaMelo Ball",
+            "exp_min": 19.996667,
+            "part": 0.8,
+            "gs36": 17.747921,
+            "pm36": 0.624857
+          },
+          {
+            "person_id": 1642862,
+            "name": "Liam McNeeley",
+            "exp_min": 17.793333,
+            "part": 1.0,
+            "gs36": 8.364267,
+            "pm36": 2.036488
+          },
+          {
+            "person_id": 1631217,
+            "name": "Moussa Diabate",
+            "exp_min": 17.713333,
+            "part": 0.8,
+            "gs36": 13.382594,
+            "pm36": 1.871571
+          },
+          {
+            "person_id": 1641706,
+            "name": "Brandon Miller",
+            "exp_min": 16.896667,
+            "part": 0.6,
+            "gs36": 12.52099,
+            "pm36": -0.62715
+          },
+          {
+            "person_id": 1642275,
+            "name": "Tidjane Salaun",
+            "exp_min": 15.7,
+            "part": 0.8,
+            "gs36": 8.139327,
+            "pm36": 0.4578
+          },
+          {
+            "person_id": 1642354,
+            "name": "KJ Simpson",
+            "exp_min": 12.173333,
+            "part": 0.6,
+            "gs36": 8.353731,
+            "pm36": -1.926251
+          },
+          {
+            "person_id": 1629012,
+            "name": "Collin Sexton",
+            "exp_min": 12.123333,
+            "part": 0.6,
+            "gs36": 15.077776,
+            "pm36": -0.586007
+          },
+          {
+            "person_id": 1641810,
+            "name": "Antonio Reeves",
+            "exp_min": 6.386667,
+            "part": 0.8,
+            "gs36": 9.948054,
+            "pm36": 4.036427
+          },
+          {
+            "person_id": 203486,
+            "name": "Mason Plumlee",
+            "exp_min": 5.626667,
+            "part": 0.4,
+            "gs36": 13.820295,
+            "pm36": -0.895663
+          },
+          {
+            "person_id": 1630544,
+            "name": "Tre Mann",
+            "exp_min": 2.11,
+            "part": 0.2,
+            "gs36": 10.559007,
+            "pm36": -1.551791
+          }
+        ]
+      }
+    ],
+    "unavailable": []
+  }
+}
