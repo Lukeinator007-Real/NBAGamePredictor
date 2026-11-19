@@ -1,0 +1,1120 @@
+{
+  "schema_version": 1,
+  "artifact": "track_record",
+  "build_id": "20261118T233850Z_specc08071dc",
+  "generated_utc": "2026-11-18T23:38:51.927196+00:00",
+  "record_kind": "backtest",
+  "is_live_record": false,
+  "disclosure": "This is a backtest, not a live record. Every probability here was produced by a model fitted only on seasons before the one being scored, under the walk-forward protocol, and then compared with the result that actually happened. The data snapshot ends 2025-12-07, so no prediction in this file was logged before tipoff and no outcome arrived after it. Read it as evidence about how the recipe behaves on unseen seasons, not as a record of calls made in public.",
+  "data_snapshot_end": "2025-12-07",
+  "protocol": {
+    "name": "walk_forward",
+    "description": "for test season s the model is fitted on regular season games from TRAIN_FROM_SEASON through s-2, the Platt calibrator is fitted on season s-1 only, and season s is then scored once",
+    "train_from_season": 2000,
+    "recency_halflife_seasons": 6.0,
+    "validation_seasons": [
+      2013,
+      2014,
+      2015,
+      2016,
+      2017,
+      2018,
+      2019,
+      2020
+    ],
+    "holdout_seasons": [
+      2021,
+      2022,
+      2023,
+      2024
+    ],
+    "holdout_opened": "once, for the whole fix batch",
+    "scored_games": "regular season only",
+    "not_a_live_log": "no probability here was recorded before a tipoff; the snapshot has no future games in it"
+  },
+  "segments": [
+    {
+      "name": "validation",
+      "source": "per_game",
+      "seasons": [
+        2013,
+        2014,
+        2015,
+        2016,
+        2017,
+        2018,
+        2019,
+        2020
+      ],
+      "n": 9519,
+      "date_range": {
+        "first": "2013-10-29",
+        "last": "2021-05-16"
+      },
+      "overall": {
+        "n": 9519,
+        "accuracy": 0.6671,
+        "accuracy_wilson_lo": 0.6576,
+        "accuracy_wilson_hi": 0.6765,
+        "correct": 6350,
+        "log_loss": 0.6077,
+        "brier": 0.2103,
+        "brier_skill": 0.1392,
+        "auc": 0.7165,
+        "always_home": 0.5752,
+        "always_home_accuracy": 0.5752,
+        "spiegelhalter_z": 1.5802
+      },
+      "per_season": [
+        {
+          "season": 2013,
+          "n": 1230,
+          "accuracy": 0.674,
+          "accuracy_wilson_lo": 0.6473,
+          "accuracy_wilson_hi": 0.6996,
+          "correct": 829,
+          "log_loss": 0.5984,
+          "brier": 0.2064,
+          "brier_skill": 0.1524,
+          "auc": 0.7302,
+          "always_home": 0.5805,
+          "always_home_accuracy": 0.5805,
+          "spiegelhalter_z": 1.2294
+        },
+        {
+          "season": 2014,
+          "n": 1230,
+          "accuracy": 0.6862,
+          "accuracy_wilson_lo": 0.6597,
+          "accuracy_wilson_hi": 0.7115,
+          "correct": 844,
+          "log_loss": 0.5925,
+          "brier": 0.2038,
+          "brier_skill": 0.166,
+          "auc": 0.737,
+          "always_home": 0.5748,
+          "always_home_accuracy": 0.5748,
+          "spiegelhalter_z": -0.0684
+        },
+        {
+          "season": 2015,
+          "n": 1230,
+          "accuracy": 0.6878,
+          "accuracy_wilson_lo": 0.6614,
+          "accuracy_wilson_hi": 0.7131,
+          "correct": 846,
+          "log_loss": 0.5804,
+          "brier": 0.1989,
+          "brier_skill": 0.1786,
+          "auc": 0.7449,
+          "always_home": 0.5886,
+          "always_home_accuracy": 0.5886,
+          "spiegelhalter_z": -0.6938
+        },
+        {
+          "season": 2016,
+          "n": 1230,
+          "accuracy": 0.6545,
+          "accuracy_wilson_lo": 0.6275,
+          "accuracy_wilson_hi": 0.6805,
+          "correct": 805,
+          "log_loss": 0.6248,
+          "brier": 0.2177,
+          "brier_skill": 0.104,
+          "auc": 0.6907,
+          "always_home": 0.5837,
+          "always_home_accuracy": 0.5837,
+          "spiegelhalter_z": 2.996
+        },
+        {
+          "season": 2017,
+          "n": 1230,
+          "accuracy": 0.6642,
+          "accuracy_wilson_lo": 0.6374,
+          "accuracy_wilson_hi": 0.6901,
+          "correct": 817,
+          "log_loss": 0.6095,
+          "brier": 0.2108,
+          "brier_skill": 0.1353,
+          "auc": 0.7128,
+          "always_home": 0.5789,
+          "always_home_accuracy": 0.5789,
+          "spiegelhalter_z": -1.0248
+        },
+        {
+          "season": 2018,
+          "n": 1230,
+          "accuracy": 0.665,
+          "accuracy_wilson_lo": 0.6382,
+          "accuracy_wilson_hi": 0.6909,
+          "correct": 818,
+          "log_loss": 0.6066,
+          "brier": 0.2098,
+          "brier_skill": 0.131,
+          "auc": 0.7114,
+          "always_home": 0.5927,
+          "always_home_accuracy": 0.5927,
+          "spiegelhalter_z": -0.0802
+        },
+        {
+          "season": 2019,
+          "n": 1059,
+          "accuracy": 0.6695,
+          "accuracy_wilson_lo": 0.6406,
+          "accuracy_wilson_hi": 0.6972,
+          "correct": 709,
+          "log_loss": 0.6209,
+          "brier": 0.2158,
+          "brier_skill": 0.1277,
+          "auc": 0.7099,
+          "always_home": 0.5515,
+          "always_home_accuracy": 0.5515,
+          "spiegelhalter_z": 0.9404
+        },
+        {
+          "season": 2020,
+          "n": 1080,
+          "accuracy": 0.6315,
+          "accuracy_wilson_lo": 0.6023,
+          "accuracy_wilson_hi": 0.6597,
+          "correct": 682,
+          "log_loss": 0.6335,
+          "brier": 0.2216,
+          "brier_skill": 0.107,
+          "auc": 0.6928,
+          "always_home": 0.5435,
+          "always_home_accuracy": 0.5435,
+          "spiegelhalter_z": 1.1806
+        }
+      ],
+      "trailing_windows": [
+        {
+          "window_games": 250,
+          "first_date": "2021-04-16",
+          "last_date": "2021-05-16",
+          "n": 250,
+          "accuracy": 0.684,
+          "accuracy_wilson_lo": 0.624,
+          "accuracy_wilson_hi": 0.7385,
+          "correct": 171,
+          "log_loss": 0.5824,
+          "brier": 0.1979,
+          "brier_skill": 0.1877,
+          "auc": 0.7633,
+          "always_home": 0.58,
+          "always_home_accuracy": 0.58,
+          "spiegelhalter_z": -1.2716,
+          "ece": 0.0507
+        },
+        {
+          "window_games": 500,
+          "first_date": "2021-03-16",
+          "last_date": "2021-05-16",
+          "n": 500,
+          "accuracy": 0.672,
+          "accuracy_wilson_lo": 0.6297,
+          "accuracy_wilson_hi": 0.7117,
+          "correct": 336,
+          "log_loss": 0.5976,
+          "brier": 0.2049,
+          "brier_skill": 0.1726,
+          "auc": 0.7468,
+          "always_home": 0.548,
+          "always_home_accuracy": 0.548,
+          "spiegelhalter_z": -1.0054,
+          "ece": 0.0341
+        },
+        {
+          "window_games": 1000,
+          "first_date": "2021-01-02",
+          "last_date": "2021-05-16",
+          "n": 1000,
+          "accuracy": 0.642,
+          "accuracy_wilson_lo": 0.6118,
+          "accuracy_wilson_hi": 0.6711,
+          "correct": 642,
+          "log_loss": 0.6253,
+          "brier": 0.2177,
+          "brier_skill": 0.1207,
+          "auc": 0.704,
+          "always_home": 0.549,
+          "always_home_accuracy": 0.549,
+          "spiegelhalter_z": 0.5259,
+          "ece": 0.0431
+        },
+        {
+          "window_games": 2000,
+          "first_date": "2019-11-11",
+          "last_date": "2021-05-16",
+          "n": 2000,
+          "accuracy": 0.6495,
+          "accuracy_wilson_lo": 0.6283,
+          "accuracy_wilson_hi": 0.6701,
+          "correct": 1299,
+          "log_loss": 0.6279,
+          "brier": 0.2189,
+          "brier_skill": 0.1167,
+          "auc": 0.7009,
+          "always_home": 0.546,
+          "always_home_accuracy": 0.546,
+          "spiegelhalter_z": 1.6534,
+          "ece": 0.0334
+        }
+      ],
+      "calibration": {
+        "strategy": "equal_count",
+        "requested_bins": 10,
+        "min_bin_n": 150,
+        "bins": [
+          {
+            "index": 0,
+            "edge_low": 0.0,
+            "edge_high": 0.3179,
+            "p_low": 0.0572,
+            "p_high": 0.3177,
+            "n": 952,
+            "predicted_mean": 0.2412,
+            "observed_rate": 0.2468,
+            "observed_k": 235,
+            "wilson_lo": 0.2205,
+            "wilson_hi": 0.2752,
+            "bias": 0.0056,
+            "bias_se": 0.0139,
+            "bias_z": 0.4073
+          },
+          {
+            "index": 1,
+            "edge_low": 0.3179,
+            "edge_high": 0.4066,
+            "p_low": 0.3181,
+            "p_high": 0.4065,
+            "n": 952,
+            "predicted_mean": 0.3648,
+            "observed_rate": 0.3729,
+            "observed_k": 355,
+            "wilson_lo": 0.3427,
+            "wilson_hi": 0.4041,
+            "bias": 0.0081,
+            "bias_se": 0.0156,
+            "bias_z": 0.5209
+          },
+          {
+            "index": 2,
+            "edge_low": 0.4066,
+            "edge_high": 0.4796,
+            "p_low": 0.4066,
+            "p_high": 0.4795,
+            "n": 952,
+            "predicted_mean": 0.4437,
+            "observed_rate": 0.416,
+            "observed_k": 396,
+            "wilson_lo": 0.3851,
+            "wilson_hi": 0.4476,
+            "bias": -0.0277,
+            "bias_se": 0.0161,
+            "bias_z": -1.7204
+          },
+          {
+            "index": 3,
+            "edge_low": 0.4796,
+            "edge_high": 0.5391,
+            "p_low": 0.4797,
+            "p_high": 0.5391,
+            "n": 952,
+            "predicted_mean": 0.5108,
+            "observed_rate": 0.5263,
+            "observed_k": 501,
+            "wilson_lo": 0.4945,
+            "wilson_hi": 0.5578,
+            "bias": 0.0154,
+            "bias_se": 0.0162,
+            "bias_z": 0.9524
+          },
+          {
+            "index": 4,
+            "edge_low": 0.5391,
+            "edge_high": 0.5955,
+            "p_low": 0.5391,
+            "p_high": 0.5955,
+            "n": 952,
+            "predicted_mean": 0.5685,
+            "observed_rate": 0.5494,
+            "observed_k": 523,
+            "wilson_lo": 0.5176,
+            "wilson_hi": 0.5807,
+            "bias": -0.0191,
+            "bias_se": 0.0161,
+            "bias_z": -1.1893
+          },
+          {
+            "index": 5,
+            "edge_low": 0.5955,
+            "edge_high": 0.6464,
+            "p_low": 0.5955,
+            "p_high": 0.6463,
+            "n": 951,
+            "predicted_mean": 0.6206,
+            "observed_rate": 0.6162,
+            "observed_k": 586,
+            "wilson_lo": 0.5849,
+            "wilson_hi": 0.6466,
+            "bias": -0.0044,
+            "bias_se": 0.0157,
+            "bias_z": -0.2782
+          },
+          {
+            "index": 6,
+            "edge_low": 0.6464,
+            "edge_high": 0.701,
+            "p_low": 0.6464,
+            "p_high": 0.701,
+            "n": 952,
+            "predicted_mean": 0.6733,
+            "observed_rate": 0.6492,
+            "observed_k": 618,
+            "wilson_lo": 0.6183,
+            "wilson_hi": 0.6788,
+            "bias": -0.0241,
+            "bias_se": 0.0152,
+            "bias_z": -1.5863
+          },
+          {
+            "index": 7,
+            "edge_low": 0.701,
+            "edge_high": 0.7604,
+            "p_low": 0.701,
+            "p_high": 0.7603,
+            "n": 952,
+            "predicted_mean": 0.7305,
+            "observed_rate": 0.7227,
+            "observed_k": 688,
+            "wilson_lo": 0.6934,
+            "wilson_hi": 0.7502,
+            "bias": -0.0078,
+            "bias_se": 0.0144,
+            "bias_z": -0.5443
+          },
+          {
+            "index": 8,
+            "edge_low": 0.7604,
+            "edge_high": 0.827,
+            "p_low": 0.7604,
+            "p_high": 0.8269,
+            "n": 952,
+            "predicted_mean": 0.7922,
+            "observed_rate": 0.7847,
+            "observed_k": 747,
+            "wilson_lo": 0.7574,
+            "wilson_hi": 0.8096,
+            "bias": -0.0076,
+            "bias_se": 0.0131,
+            "bias_z": -0.575
+          },
+          {
+            "index": 9,
+            "edge_low": 0.827,
+            "edge_high": 1.0,
+            "p_low": 0.827,
+            "p_high": 0.9782,
+            "n": 952,
+            "predicted_mean": 0.8739,
+            "observed_rate": 0.8676,
+            "observed_k": 826,
+            "wilson_lo": 0.8446,
+            "wilson_hi": 0.8877,
+            "bias": -0.0063,
+            "bias_se": 0.0108,
+            "bias_z": -0.5857
+          }
+        ],
+        "ece": 0.0126,
+        "spiegelhalter_z": 1.5802,
+        "note": "Equal-count buckets, not the equal-width bins in metrics.json. Equal width leaves 5 games in the lowest bin, whose interval is 43 points wide and reads as catastrophic miscalibration."
+      },
+      "by_tier": {
+        "basis": "favoured_side_probability",
+        "bands": [
+          {
+            "tier": "toss_up",
+            "label": "Toss-up",
+            "p_fav_low": 0.5,
+            "p_fav_high": 0.55
+          },
+          {
+            "tier": "slight_lean",
+            "label": "Slight lean",
+            "p_fav_low": 0.55,
+            "p_fav_high": 0.6
+          },
+          {
+            "tier": "clear",
+            "label": "Clear",
+            "p_fav_low": 0.6,
+            "p_fav_high": 0.68
+          },
+          {
+            "tier": "strong",
+            "label": "Strong",
+            "p_fav_low": 0.68,
+            "p_fav_high": 1.0
+          }
+        ],
+        "tiers": [
+          {
+            "tier": "toss_up",
+            "label": "Toss-up",
+            "p_fav_low": 0.5,
+            "p_fav_high": 0.55,
+            "n": 1507,
+            "share": 0.1583,
+            "correct": 793,
+            "wrong": 714,
+            "accuracy": 0.5262,
+            "accuracy_wilson_lo": 0.501,
+            "accuracy_wilson_hi": 0.5513,
+            "wrong_per_10": 4.74,
+            "mean_p_fav": 0.5246,
+            "log_loss": 0.6917,
+            "brier": 0.2493,
+            "sentence": "Toss-up: 793 of 1507 backtest calls were right (52.6 percent), so about 4.7 of every 10 were wrong."
+          },
+          {
+            "tier": "slight_lean",
+            "label": "Slight lean",
+            "p_fav_low": 0.55,
+            "p_fav_high": 0.6,
+            "n": 1525,
+            "share": 0.1602,
+            "correct": 876,
+            "wrong": 649,
+            "accuracy": 0.5744,
+            "accuracy_wilson_lo": 0.5495,
+            "accuracy_wilson_hi": 0.599,
+            "wrong_per_10": 4.26,
+            "mean_p_fav": 0.5754,
+            "log_loss": 0.6824,
+            "brier": 0.2446,
+            "sentence": "Slight lean: 876 of 1525 backtest calls were right (57.4 percent), so about 4.3 of every 10 were wrong."
+          },
+          {
+            "tier": "clear",
+            "label": "Clear",
+            "p_fav_low": 0.6,
+            "p_fav_high": 0.68,
+            "n": 2305,
+            "share": 0.2421,
+            "correct": 1452,
+            "wrong": 853,
+            "accuracy": 0.6299,
+            "accuracy_wilson_lo": 0.61,
+            "accuracy_wilson_hi": 0.6494,
+            "wrong_per_10": 3.7,
+            "mean_p_fav": 0.6389,
+            "log_loss": 0.6586,
+            "brier": 0.2329,
+            "sentence": "Clear: 1452 of 2305 backtest calls were right (63.0 percent), so about 3.7 of every 10 were wrong."
+          },
+          {
+            "tier": "strong",
+            "label": "Strong",
+            "p_fav_low": 0.68,
+            "p_fav_high": 1.0,
+            "n": 4182,
+            "share": 0.4393,
+            "correct": 3229,
+            "wrong": 953,
+            "accuracy": 0.7721,
+            "accuracy_wilson_lo": 0.7592,
+            "accuracy_wilson_hi": 0.7846,
+            "wrong_per_10": 2.28,
+            "mean_p_fav": 0.7801,
+            "log_loss": 0.5221,
+            "brier": 0.1713,
+            "sentence": "Strong: 3229 of 4182 backtest calls were right (77.2 percent), so about 2.3 of every 10 were wrong."
+          }
+        ],
+        "totals": {
+          "n": 9519,
+          "correct": 6350,
+          "accuracy": 0.6671
+        },
+        "available": true,
+        "reason": null
+      },
+      "biggest_misses": {
+        "available": true,
+        "criterion": "wrong calls ranked by the favoured side's probability, highest first",
+        "n_wrong": 3169,
+        "n_listed": 25,
+        "items": [
+          {
+            "game_id": "21500931",
+            "date": "2016-03-06",
+            "season": 2015,
+            "home": {
+              "team_id": 1610612747,
+              "code": "lal",
+              "name": "Lakers"
+            },
+            "away": {
+              "team_id": 1610612744,
+              "code": "gsw",
+              "name": "Warriors"
+            },
+            "p_home": 0.0657,
+            "p_favoured": 0.9343,
+            "favoured_side": "away",
+            "favoured_team": "Warriors",
+            "home_won": 1,
+            "winning_side": "home",
+            "log_loss": 2.7233
+          },
+          {
+            "game_id": "21601170",
+            "date": "2017-04-05",
+            "season": 2016,
+            "home": {
+              "team_id": 1610612759,
+              "code": "sas",
+              "name": "Spurs"
+            },
+            "away": {
+              "team_id": 1610612747,
+              "code": "lal",
+              "name": "Lakers"
+            },
+            "p_home": 0.9295,
+            "p_favoured": 0.9295,
+            "favoured_side": "home",
+            "favoured_team": "Spurs",
+            "home_won": 0,
+            "winning_side": "away",
+            "log_loss": 2.6525
+          },
+          {
+            "game_id": "21301225",
+            "date": "2014-04-16",
+            "season": 2013,
+            "home": {
+              "team_id": 1610612748,
+              "code": "mia",
+              "name": "Heat"
+            },
+            "away": {
+              "team_id": 1610612755,
+              "code": "phi",
+              "name": "76ers"
+            },
+            "p_home": 0.9279,
+            "p_favoured": 0.9279,
+            "favoured_side": "home",
+            "favoured_team": "Heat",
+            "home_won": 0,
+            "winning_side": "away",
+            "log_loss": 2.6304
+          },
+          {
+            "game_id": "21300089",
+            "date": "2013-11-09",
+            "season": 2013,
+            "home": {
+              "team_id": 1610612748,
+              "code": "mia",
+              "name": "Heat"
+            },
+            "away": {
+              "team_id": 1610612738,
+              "code": "bos",
+              "name": "Celtics"
+            },
+            "p_home": 0.9249,
+            "p_favoured": 0.9249,
+            "favoured_side": "home",
+            "favoured_team": "Heat",
+            "home_won": 0,
+            "winning_side": "away",
+            "log_loss": 2.5883
+          },
+          {
+            "game_id": "21801000",
+            "date": "2019-03-10",
+            "season": 2018,
+            "home": {
+              "team_id": 1610612744,
+              "code": "gsw",
+              "name": "Warriors"
+            },
+            "away": {
+              "team_id": 1610612756,
+              "code": "phx",
+              "name": "Suns"
+            },
+            "p_home": 0.9232,
+            "p_favoured": 0.9232,
+            "favoured_side": "home",
+            "favoured_team": "Warriors",
+            "home_won": 0,
+            "winning_side": "away",
+            "log_loss": 2.5662
+          },
+          {
+            "game_id": "21700296",
+            "date": "2017-11-27",
+            "season": 2017,
+            "home": {
+              "team_id": 1610612744,
+              "code": "gsw",
+              "name": "Warriors"
+            },
+            "away": {
+              "team_id": 1610612758,
+              "code": "sac",
+              "name": "Kings"
+            },
+            "p_home": 0.9163,
+            "p_favoured": 0.9163,
+            "favoured_side": "home",
+            "favoured_team": "Warriors",
+            "home_won": 0,
+            "winning_side": "away",
+            "log_loss": 2.48
+          },
+          {
+            "game_id": "21600264",
+            "date": "2016-11-29",
+            "season": 2016,
+            "home": {
+              "team_id": 1610612759,
+              "code": "sas",
+              "name": "Spurs"
+            },
+            "away": {
+              "team_id": 1610612753,
+              "code": "orl",
+              "name": "Magic"
+            },
+            "p_home": 0.9151,
+            "p_favoured": 0.9151,
+            "favoured_side": "home",
+            "favoured_team": "Spurs",
+            "home_won": 0,
+            "winning_side": "away",
+            "log_loss": 2.4664
+          },
+          {
+            "game_id": "21600059",
+            "date": "2016-11-02",
+            "season": 2016,
+            "home": {
+              "team_id": 1610612737,
+              "code": "atl",
+              "name": "Hawks"
+            },
+            "away": {
+              "team_id": 1610612747,
+              "code": "lal",
+              "name": "Lakers"
+            },
+            "p_home": 0.9145,
+            "p_favoured": 0.9145,
+            "favoured_side": "home",
+            "favoured_team": "Hawks",
+            "home_won": 0,
+            "winning_side": "away",
+            "log_loss": 2.459
+          },
+          {
+            "game_id": "21900913",
+            "date": "2020-03-03",
+            "season": 2019,
+            "home": {
+              "team_id": 1610612743,
+              "code": "den",
+              "name": "Nuggets"
+            },
+            "away": {
+              "team_id": 1610612744,
+              "code": "gsw",
+              "name": "Warriors"
+            },
+            "p_home": 0.9144,
+            "p_favoured": 0.9144,
+            "favoured_side": "home",
+            "favoured_team": "Nuggets",
+            "home_won": 0,
+            "winning_side": "away",
+            "log_loss": 2.4578
+          },
+          {
+            "game_id": "21301221",
+            "date": "2014-04-16",
+            "season": 2013,
+            "home": {
+              "team_id": 1610612759,
+              "code": "sas",
+              "name": "Spurs"
+            },
+            "away": {
+              "team_id": 1610612747,
+              "code": "lal",
+              "name": "Lakers"
+            },
+            "p_home": 0.9139,
+            "p_favoured": 0.9139,
+            "favoured_side": "home",
+            "favoured_team": "Spurs",
+            "home_won": 0,
+            "winning_side": "away",
+            "log_loss": 2.4524
+          },
+          {
+            "game_id": "21501163",
+            "date": "2016-04-05",
+            "season": 2015,
+            "home": {
+              "team_id": 1610612744,
+              "code": "gsw",
+              "name": "Warriors"
+            },
+            "away": {
+              "team_id": 1610612750,
+              "code": "min",
+              "name": "Timberwolves"
+            },
+            "p_home": 0.9128,
+            "p_favoured": 0.9128,
+            "favoured_side": "home",
+            "favoured_team": "Warriors",
+            "home_won": 0,
+            "winning_side": "away",
+            "log_loss": 2.44
+          },
+          {
+            "game_id": "21300858",
+            "date": "2014-02-26",
+            "season": 2013,
+            "home": {
+              "team_id": 1610612760,
+              "code": "okc",
+              "name": "Thunder"
+            },
+            "away": {
+              "team_id": 1610612739,
+              "code": "cle",
+              "name": "Cavaliers"
+            },
+            "p_home": 0.9121,
+            "p_favoured": 0.9121,
+            "favoured_side": "home",
+            "favoured_team": "Thunder",
+            "home_won": 0,
+            "winning_side": "away",
+            "log_loss": 2.4317
+          },
+          {
+            "game_id": "21900879",
+            "date": "2020-02-28",
+            "season": 2019,
+            "home": {
+              "team_id": 1610612761,
+              "code": "tor",
+              "name": "Raptors"
+            },
+            "away": {
+              "team_id": 1610612766,
+              "code": "cha",
+              "name": "Hornets"
+            },
+            "p_home": 0.9112,
+            "p_favoured": 0.9112,
+            "favoured_side": "home",
+            "favoured_team": "Raptors",
+            "home_won": 0,
+            "winning_side": "away",
+            "log_loss": 2.4211
+          },
+          {
+            "game_id": "21300264",
+            "date": "2013-12-03",
+            "season": 2013,
+            "home": {
+              "team_id": 1610612748,
+              "code": "mia",
+              "name": "Heat"
+            },
+            "away": {
+              "team_id": 1610612765,
+              "code": "det",
+              "name": "Pistons"
+            },
+            "p_home": 0.9055,
+            "p_favoured": 0.9055,
+            "favoured_side": "home",
+            "favoured_team": "Heat",
+            "home_won": 0,
+            "winning_side": "away",
+            "log_loss": 2.3594
+          },
+          {
+            "game_id": "21300477",
+            "date": "2014-01-02",
+            "season": 2013,
+            "home": {
+              "team_id": 1610612759,
+              "code": "sas",
+              "name": "Spurs"
+            },
+            "away": {
+              "team_id": 1610612752,
+              "code": "nyk",
+              "name": "Knicks"
+            },
+            "p_home": 0.9042,
+            "p_favoured": 0.9042,
+            "favoured_side": "home",
+            "favoured_team": "Spurs",
+            "home_won": 0,
+            "winning_side": "away",
+            "log_loss": 2.346
+          },
+          {
+            "game_id": "21600550",
+            "date": "2017-01-06",
+            "season": 2016,
+            "home": {
+              "team_id": 1610612744,
+              "code": "gsw",
+              "name": "Warriors"
+            },
+            "away": {
+              "team_id": 1610612763,
+              "code": "mem",
+              "name": "Grizzlies"
+            },
+            "p_home": 0.9037,
+            "p_favoured": 0.9037,
+            "favoured_side": "home",
+            "favoured_team": "Warriors",
+            "home_won": 0,
+            "winning_side": "away",
+            "log_loss": 2.3405
+          },
+          {
+            "game_id": "21900582",
+            "date": "2020-01-11",
+            "season": 2019,
+            "home": {
+              "team_id": 1610612743,
+              "code": "den",
+              "name": "Nuggets"
+            },
+            "away": {
+              "team_id": 1610612739,
+              "code": "cle",
+              "name": "Cavaliers"
+            },
+            "p_home": 0.9011,
+            "p_favoured": 0.9011,
+            "favoured_side": "home",
+            "favoured_team": "Nuggets",
+            "home_won": 0,
+            "winning_side": "away",
+            "log_loss": 2.3136
+          },
+          {
+            "game_id": "21800275",
+            "date": "2018-11-23",
+            "season": 2018,
+            "home": {
+              "team_id": 1610612749,
+              "code": "mil",
+              "name": "Bucks"
+            },
+            "away": {
+              "team_id": 1610612756,
+              "code": "phx",
+              "name": "Suns"
+            },
+            "p_home": 0.9,
+            "p_favoured": 0.9,
+            "favoured_side": "home",
+            "favoured_team": "Bucks",
+            "home_won": 0,
+            "winning_side": "away",
+            "log_loss": 2.303
+          },
+          {
+            "game_id": "22001074",
+            "date": "2021-05-16",
+            "season": 2020,
+            "home": {
+              "team_id": 1610612760,
+              "code": "okc",
+              "name": "Thunder"
+            },
+            "away": {
+              "team_id": 1610612746,
+              "code": "lac",
+              "name": "Clippers"
+            },
+            "p_home": 0.1022,
+            "p_favoured": 0.8978,
+            "favoured_side": "away",
+            "favoured_team": "Clippers",
+            "home_won": 1,
+            "winning_side": "home",
+            "log_loss": 2.2808
+          },
+          {
+            "game_id": "21600053",
+            "date": "2016-11-01",
+            "season": 2016,
+            "home": {
+              "team_id": 1610612759,
+              "code": "sas",
+              "name": "Spurs"
+            },
+            "away": {
+              "team_id": 1610612762,
+              "code": "uta",
+              "name": "Jazz"
+            },
+            "p_home": 0.8976,
+            "p_favoured": 0.8976,
+            "favoured_side": "home",
+            "favoured_team": "Spurs",
+            "home_won": 0,
+            "winning_side": "away",
+            "log_loss": 2.2785
+          },
+          {
+            "game_id": "21600167",
+            "date": "2016-11-16",
+            "season": 2016,
+            "home": {
+              "team_id": 1610612746,
+              "code": "lac",
+              "name": "Clippers"
+            },
+            "away": {
+              "team_id": 1610612763,
+              "code": "mem",
+              "name": "Grizzlies"
+            },
+            "p_home": 0.8967,
+            "p_favoured": 0.8967,
+            "favoured_side": "home",
+            "favoured_team": "Clippers",
+            "home_won": 0,
+            "winning_side": "away",
+            "log_loss": 2.2697
+          },
+          {
+            "game_id": "21300976",
+            "date": "2014-03-14",
+            "season": 2013,
+            "home": {
+              "team_id": 1610612748,
+              "code": "mia",
+              "name": "Heat"
+            },
+            "away": {
+              "team_id": 1610612743,
+              "code": "den",
+              "name": "Nuggets"
+            },
+            "p_home": 0.8963,
+            "p_favoured": 0.8963,
+            "favoured_side": "home",
+            "favoured_team": "Heat",
+            "home_won": 0,
+            "winning_side": "away",
+            "log_loss": 2.2662
+          },
+          {
+            "game_id": "21600356",
+            "date": "2016-12-11",
+            "season": 2016,
+            "home": {
+              "team_id": 1610612765,
+              "code": "det",
+              "name": "Pistons"
+            },
+            "away": {
+              "team_id": 1610612755,
+              "code": "phi",
+              "name": "76ers"
+            },
+            "p_home": 0.8962,
+            "p_favoured": 0.8962,
+            "favoured_side": "home",
+            "favoured_team": "Pistons",
+            "home_won": 0,
+            "winning_side": "away",
+            "log_loss": 2.2653
+          },
+          {
+            "game_id": "21600939",
+            "date": "2017-03-06",
+            "season": 2016,
+            "home": {
+              "team_id": 1610612763,
+              "code": "mem",
+              "name": "Grizzlies"
+            },
+            "away": {
+              "team_id": 1610612751,
+              "code": "bkn",
+              "name": "Nets"
+            },
+            "p_home": 0.8951,
+            "p_favoured": 0.8951,
+            "favoured_side": "home",
+            "favoured_team": "Grizzlies",
+            "home_won": 0,
+            "winning_side": "away",
+            "log_loss": 2.255
+          },
+          {
+            "game_id": "21401001",
+            "date": "2015-03-17",
+            "season": 2014,
+            "home": {
+              "team_id": 1610612752,
+              "code": "nyk",
+              "name": "Knicks"
+            },
+            "away": {
+              "team_id": 1610612759,
+              "code": "sas",
+              "name": "Spurs"
+            },
+            "p_home": 0.1065,
+            "p_favoured": 0.8935,
+            "favoured_side": "away",
+            "favoured_team": "Spurs",
+            "home_won": 1,
+            "winning_side": "home",
+            "log_loss": 2.2397
+          }
+        ],
+        "reason": null
+      },
+      "games": {
+        "included": false,
+        "n": 9519,
+        "columns": [
+          "game_id",
+          "date",
+          "season",
+          "home_code",
+          "away_code",
+          "p_home",
+          "home_won"
+        ],
+        "rows": [],
+        "reason": "9519 rows is over the 6000 row cap for a shipped artifact; the per-season, trailing-window, tier and calibration aggregates in this segment cover the same games."
+      }
+    }
+  ]
+}

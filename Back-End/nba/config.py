@@ -205,9 +205,50 @@ TARGET_HOLDOUT_ACCURACY = 0.655
 #: 11.9 pooled, 13.8 for 2020-2025) and below shipped team talent (11.8 to 14.0),
 #: otherwise sitting a rotation player would flatter his team.
 REPLACEMENT_GS36 = 7.5
-#: Replacement-level raw plus-minus per 36. The minute-weighted league mean of
-#: this quantity is ~0 by construction (margins cancel across the two sides of
-#: every game) and rotation.py already fills an unknown player with 0.0, so a
-#: replacement body belongs modestly below that. Capped by the player's own
-#: pm36 at use, so it can never read as an upgrade.
-REPLACEMENT_PM36 = -2.0
+#: Replacement-level plus-minus per 36. MEASURED, not estimated, and re-derived
+#: for holdout ledger opening 6 because the quantity it describes changed scale
+#: underneath it.
+#
+# WHAT IT IS. The sentence above this block is the definition: when a player is
+# marked out his minutes are played by the next body on the bench, and this is
+# that body's rating. Everything the old comment said about the league mean was
+# scaffolding for estimating it before anybody had measured it.
+#
+# WHY IT COULD NOT STAY AT -2.0. Opening 5 made pm36 team-relative, which moved
+# the played-game mean toward zero (-0.451 to -0.118) but also collapsed the
+# scale, sd 2.879 to 1.603. The old -2.0 therefore moved from the 28.1st
+# percentile of played-game ratings to the 9.8th, so it silently became a far
+# more punitive backfill than the value it replaced, on a channel that feeds
+# the mark-out arithmetic the ledger's acceptance test is measured on.
+#
+# HOW THIS VALUE WAS DERIVED. Directly, through the serving roster builder
+# (`state_store._latest_roster`), over 341,453 projected slots across seasons
+# 2015 to 2025: the mean pm36 of slots in the 0.5-to-10 projected-minute band,
+# which is the same band config names for REPLACEMENT_GS36 and is the band a
+# freed starter's minutes actually fall to.
+#
+#   band mean            -0.509   (99,375 slots)
+#   band median          -0.352
+#   by season            -0.368 (2023) to -0.728 (2020), no trend worth fitting
+#   band edge at 2 min   -0.578      at 5 min  -0.546      at 15 min  -0.464
+#
+# Stable to within 0.12 across every band edge from 2 to 15 minutes and across
+# eleven seasons, so -0.5 is the value and the rounding is not load bearing.
+#
+# NOT a sd-ratio rescale of the old constant, which would have given -1.113.
+# That preserves how punitive the old number FELT rather than measuring what it
+# was supposed to describe, and the old number was an estimate in the first
+# place.
+#
+# AN INCONSISTENCY THIS EXPOSES, recorded rather than fixed here. The identical
+# measurement applied to gs36 gives a band mean of 9.946, against a shipped
+# REPLACEMENT_GS36 of 7.5, which sits at the 9.2nd percentile of that band and
+# at the 5.0th percentile of all projected slots (7.505). So the two
+# replacement constants are not currently derived the same way: this one is now
+# the band's centre and that one is near its lower tail. REPLACEMENT_GS36 is
+# NOT being changed here. It was not pre-registered in opening 6, and a fourth
+# simultaneous change would make the opening's attribution impossible, which is
+# the mistake opening 5 was written to avoid. It is recorded as open.
+#
+# Capped by the player's own pm36 at use, so it can never read as an upgrade.
+REPLACEMENT_PM36 = -0.5

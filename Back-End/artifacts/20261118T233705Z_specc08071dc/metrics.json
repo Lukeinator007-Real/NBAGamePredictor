@@ -1,0 +1,871 @@
+{
+  "validation": {
+    "label": "validation",
+    "n": 9519,
+    "log_loss": 0.6074,
+    "brier": 0.2102,
+    "brier_skill": 0.1396,
+    "ece": 0.0095,
+    "auc": 0.7167,
+    "accuracy": 0.6668,
+    "always_home": 0.5752,
+    "log_loss_se": 0.004034,
+    "brier_se": 0.001763,
+    "auc_se": 0.005154,
+    "accuracy_se": 0.004831,
+    "se_method": "per_game",
+    "reliability": [
+      {
+        "bin_low": 0.0,
+        "bin_high": 0.1,
+        "predicted_mean": 0.0808,
+        "observed_rate": 0.0952,
+        "n": 21
+      },
+      {
+        "bin_low": 0.1,
+        "bin_high": 0.2,
+        "predicted_mean": 0.1648,
+        "observed_rate": 0.1616,
+        "n": 198
+      },
+      {
+        "bin_low": 0.2,
+        "bin_high": 0.3,
+        "predicted_mean": 0.2548,
+        "observed_rate": 0.2743,
+        "n": 587
+      },
+      {
+        "bin_low": 0.3,
+        "bin_high": 0.4,
+        "predicted_mean": 0.3529,
+        "observed_rate": 0.3468,
+        "n": 1012
+      },
+      {
+        "bin_low": 0.4,
+        "bin_high": 0.5,
+        "predicted_mean": 0.4519,
+        "observed_rate": 0.4458,
+        "n": 1348
+      },
+      {
+        "bin_low": 0.5,
+        "bin_high": 0.6,
+        "predicted_mean": 0.5518,
+        "observed_rate": 0.5414,
+        "n": 1677
+      },
+      {
+        "bin_low": 0.6,
+        "bin_high": 0.7,
+        "predicted_mean": 0.6484,
+        "observed_rate": 0.6386,
+        "n": 1793
+      },
+      {
+        "bin_low": 0.7,
+        "bin_high": 0.8,
+        "predicted_mean": 0.7488,
+        "observed_rate": 0.739,
+        "n": 1567
+      },
+      {
+        "bin_low": 0.8,
+        "bin_high": 0.9,
+        "predicted_mean": 0.844,
+        "observed_rate": 0.8327,
+        "n": 1094
+      },
+      {
+        "bin_low": 0.9,
+        "bin_high": 1.0,
+        "predicted_mean": 0.9223,
+        "observed_rate": 0.9279,
+        "n": 222
+      }
+    ]
+  },
+  "validation_elo": {
+    "label": "elo",
+    "n": 9519,
+    "log_loss": 0.6133,
+    "brier": 0.2128,
+    "brier_skill": 0.1292,
+    "ece": 0.013,
+    "auc": 0.7083,
+    "accuracy": 0.6553,
+    "always_home": 0.5752,
+    "log_loss_se": 0.003948,
+    "brier_se": 0.001735,
+    "auc_se": 0.005214,
+    "accuracy_se": 0.004871,
+    "se_method": "per_game",
+    "reliability": [
+      {
+        "bin_low": 0.0,
+        "bin_high": 0.1,
+        "predicted_mean": 0.0813,
+        "observed_rate": 0.1429,
+        "n": 7
+      },
+      {
+        "bin_low": 0.1,
+        "bin_high": 0.2,
+        "predicted_mean": 0.1654,
+        "observed_rate": 0.1753,
+        "n": 194
+      },
+      {
+        "bin_low": 0.2,
+        "bin_high": 0.3,
+        "predicted_mean": 0.2567,
+        "observed_rate": 0.2694,
+        "n": 579
+      },
+      {
+        "bin_low": 0.3,
+        "bin_high": 0.4,
+        "predicted_mean": 0.3533,
+        "observed_rate": 0.3578,
+        "n": 1023
+      },
+      {
+        "bin_low": 0.4,
+        "bin_high": 0.5,
+        "predicted_mean": 0.4521,
+        "observed_rate": 0.4739,
+        "n": 1420
+      },
+      {
+        "bin_low": 0.5,
+        "bin_high": 0.6,
+        "predicted_mean": 0.5518,
+        "observed_rate": 0.5245,
+        "n": 1735
+      },
+      {
+        "bin_low": 0.6,
+        "bin_high": 0.7,
+        "predicted_mean": 0.6496,
+        "observed_rate": 0.6434,
+        "n": 1806
+      },
+      {
+        "bin_low": 0.7,
+        "bin_high": 0.8,
+        "predicted_mean": 0.7493,
+        "observed_rate": 0.7396,
+        "n": 1536
+      },
+      {
+        "bin_low": 0.8,
+        "bin_high": 0.9,
+        "predicted_mean": 0.8424,
+        "observed_rate": 0.8391,
+        "n": 1063
+      },
+      {
+        "bin_low": 0.9,
+        "bin_high": 1.0,
+        "predicted_mean": 0.9197,
+        "observed_rate": 0.9295,
+        "n": 156
+      }
+    ]
+  },
+  "validation_per_season": [
+    {
+      "label": "2013",
+      "n": 1230,
+      "log_loss": 0.5982,
+      "brier": 0.2064,
+      "brier_skill": 0.1526,
+      "ece": 0.0285,
+      "auc": 0.7303,
+      "accuracy": 0.6756,
+      "always_home": 0.5805,
+      "log_loss_se": 0.012133,
+      "brier_se": 0.005215,
+      "auc_se": 0.01406,
+      "accuracy_se": 0.013348,
+      "se_method": "per_game",
+      "reliability": [
+        {
+          "bin_low": 0.1,
+          "bin_high": 0.2,
+          "predicted_mean": 0.1705,
+          "observed_rate": 0.1429,
+          "n": 21
+        },
+        {
+          "bin_low": 0.2,
+          "bin_high": 0.3,
+          "predicted_mean": 0.2525,
+          "observed_rate": 0.2286,
+          "n": 70
+        },
+        {
+          "bin_low": 0.3,
+          "bin_high": 0.4,
+          "predicted_mean": 0.3518,
+          "observed_rate": 0.3391,
+          "n": 115
+        },
+        {
+          "bin_low": 0.4,
+          "bin_high": 0.5,
+          "predicted_mean": 0.4511,
+          "observed_rate": 0.4161,
+          "n": 161
+        },
+        {
+          "bin_low": 0.5,
+          "bin_high": 0.6,
+          "predicted_mean": 0.5538,
+          "observed_rate": 0.51,
+          "n": 200
+        },
+        {
+          "bin_low": 0.6,
+          "bin_high": 0.7,
+          "predicted_mean": 0.6513,
+          "observed_rate": 0.615,
+          "n": 200
+        },
+        {
+          "bin_low": 0.7,
+          "bin_high": 0.8,
+          "predicted_mean": 0.7479,
+          "observed_rate": 0.7354,
+          "n": 223
+        },
+        {
+          "bin_low": 0.8,
+          "bin_high": 0.9,
+          "predicted_mean": 0.8461,
+          "observed_rate": 0.8211,
+          "n": 190
+        },
+        {
+          "bin_low": 0.9,
+          "bin_high": 1.0,
+          "predicted_mean": 0.9224,
+          "observed_rate": 0.88,
+          "n": 50
+        }
+      ],
+      "n_train": 14356
+    },
+    {
+      "label": "2014",
+      "n": 1230,
+      "log_loss": 0.5924,
+      "brier": 0.2038,
+      "brier_skill": 0.1661,
+      "ece": 0.0231,
+      "auc": 0.737,
+      "accuracy": 0.6886,
+      "always_home": 0.5748,
+      "log_loss_se": 0.01137,
+      "brier_se": 0.004983,
+      "auc_se": 0.013917,
+      "accuracy_se": 0.013203,
+      "se_method": "per_game",
+      "reliability": [
+        {
+          "bin_low": 0.0,
+          "bin_high": 0.1,
+          "predicted_mean": 0.091,
+          "observed_rate": 0.0,
+          "n": 2
+        },
+        {
+          "bin_low": 0.1,
+          "bin_high": 0.2,
+          "predicted_mean": 0.1553,
+          "observed_rate": 0.1724,
+          "n": 29
+        },
+        {
+          "bin_low": 0.2,
+          "bin_high": 0.3,
+          "predicted_mean": 0.2543,
+          "observed_rate": 0.2947,
+          "n": 95
+        },
+        {
+          "bin_low": 0.3,
+          "bin_high": 0.4,
+          "predicted_mean": 0.3499,
+          "observed_rate": 0.303,
+          "n": 132
+        },
+        {
+          "bin_low": 0.4,
+          "bin_high": 0.5,
+          "predicted_mean": 0.4538,
+          "observed_rate": 0.4091,
+          "n": 154
+        },
+        {
+          "bin_low": 0.5,
+          "bin_high": 0.6,
+          "predicted_mean": 0.5518,
+          "observed_rate": 0.5467,
+          "n": 214
+        },
+        {
+          "bin_low": 0.6,
+          "bin_high": 0.7,
+          "predicted_mean": 0.6487,
+          "observed_rate": 0.662,
+          "n": 216
+        },
+        {
+          "bin_low": 0.7,
+          "bin_high": 0.8,
+          "predicted_mean": 0.7496,
+          "observed_rate": 0.7292,
+          "n": 192
+        },
+        {
+          "bin_low": 0.8,
+          "bin_high": 0.9,
+          "predicted_mean": 0.8454,
+          "observed_rate": 0.8494,
+          "n": 166
+        },
+        {
+          "bin_low": 0.9,
+          "bin_high": 1.0,
+          "predicted_mean": 0.9238,
+          "observed_rate": 1.0,
+          "n": 30
+        }
+      ],
+      "n_train": 15585
+    },
+    {
+      "label": "2015",
+      "n": 1230,
+      "log_loss": 0.5801,
+      "brier": 0.1988,
+      "brier_skill": 0.179,
+      "ece": 0.018,
+      "auc": 0.7453,
+      "accuracy": 0.6862,
+      "always_home": 0.5886,
+      "log_loss_se": 0.011387,
+      "brier_se": 0.004937,
+      "auc_se": 0.013723,
+      "accuracy_se": 0.013231,
+      "se_method": "per_game",
+      "reliability": [
+        {
+          "bin_low": 0.0,
+          "bin_high": 0.1,
+          "predicted_mean": 0.0736,
+          "observed_rate": 0.1111,
+          "n": 9
+        },
+        {
+          "bin_low": 0.1,
+          "bin_high": 0.2,
+          "predicted_mean": 0.1643,
+          "observed_rate": 0.1176,
+          "n": 51
+        },
+        {
+          "bin_low": 0.2,
+          "bin_high": 0.3,
+          "predicted_mean": 0.2541,
+          "observed_rate": 0.2989,
+          "n": 87
+        },
+        {
+          "bin_low": 0.3,
+          "bin_high": 0.4,
+          "predicted_mean": 0.3566,
+          "observed_rate": 0.3894,
+          "n": 113
+        },
+        {
+          "bin_low": 0.4,
+          "bin_high": 0.5,
+          "predicted_mean": 0.4509,
+          "observed_rate": 0.4611,
+          "n": 180
+        },
+        {
+          "bin_low": 0.5,
+          "bin_high": 0.6,
+          "predicted_mean": 0.5512,
+          "observed_rate": 0.5759,
+          "n": 191
+        },
+        {
+          "bin_low": 0.6,
+          "bin_high": 0.7,
+          "predicted_mean": 0.6477,
+          "observed_rate": 0.6481,
+          "n": 216
+        },
+        {
+          "bin_low": 0.7,
+          "bin_high": 0.8,
+          "predicted_mean": 0.7496,
+          "observed_rate": 0.7614,
+          "n": 197
+        },
+        {
+          "bin_low": 0.8,
+          "bin_high": 0.9,
+          "predicted_mean": 0.8467,
+          "observed_rate": 0.8489,
+          "n": 139
+        },
+        {
+          "bin_low": 0.9,
+          "bin_high": 1.0,
+          "predicted_mean": 0.9251,
+          "observed_rate": 0.9787,
+          "n": 47
+        }
+      ],
+      "n_train": 16815
+    },
+    {
+      "label": "2016",
+      "n": 1230,
+      "log_loss": 0.6245,
+      "brier": 0.2176,
+      "brier_skill": 0.1045,
+      "ece": 0.0283,
+      "auc": 0.6911,
+      "accuracy": 0.6528,
+      "always_home": 0.5837,
+      "log_loss_se": 0.01231,
+      "brier_se": 0.005256,
+      "auc_se": 0.014836,
+      "accuracy_se": 0.013574,
+      "se_method": "per_game",
+      "reliability": [
+        {
+          "bin_low": 0.0,
+          "bin_high": 0.1,
+          "predicted_mean": 0.0817,
+          "observed_rate": 0.0,
+          "n": 5
+        },
+        {
+          "bin_low": 0.1,
+          "bin_high": 0.2,
+          "predicted_mean": 0.1501,
+          "observed_rate": 0.2759,
+          "n": 29
+        },
+        {
+          "bin_low": 0.2,
+          "bin_high": 0.3,
+          "predicted_mean": 0.2451,
+          "observed_rate": 0.2632,
+          "n": 76
+        },
+        {
+          "bin_low": 0.3,
+          "bin_high": 0.4,
+          "predicted_mean": 0.3494,
+          "observed_rate": 0.4132,
+          "n": 121
+        },
+        {
+          "bin_low": 0.4,
+          "bin_high": 0.5,
+          "predicted_mean": 0.4523,
+          "observed_rate": 0.4709,
+          "n": 172
+        },
+        {
+          "bin_low": 0.5,
+          "bin_high": 0.6,
+          "predicted_mean": 0.5502,
+          "observed_rate": 0.5446,
+          "n": 213
+        },
+        {
+          "bin_low": 0.6,
+          "bin_high": 0.7,
+          "predicted_mean": 0.6465,
+          "observed_rate": 0.6364,
+          "n": 220
+        },
+        {
+          "bin_low": 0.7,
+          "bin_high": 0.8,
+          "predicted_mean": 0.7495,
+          "observed_rate": 0.7222,
+          "n": 198
+        },
+        {
+          "bin_low": 0.8,
+          "bin_high": 0.9,
+          "predicted_mean": 0.8449,
+          "observed_rate": 0.7793,
+          "n": 145
+        },
+        {
+          "bin_low": 0.9,
+          "bin_high": 1.0,
+          "predicted_mean": 0.925,
+          "observed_rate": 0.9216,
+          "n": 51
+        }
+      ],
+      "n_train": 18045
+    },
+    {
+      "label": "2017",
+      "n": 1230,
+      "log_loss": 0.6101,
+      "brier": 0.2111,
+      "brier_skill": 0.1342,
+      "ece": 0.0258,
+      "auc": 0.7115,
+      "accuracy": 0.6618,
+      "always_home": 0.5789,
+      "log_loss_se": 0.010025,
+      "brier_se": 0.004473,
+      "auc_se": 0.014449,
+      "accuracy_se": 0.01349,
+      "se_method": "per_game",
+      "reliability": [
+        {
+          "bin_low": 0.1,
+          "bin_high": 0.2,
+          "predicted_mean": 0.1818,
+          "observed_rate": 0.3333,
+          "n": 6
+        },
+        {
+          "bin_low": 0.2,
+          "bin_high": 0.3,
+          "predicted_mean": 0.2555,
+          "observed_rate": 0.1698,
+          "n": 53
+        },
+        {
+          "bin_low": 0.3,
+          "bin_high": 0.4,
+          "predicted_mean": 0.3578,
+          "observed_rate": 0.3143,
+          "n": 140
+        },
+        {
+          "bin_low": 0.4,
+          "bin_high": 0.5,
+          "predicted_mean": 0.4545,
+          "observed_rate": 0.4645,
+          "n": 183
+        },
+        {
+          "bin_low": 0.5,
+          "bin_high": 0.6,
+          "predicted_mean": 0.5536,
+          "observed_rate": 0.562,
+          "n": 242
+        },
+        {
+          "bin_low": 0.6,
+          "bin_high": 0.7,
+          "predicted_mean": 0.6483,
+          "observed_rate": 0.6142,
+          "n": 267
+        },
+        {
+          "bin_low": 0.7,
+          "bin_high": 0.8,
+          "predicted_mean": 0.7476,
+          "observed_rate": 0.7731,
+          "n": 216
+        },
+        {
+          "bin_low": 0.8,
+          "bin_high": 0.9,
+          "predicted_mean": 0.8423,
+          "observed_rate": 0.8534,
+          "n": 116
+        },
+        {
+          "bin_low": 0.9,
+          "bin_high": 1.0,
+          "predicted_mean": 0.9182,
+          "observed_rate": 0.8571,
+          "n": 7
+        }
+      ],
+      "n_train": 19275
+    },
+    {
+      "label": "2018",
+      "n": 1230,
+      "log_loss": 0.6059,
+      "brier": 0.2095,
+      "brier_skill": 0.1323,
+      "ece": 0.0253,
+      "auc": 0.7121,
+      "accuracy": 0.6675,
+      "always_home": 0.5927,
+      "log_loss_se": 0.01077,
+      "brier_se": 0.004777,
+      "auc_se": 0.014445,
+      "accuracy_se": 0.013433,
+      "se_method": "per_game",
+      "reliability": [
+        {
+          "bin_low": 0.0,
+          "bin_high": 0.1,
+          "predicted_mean": 0.0923,
+          "observed_rate": 0.0,
+          "n": 2
+        },
+        {
+          "bin_low": 0.1,
+          "bin_high": 0.2,
+          "predicted_mean": 0.1767,
+          "observed_rate": 0.0833,
+          "n": 24
+        },
+        {
+          "bin_low": 0.2,
+          "bin_high": 0.3,
+          "predicted_mean": 0.2574,
+          "observed_rate": 0.3146,
+          "n": 89
+        },
+        {
+          "bin_low": 0.3,
+          "bin_high": 0.4,
+          "predicted_mean": 0.3546,
+          "observed_rate": 0.3714,
+          "n": 140
+        },
+        {
+          "bin_low": 0.4,
+          "bin_high": 0.5,
+          "predicted_mean": 0.4495,
+          "observed_rate": 0.4971,
+          "n": 171
+        },
+        {
+          "bin_low": 0.5,
+          "bin_high": 0.6,
+          "predicted_mean": 0.5519,
+          "observed_rate": 0.5654,
+          "n": 214
+        },
+        {
+          "bin_low": 0.6,
+          "bin_high": 0.7,
+          "predicted_mean": 0.6471,
+          "observed_rate": 0.6695,
+          "n": 233
+        },
+        {
+          "bin_low": 0.7,
+          "bin_high": 0.8,
+          "predicted_mean": 0.7482,
+          "observed_rate": 0.744,
+          "n": 207
+        },
+        {
+          "bin_low": 0.8,
+          "bin_high": 0.9,
+          "predicted_mean": 0.8424,
+          "observed_rate": 0.8705,
+          "n": 139
+        },
+        {
+          "bin_low": 0.9,
+          "bin_high": 1.0,
+          "predicted_mean": 0.9223,
+          "observed_rate": 0.9091,
+          "n": 11
+        }
+      ],
+      "n_train": 20505
+    },
+    {
+      "label": "2019",
+      "n": 1059,
+      "log_loss": 0.6196,
+      "brier": 0.2151,
+      "brier_skill": 0.1302,
+      "ece": 0.0457,
+      "auc": 0.7119,
+      "accuracy": 0.6714,
+      "always_home": 0.5515,
+      "log_loss_se": 0.011881,
+      "brier_se": 0.005229,
+      "auc_se": 0.015585,
+      "accuracy_se": 0.014434,
+      "se_method": "per_game",
+      "reliability": [
+        {
+          "bin_low": 0.1,
+          "bin_high": 0.2,
+          "predicted_mean": 0.175,
+          "observed_rate": 0.0,
+          "n": 16
+        },
+        {
+          "bin_low": 0.2,
+          "bin_high": 0.3,
+          "predicted_mean": 0.2631,
+          "observed_rate": 0.2941,
+          "n": 51
+        },
+        {
+          "bin_low": 0.3,
+          "bin_high": 0.4,
+          "predicted_mean": 0.3535,
+          "observed_rate": 0.2661,
+          "n": 109
+        },
+        {
+          "bin_low": 0.4,
+          "bin_high": 0.5,
+          "predicted_mean": 0.4527,
+          "observed_rate": 0.3709,
+          "n": 151
+        },
+        {
+          "bin_low": 0.5,
+          "bin_high": 0.6,
+          "predicted_mean": 0.5506,
+          "observed_rate": 0.5628,
+          "n": 199
+        },
+        {
+          "bin_low": 0.6,
+          "bin_high": 0.7,
+          "predicted_mean": 0.6497,
+          "observed_rate": 0.6083,
+          "n": 217
+        },
+        {
+          "bin_low": 0.7,
+          "bin_high": 0.8,
+          "predicted_mean": 0.7533,
+          "observed_rate": 0.7151,
+          "n": 179
+        },
+        {
+          "bin_low": 0.8,
+          "bin_high": 0.9,
+          "predicted_mean": 0.8378,
+          "observed_rate": 0.8197,
+          "n": 122
+        },
+        {
+          "bin_low": 0.9,
+          "bin_high": 1.0,
+          "predicted_mean": 0.9118,
+          "observed_rate": 0.8,
+          "n": 15
+        }
+      ],
+      "n_train": 21735
+    },
+    {
+      "label": "2020",
+      "n": 1080,
+      "log_loss": 0.6336,
+      "brier": 0.2217,
+      "brier_skill": 0.1065,
+      "ece": 0.0338,
+      "auc": 0.692,
+      "accuracy": 0.6259,
+      "always_home": 0.5435,
+      "log_loss_se": 0.011094,
+      "brier_se": 0.00494,
+      "auc_se": 0.01583,
+      "accuracy_se": 0.014724,
+      "se_method": "per_game",
+      "reliability": [
+        {
+          "bin_low": 0.0,
+          "bin_high": 0.1,
+          "predicted_mean": 0.0869,
+          "observed_rate": 0.3333,
+          "n": 3
+        },
+        {
+          "bin_low": 0.1,
+          "bin_high": 0.2,
+          "predicted_mean": 0.1668,
+          "observed_rate": 0.2727,
+          "n": 22
+        },
+        {
+          "bin_low": 0.2,
+          "bin_high": 0.3,
+          "predicted_mean": 0.2595,
+          "observed_rate": 0.2879,
+          "n": 66
+        },
+        {
+          "bin_low": 0.3,
+          "bin_high": 0.4,
+          "predicted_mean": 0.3499,
+          "observed_rate": 0.3732,
+          "n": 142
+        },
+        {
+          "bin_low": 0.4,
+          "bin_high": 0.5,
+          "predicted_mean": 0.4508,
+          "observed_rate": 0.4602,
+          "n": 176
+        },
+        {
+          "bin_low": 0.5,
+          "bin_high": 0.6,
+          "predicted_mean": 0.5512,
+          "observed_rate": 0.4608,
+          "n": 204
+        },
+        {
+          "bin_low": 0.6,
+          "bin_high": 0.7,
+          "predicted_mean": 0.6483,
+          "observed_rate": 0.6562,
+          "n": 224
+        },
+        {
+          "bin_low": 0.7,
+          "bin_high": 0.8,
+          "predicted_mean": 0.7443,
+          "observed_rate": 0.7226,
+          "n": 155
+        },
+        {
+          "bin_low": 0.8,
+          "bin_high": 0.9,
+          "predicted_mean": 0.8444,
+          "observed_rate": 0.8182,
+          "n": 77
+        },
+        {
+          "bin_low": 0.9,
+          "bin_high": 1.0,
+          "predicted_mean": 0.9101,
+          "observed_rate": 1.0,
+          "n": 11
+        }
+      ],
+      "n_train": 22965
+    }
+  ]
+}

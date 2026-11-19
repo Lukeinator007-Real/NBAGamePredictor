@@ -1,0 +1,223 @@
+{
+  "build_id": "20261118T233850Z_specc08071dc",
+  "model": "logistic_l2_C0.05+platt",
+  "created_utc": "2026-11-18T23:38:51.609005+00:00",
+  "feature_names": [
+    "D_elo",
+    "D_talent",
+    "D_pm",
+    "D_avail",
+    "D_n_rot",
+    "D_hhi",
+    "D_rest",
+    "D_b2b",
+    "D_std_net"
+  ],
+  "feature_count": 9,
+  "spec_hash": "9360ca3bc12bdad8",
+  "coefficients": {
+    "D_elo": 0.5022935993482115,
+    "D_talent": 0.21847783147882524,
+    "D_pm": 0.03760666734898961,
+    "D_avail": 0.06272642063493518,
+    "D_n_rot": -0.004972690391294931,
+    "D_hhi": -0.04331061753443345,
+    "D_rest": 0.022643241723801867,
+    "D_b2b": -0.1464554216786711,
+    "D_std_net": 0.16123359000724832
+  },
+  "intercept": 0.34425952963301126,
+  "scaler_mean": {
+    "D_elo": -0.17737764420572366,
+    "D_talent": -0.003656802085411877,
+    "D_pm": 8.504630333394704e-05,
+    "D_avail": -0.0001237509203451062,
+    "D_n_rot": -0.018389579238431555,
+    "D_hhi": 5.7851496792516764e-05,
+    "D_rest": 0.23096911750008328,
+    "D_b2b": -0.13435719758803344,
+    "D_std_net": -0.0917774275233133
+  },
+  "scaler_scale": {
+    "D_elo": 148.4713196455302,
+    "D_talent": 1.330713336888175,
+    "D_pm": 0.5706088379760106,
+    "D_avail": 0.052790885769192164,
+    "D_n_rot": 1.4225264855767017,
+    "D_hhi": 0.013500569084801881,
+    "D_rest": 1.0773417872679982,
+    "D_b2b": 0.5254345514961044,
+    "D_std_net": 7.390177171273218
+  },
+  "train_window": {
+    "from_season": 2000,
+    "to_season": 2024,
+    "n_games": 30017
+  },
+  "calibration_season": 2025,
+  "calibration_n": 354,
+  "calibration_window": {
+    "from_date": "2025-10-21",
+    "to_date": "2025-12-07"
+  },
+  "calibration_is_complete_season": false,
+  "calibration_note": "the Platt calibrator shipped in this bundle was fitted on these games only. Every fold in metrics.json calibrated on a complete prior season, so the calibration gap reported there describes that construction and not necessarily this one",
+  "observed_training_range": {
+    "measured_by": "nba.features.assemble.MatrixBuild.observed_range",
+    "rows_basis": "regular-season games 2000 to 2025, the rows this build fits and calibrates on",
+    "n_rows": 30371,
+    "features": {
+      "D_elo": {
+        "min": -539.1924761821588,
+        "max": 568.0237480814822
+      },
+      "D_talent": {
+        "min": -5.938061642896821,
+        "max": 5.572925429283066
+      },
+      "D_pm": {
+        "min": -2.520440002174152,
+        "max": 2.4559740514487602
+      },
+      "D_avail": {
+        "min": -0.29967164036278515,
+        "max": 0.3167067738763233
+      },
+      "D_n_rot": {
+        "min": -12.0,
+        "max": 11.0
+      },
+      "D_hhi": {
+        "min": -0.0648159478088905,
+        "max": 0.05750163296296722
+      },
+      "D_rest": {
+        "min": -5.0,
+        "max": 5.0
+      },
+      "D_b2b": {
+        "min": -1.0,
+        "max": 1.0
+      },
+      "D_std_net": {
+        "min": -31.17953062341497,
+        "max": 40.0
+      }
+    }
+  },
+  "imputation": {
+    "measured_by": "nba.features.assemble.MatrixBuild.imputation_rate",
+    "rows_basis": "regular-season games 2000 to 2025, the rows this build fits and calibrates on",
+    "n_rows": 30371,
+    "rate": {
+      "D_elo": 0.0,
+      "D_talent": 0.014455,
+      "D_pm": 0.014455,
+      "D_avail": 0.014455,
+      "D_n_rot": 0.0,
+      "D_hhi": 0.014455,
+      "D_rest": 0.0,
+      "D_b2b": 0.0,
+      "D_std_net": 0.040894
+    }
+  },
+  "state_as_of": "2025-12-07 15:00:00",
+  "latest_season": 2025,
+  "notes": [
+    "availability is projected from prior-5-game participation; there is no injury feed in this dataset",
+    "rotation continuity was measured and DROPPED: paired delta -0.00013 logloss (SE 0.00013)",
+    "no stint or lineup data exists, so true on/off chemistry is not computable"
+  ],
+  "data_fingerprint": {
+    "schema": "nba-data-fingerprint/1",
+    "recorded_at_utc": "2026-11-18T23:38:51.608256+00:00",
+    "recorded_by": "nba.train.run_training.build_data_fingerprint",
+    "tool": "Back-End/scripts/data_manifest.py::file_record",
+    "checked_at_load": [
+      "bytes",
+      "mtime_utc"
+    ],
+    "recorded_only": [
+      "sha256",
+      "rows"
+    ],
+    "why_not_hashed_at_load": "the fingerprinted inputs are about 346 MB, so re-hashing them on every process start would add seconds to each one to re-derive a value that changes only when size or modification time does",
+    "delta_build": null,
+    "scan_seconds": 0.592,
+    "scanned_bytes": 362774615,
+    "files": {
+      "raw/Games.csv": {
+        "bytes": 10018355,
+        "mtime_utc": "2026-09-08T16:05:58Z",
+        "sha256": "45941d4c87303e9f7e672a0719eb87eca9b0f7077ffaed75dc5b24ae8e866f99",
+        "rows": 72304,
+        "rows_method": "newline_count"
+      },
+      "raw/TeamStatistics.csv": {
+        "bytes": 34210103,
+        "mtime_utc": "2026-09-08T16:05:58Z",
+        "sha256": "ab888298c417c517ca09e99eeb9d8eba8cffb604d35ab6d2700049abab2588a7",
+        "rows": 144608,
+        "rows_method": "newline_count"
+      },
+      "raw/PlayerStatistics.csv": {
+        "bytes": 318546157,
+        "mtime_utc": "2026-09-08T16:05:58Z",
+        "sha256": "a531c6b3a26df173cd592d7116bc0187814a6786af20c88d91bfb26f11ec73c2",
+        "rows": 1639236,
+        "rows_method": "newline_count"
+      }
+    }
+  },
+  "code_identity": {
+    "git_commit": "9ecbef6bd2bf4d1b76b1281f9c89434b71331597",
+    "git_commit_short": "9ecbef6",
+    "git_dirty": true,
+    "git_branch": "worktree-agent-a25489627fcde2379",
+    "git_dirty_paths": [
+      "ack-End/nba/features/player_index.py",
+      "Back-End/artifacts/20261118T233705Z_specc08071dc/",
+      "Back-End/artifacts/20261118T233850Z_specc08071dc/",
+      "Back-End/data/interim_baseline/"
+    ],
+    "config_file": "nba/config.py",
+    "config_sha256": "2439cfffa02d60c1a3408480e5e1c3fc8c13d64e21702a95b9e046a6ebe8c42f",
+    "python_version": "3.14.4",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "libraries": {
+      "numpy": "2.5.3",
+      "pandas": "3.0.5",
+      "scikit-learn": "1.9.0"
+    },
+    "recorded_by": "nba.release.code_identity",
+    "recorded_at_utc": "2026-11-18T23:38:51.830766+00:00"
+  },
+  "build_id_parts": {
+    "build_id": "20261118T233850Z_specc08071dc",
+    "stamp_utc": "20261118T233850Z",
+    "digest": "specc08071dc",
+    "digest_prefix": "spec",
+    "digest_basis": "sha256 of the feature spec names joined by '|', plus the training row count",
+    "digest_inputs": {
+      "feature_names": [
+        "D_elo",
+        "D_talent",
+        "D_pm",
+        "D_avail",
+        "D_n_rot",
+        "D_hhi",
+        "D_rest",
+        "D_b2b",
+        "D_std_net"
+      ],
+      "n_training_rows": 30017
+    },
+    "is_a_git_commit": false,
+    "warning": "the digest is NOT a git object. Do not try to check it out. The commit this build was made from is recorded under the 'code_identity' key."
+  },
+  "ship_decision": {
+    "decision": "not assessed",
+    "decision_reason": "the holdout was not opened on this run, so there is no holdout measurement to compare against the targets",
+    "recorded_by": "nba.train.run_training"
+  }
+}

@@ -1,0 +1,71 @@
+{
+  "format": "nba-serving-bundle",
+  "format_version": 1,
+  "kind": "model_card",
+  "build_id": "20261119T001713Z_specc08071dc",
+  "integrity": {
+    "algorithm": "sha256",
+    "payload_sha256": "9057e04d9c55c8853421d540defc13e55b061f0d72d13faa8c05e91fc9247819"
+  },
+  "payload": {
+    "model": "logistic_l2_C0.05+platt",
+    "created_utc": "2026-11-19T00:17:14.774265+00:00",
+    "positive_class": 1,
+    "scoring": "p_raw = sigmoid(sum_j coef_j * (x_j - scaler_mean_j) / scaler_scale_j + intercept); z = log(c / (1 - c)) with c = clip(p_raw, logit_clip, 1 - logit_clip); p = sigmoid(calibration.a * z + calibration.b)",
+    "logit_clip": 1e-06,
+    "feature_names": [
+      "D_elo",
+      "D_talent",
+      "D_pm",
+      "D_avail",
+      "D_n_rot",
+      "D_hhi",
+      "D_rest",
+      "D_b2b",
+      "D_std_net"
+    ],
+    "feature_count": 9,
+    "coefficients": {
+      "D_elo": 0.5080954874713337,
+      "D_talent": 0.213049098496703,
+      "D_pm": 0.03509729416931535,
+      "D_avail": 0.06786533258775448,
+      "D_n_rot": -0.004621896840284379,
+      "D_hhi": -0.04553535871273293,
+      "D_rest": 0.02337471421008617,
+      "D_b2b": -0.1459698189462008,
+      "D_std_net": 0.1604618871925129
+    },
+    "intercept": 0.3440321627790068,
+    "scaler_mean": {
+      "D_elo": -0.17737764420572366,
+      "D_talent": -0.003656802085411877,
+      "D_pm": 0.00043329877622982145,
+      "D_avail": -0.00018687630512073184,
+      "D_n_rot": -0.018389579238431555,
+      "D_hhi": 5.7851496792516764e-05,
+      "D_rest": 0.23096911750008328,
+      "D_b2b": -0.13435719758803344,
+      "D_std_net": -0.0917774275233133
+    },
+    "scaler_scale": {
+      "D_elo": 148.4713196455302,
+      "D_talent": 1.330713336888175,
+      "D_pm": 0.5542450787818686,
+      "D_avail": 0.05541111912955989,
+      "D_n_rot": 1.4225264855767017,
+      "D_hhi": 0.013500569084801881,
+      "D_rest": 1.0773417872679982,
+      "D_b2b": 0.5254345514961044,
+      "D_std_net": 7.390177171273218
+    },
+    "calibration": {
+      "kind": "platt",
+      "a": 1.0750376790225822,
+      "b": -0.052871188562185895
+    },
+    "provenance": {
+      "written_by": "nba.train.run_training"
+    }
+  }
+}

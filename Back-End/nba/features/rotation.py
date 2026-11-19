@@ -83,11 +83,26 @@ def _team_season_rollup(cal_games, sub, window, min_exp, rot_w):
     cont_raw = np.zeros(n_games)
     heavy = mins >= CONTINUITY_MIN_MINUTES
 
+    # Quality weights for the availability channel, floored at zero. This is
+    # `nba/features/state.py::PlayerSlot.availability_quality` in array form,
+    # and that docstring carries the argument for the rating, for using the
+    # unmarked rating, and for the floor. The two must stay the same function
+    # or train/serve parity on `avail_share` breaks, which
+    # tests/test_train_serve_parity.py sweeps exhaustively.
+    qual = np.maximum(gs36f, 0.0)
+
     rows = []
     for i in range(n_games):
         wi = w[i]
         sw = wi.sum()
-        emi = exp_min[i].sum()
+        # Availability is now a share of projected RATING-minutes rather than
+        # of projected minutes, so that an absence is priced by who is absent
+        # and not only by how long he would have played. No player is marked
+        # out on the training path, so the numerator differs from the
+        # denominator here only through `part`, exactly as it did before.
+        qi = qual[i]
+        avail_num = (wi * qi).sum()
+        avail_den = (exp_min[i] * qi).sum()
 
         if sw > 0:
             tal = float((wi * gs36f[i]).sum() / sw)
@@ -109,7 +124,8 @@ def _team_season_rollup(cal_games, sub, window, min_exp, rot_w):
             cont_raw[i] = (sub_co.sum() - np.trace(sub_co)) / (k * (k - 1))
         cont_norm = cont_raw[i] / max(i, 1)
 
-        rows.append((cal_games[i], tal, pmw, float(sw / emi) if emi > 0 else np.nan,
+        rows.append((cal_games[i], tal, pmw,
+                     float(avail_num / avail_den) if avail_den > 0 else np.nan,
                      int((wi >= rot_w).sum()), hhi,
                      float(np.sort(shares)[::-1][:5].sum()) if sw > 0 else np.nan,
                      cont_norm, tal_o))

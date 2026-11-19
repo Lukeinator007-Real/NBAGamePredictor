@@ -8,6 +8,12 @@ avoid an entire family of full-season-aggregate lookahead hazards.
 Leakage control: shift(1) inside groupby(personId) sorted by (dt, gameId), so a
 player's rating going into game i uses only games 1..i-1. Shrinkage toward a
 league prior stops a 12-minute career from producing a +130 rating.
+
+The plus-minus rating is TEAM-RELATIVE, not raw. Raw career plus-minus measures
+the teams a player happened to play for at least as much as it measures the
+player. `team_relative_pm` below says what is subtracted, what the subtraction
+rests on, what was measured on the real file, and which part of the stated
+identity does not hold for this dataset.
 """
 from __future__ import annotations
 
@@ -38,6 +44,76 @@ def game_score(d: pd.DataFrame) -> pd.Series:
             + 0.7 * d.blocks
             - 0.4 * d.foulsPersonal
             - d.turnovers)
+
+
+#: Players on court per team at every moment. The constant the identity below
+#: rests on, named rather than spelled inline in a division.
+PLAYERS_ON_COURT = 5.0
+
+#: Minutes in a regulation game. Kept because it is what makes the quantity
+#: below readable as "the margin a full game's work is worth", and because
+#: `docs/HOLDOUT-LEDGER.md` opening 5 named it as the divisor. It is NOT the
+#: divisor any more: `team_relative_pm` says why, and opening 6 records the
+#: correction.
+REGULATION_MINUTES = 48.0
+
+
+def team_relative_pm(d: pd.DataFrame):
+    """(team_margin, pm_rel) for rows carrying gameId, teamId, pm_played, minutes.
+
+    Raw plus-minus is dominated by team context: a good player on a bad team
+    accumulates a bad number, so a career rating built on it re-measures team
+    strength that `D_elo` already carries. This subtracts the team.
+
+    THE IDENTITY IT RESTS ON. Five players are on court at every moment and
+    each is credited with the margin movement during his stint, so within one
+    (gameId, teamId) the player plus-minus figures sum to five times the team
+    margin. The margin is therefore recoverable from the player rows alone,
+    with no extra join:
+
+        M      = sum(pm_played) over (gameId, teamId) / 5
+        pm_rel = pm_played - 5 * M * minutes / S
+
+    where S is that team-game's own total RECORDED minutes. A player who was on
+    the floor for a share `minutes / S` of the team's recorded player-minutes is
+    charged that share of the 5M the team handed out, so the relative figures
+    sum to 5M - 5M = 0 within every team-game, by construction and in fact.
+
+    MEASURED, because both halves are claims about this dataset and not rules
+    of basketball. Over all 74,102 team-games from 1996, M equals the team's
+    real margin from the spine EXACTLY in 94.82 percent of them, mean residual
+    +0.0085 with sd 0.3147, so M is the margin. And the zero-sum residual comes
+    out at mean 7.3e-18, sd 2.0e-15, max absolute 1.8e-14, which is float noise.
+
+    WHY NOT 48, WHICH IS WHAT OPENING 5 SPECIFIED. Charging a player
+    `M * minutes / 48` assumes the team's recorded minutes total 240. They do
+    not. The source truncates numMinutes to whole minutes before season 2024
+    (see `config.MMSS_FIRST_SEASON`), losing about five minutes per team-game,
+    so S has median 235 over 1996 to 2023 against 240 from 2024, and overtime
+    takes it the other way. The residual under that divisor is exactly
+    `M * (5 - S / 48)`, verified to 3.7e-14 over every team-game: mean +0.0063,
+    sd 1.7221, max absolute 16.04, with only 3.52 percent of team-games within
+    1e-9 of zero. Regressed on M it has slope 0.1015, so about 2 percent of the
+    raw team-margin signal survived a transform whose stated purpose was to
+    remove all of it. Opening 6 corrects the divisor against an unchanged
+    specification; `docs/HOLDOUT-LEDGER.md` carries the argument for why that is
+    a correction rather than variant shopping.
+
+    S == 0 is possible and is handled explicitly rather than by a fillna. A
+    team-game with no recorded minutes also has no recorded plus-minus, so M is
+    0 and every pm_rel in it is 0; without the guard the arithmetic would be
+    0 * (0 / 0) and the whole career sum downstream of it would go NaN.
+
+    `tests/test_player_index_pm_relative.py` pins all of it, including the
+    behaviour of the divisor that was replaced.
+    """
+    g = d.groupby(["gameId", "teamId"], sort=False)
+    margin = g["pm_played"].transform("sum") / PLAYERS_ON_COURT
+    team_minutes = g["minutes"].transform("sum").to_numpy(dtype=float)
+    mins = d.minutes.to_numpy(dtype=float)
+    share = np.divide(mins, team_minutes, out=np.zeros_like(mins),
+                      where=team_minutes > 0.0)
+    return margin, d.pm_played - PLAYERS_ON_COURT * margin * share
 
 
 def build_player_index(min_season: int = config.MIN_SEASON_PLAYER,
@@ -101,18 +177,20 @@ def build_player_index(min_season: int = config.MIN_SEASON_PLAYER,
     # Plus-minus only accrues on games actually played.
     m["pm_played"] = m.pm * m.played
 
+    m["team_margin"], m["pm_rel"] = team_relative_pm(m)
+
     # --- Career expanding sums, strictly shifted ---
     m = m.sort_values(["personId", "dt", "gameId"]).reset_index(drop=True)
     g = m.groupby("personId", sort=False)
     m["cum_min"] = g["minutes"].cumsum() - m["minutes"]
     m["cum_gs"] = g["gs"].cumsum() - m["gs"]
-    m["cum_pm"] = g["pm_played"].cumsum() - m["pm_played"]
+    m["cum_pm_rel"] = g["pm_rel"].cumsum() - m["pm_rel"]
     m["career_games"] = g.cumcount()
 
     K = config.SHRINK_MINUTES
     LG = config.LEAGUE_GS36
     m["gs36"] = 36.0 * (m.cum_gs + K * LG / 36.0) / (m.cum_min + K)
-    m["pm36"] = 36.0 * m.cum_pm / (m.cum_min + K)
+    m["pm36"] = 36.0 * m.cum_pm_rel / (m.cum_min + K)
 
     # POST-game ratings: the same quantity INCLUDING this game. Serving cannot
     # use the pre-game rating of a game that has not happened, so both the
@@ -121,7 +199,7 @@ def build_player_index(min_season: int = config.MIN_SEASON_PLAYER,
     # identical (tests/test_train_serve_parity.py) and is also strictly fresher.
     post_min = m.cum_min + m.minutes
     post_gs = m.cum_gs + m.gs
-    post_pm = m.cum_pm + m.pm_played
+    post_pm = m.cum_pm_rel + m.pm_rel
     m["gs36_post"] = 36.0 * (post_gs + K * LG / 36.0) / (post_min + K)
     m["pm36_post"] = 36.0 * post_pm / (post_min + K)
 

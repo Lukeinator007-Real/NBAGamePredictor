@@ -22,6 +22,19 @@ from nba.features.state import PlayerSlot, RosterState
 
 KEYS = ("talent", "pm_weighted", "avail_share", "n_rot", "hhi", "top5_share")
 
+#: The keys the frozen pre-F3 reference below is still a reference FOR.
+#:
+#: `avail_share` left this list in holdout ledger opening 6, when the channel
+#: was redefined from a share of projected MINUTES to a share of projected
+#: RATING-minutes so that missing a star costs more than missing a bench player
+#: on the same minutes. Opening 5 measured that pricing an absence by minutes
+#: alone was what kept the mark-out ordering wrong after the plus-minus channel
+#: had been fixed. Every other key is untouched by that change and must still
+#: be bit-identical, which is what keeps the rest of this file meaningful:
+#: dropping the whole comparison because one key moved is how a guarantee is
+#: lost. `avail_share` has its own pins below.
+LEGACY_IDENTICAL_KEYS = tuple(k for k in KEYS if k != "avail_share")
+
 
 def legacy_aggregates(players, rot_min_weight=10.0) -> dict:
     """The pre-fix implementation, verbatim, as the bit-identity reference.
@@ -89,11 +102,15 @@ def test_replacement_constants_are_sane():
 # --------------------------------------------------------------------------
 
 def test_no_forced_out_is_bit_identical_to_legacy():
-    """THE train/serve guarantee. Exact equality, every key, no tolerance."""
+    """THE train/serve guarantee. Exact equality, no tolerance.
+
+    Every key except `avail_share`, which was redefined in opening 6; see
+    LEGACY_IDENTICAL_KEYS and the quality-weighting tests below.
+    """
     r = roster()
     got, want = r.aggregates(), legacy_aggregates(r.players)
     assert set(got) == set(want) == set(KEYS), "return keys must not change"
-    for k in KEYS:
+    for k in LEGACY_IDENTICAL_KEYS:
         assert got[k] == want[k], f"{k}: {got[k]!r} != legacy {want[k]!r}"
 
 
@@ -110,7 +127,7 @@ def test_no_forced_out_is_bit_identical_on_random_rosters():
             for i in range(n))
         got = RosterState(slots).aggregates(config.ROTATION_MIN_WEIGHT)
         want = legacy_aggregates(slots, config.ROTATION_MIN_WEIGHT)
-        for k in KEYS:
+        for k in LEGACY_IDENTICAL_KEYS:
             a, b = got[k], want[k]
             if isinstance(a, float) and a != a:
                 assert b != b, f"trial {trial} {k}: NaN only on one side"
@@ -129,18 +146,122 @@ def test_matches_the_training_rollup_formula():
     wi = np.array([p.exp_min * p.part for p in r.players])
     gs = np.array([p.gs36 for p in r.players])
     pm = np.array([p.pm36 for p in r.players])
-    emi = np.array([p.exp_min for p in r.players]).sum()
+    em = np.array([p.exp_min for p in r.players])
     sw = wi.sum()
     shares = wi / sw
 
     got = r.aggregates(config.ROTATION_MIN_WEIGHT)
+    qual = np.maximum(gs, 0.0)
     assert got["talent"] == pytest.approx(float((wi * gs).sum() / sw), abs=1e-12)
     assert got["pm_weighted"] == pytest.approx(float((wi * pm).sum() / sw), abs=1e-12)
-    assert got["avail_share"] == pytest.approx(float(sw / emi), abs=1e-12)
+    assert got["avail_share"] == pytest.approx(
+        float((wi * qual).sum() / (em * qual).sum()), abs=1e-12)
     assert got["hhi"] == pytest.approx(float((shares ** 2).sum()), abs=1e-12)
     assert got["top5_share"] == pytest.approx(
         float(np.sort(shares)[::-1][:5].sum()), abs=1e-12)
     assert got["n_rot"] == int((wi >= config.ROTATION_MIN_WEIGHT).sum())
+
+
+# --------------------------------------------------------------------------
+# 1b. Quality-weighted availability (holdout ledger opening 6).
+# --------------------------------------------------------------------------
+
+def _minutes_only_avail(players, forced=()):
+    """What `avail_share` was before opening 6, as the contrast reference."""
+    out = set(forced)
+    num = sum(0.0 if p.person_id in out else p.exp_min * p.part for p in players)
+    den = sum(p.exp_min for p in players)
+    return num / den if den > 0 else float("nan")
+
+
+def test_sitting_a_star_costs_more_than_sitting_a_scrub_on_the_same_minutes():
+    """THE BEHAVIOUR CHANGE. Fails on the minutes-only definition, by design.
+
+    Two slots, identical projected minutes and identical participation, four
+    rating points apart. Under the old definition sitting either one moved
+    `avail_share` by exactly the same amount, which is what made availability
+    price an absence by the clock alone. Opening 5 measured that as the
+    residual blocker in the mark-out ordering, worth 0.0290 log-odds against
+    0.0144 for the plus-minus channel it had just fixed.
+    """
+    slots = (
+        PlayerSlot(1, "star", 30.0, 1.0, 20.0, 2.0),
+        PlayerSlot(2, "scrub", 30.0, 1.0, 8.0, -1.0),
+        PlayerSlot(3, "rest", 20.0, 1.0, 12.0, 0.0),
+    )
+    base = RosterState(slots).aggregates()["avail_share"]
+    out_star = RosterState(tuple(
+        PlayerSlot(*(s.person_id, s.name, s.exp_min, s.part, s.gs36, s.pm36),
+                   is_forced_out=s.person_id == 1) for s in slots)
+    ).aggregates()["avail_share"]
+    out_scrub = RosterState(tuple(
+        PlayerSlot(*(s.person_id, s.name, s.exp_min, s.part, s.gs36, s.pm36),
+                   is_forced_out=s.person_id == 2) for s in slots)
+    ).aggregates()["avail_share"]
+
+    cost_star = base - out_star
+    cost_scrub = base - out_scrub
+    assert cost_star > cost_scrub, (
+        f"sitting the 20.0 player cost {cost_star:.6f} and sitting the 8.0 "
+        f"player cost {cost_scrub:.6f} on identical minutes")
+    # The ratio is the ratio of the ratings, which is the whole definition.
+    assert cost_star / cost_scrub == pytest.approx(20.0 / 8.0, abs=1e-12)
+    # And the old definition could not tell them apart at all.
+    assert (_minutes_only_avail(slots, forced=(1,))
+            == pytest.approx(_minutes_only_avail(slots, forced=(2,)), abs=1e-15))
+
+
+def test_equal_ratings_reduce_exactly_to_the_old_minutes_only_share():
+    """The sanity property: quality weighting generalises, it does not replace.
+
+    With every slot on the same rating the weights cancel and the channel is
+    the minutes-only share it was before, to the bit. A redefinition that could
+    not reproduce its predecessor on the degenerate case would be a different
+    feature wearing the same name.
+    """
+    for rating in (4.87, 8.0, 11.0, 24.53):
+        slots = tuple(
+            PlayerSlot(i, f"P{i}", exp_min=30.0 - 2.0 * i,
+                       part=1.0 - 0.05 * i, gs36=rating, pm36=0.0)
+            for i in range(1, 11))
+        got = RosterState(slots).aggregates()["avail_share"]
+        assert got == pytest.approx(_minutes_only_avail(slots), abs=1e-15), rating
+
+
+def test_availability_stays_a_share_between_zero_and_one():
+    """The feature's range must not move: the model was fitted on [0, 1]."""
+    rng = np.random.default_rng(20261119)
+    for _ in range(300):
+        n = int(rng.integers(1, 16))
+        slots = tuple(
+            PlayerSlot(i, f"P{i}", exp_min=float(rng.uniform(0.6, 38.0)),
+                       part=float(rng.uniform(0.0, 1.0)),
+                       gs36=float(rng.uniform(3.0, 25.0)),
+                       pm36=float(rng.uniform(-9.0, 9.0)))
+            for i in range(n))
+        v = RosterState(slots).aggregates()["avail_share"]
+        assert 0.0 <= v <= 1.0, v
+
+
+def test_a_negative_rating_cannot_make_sitting_a_player_help():
+    """The floor at zero, which is a guard rather than a behaviour.
+
+    No shipped rating is negative (the measured range is 4.23 to 24.53), but an
+    unfloored weight would make sitting a negatively-rated player RAISE his
+    team's availability, which is the non-monotonicity the F3 fix removed from
+    `talent`. It is not being reintroduced on a neighbouring channel.
+    """
+    slots = (
+        PlayerSlot(1, "negative", 25.0, 1.0, -5.0, 0.0),
+        PlayerSlot(2, "normal", 25.0, 1.0, 12.0, 0.0),
+    )
+    assert slots[0].availability_quality == 0.0
+    base = RosterState(slots).aggregates()["avail_share"]
+    sat = RosterState((
+        PlayerSlot(1, "negative", 25.0, 1.0, -5.0, 0.0, is_forced_out=True),
+        slots[1],
+    )).aggregates()["avail_share"]
+    assert sat <= base + TOL, f"sitting a negatively-rated player raised {base} to {sat}"
 
 
 # --------------------------------------------------------------------------
