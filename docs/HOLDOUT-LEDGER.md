@@ -119,9 +119,148 @@ pressure that produced this opening: the round 2 track record could only be buil
 reopening the holdout, which is the tension the chair called the most important thing any
 skeptic surfaced.
 
+### Result: HELD. The holdout was NOT opened.
+
+Hypothesis 2 failed, which the decision rule says vetoes on its own, so the holdout was never
+touched. Verified rather than asserted: neither experiment bundle's `metrics.json` carries a
+holdout block (the keys are `validation`, `validation_elo`, `validation_per_season` only),
+both record `ship_decision: "not assessed"`, and `artifacts/CURRENT` still names
+`20261118T162425Z_c08071d`. Nothing scored a season after 2020.
+
+| Hypothesis | Result |
+|---|---|
+| 1, validation not worse by 2 SE | **HOLDS.** Paired over 8 validation seasons, 9,519 games: mean delta **+0.000267**, SE 0.000196, t +1.358, 95 percent CI [-0.000118, +0.000651]. The module's own verdict is "inside the noise". The 2 SE threshold was 0.000392. Brier and accuracy also inside the noise. |
+| 2, mark-out ordering ranks SGA first | **FAILS.** He moves from third to second, and the gap to the leader closes from +0.0326 to +0.0066 log-odds, but he is not first. |
+| 3, contamination falls from 0.8442 | **HOLDS, better than target.** `corr(pm_weighted, pre-game Elo)` falls **0.8442 to 0.3771** on the published window and 0.8446 to 0.3535 on the holdout-free one. `D_pm`'s standardised coefficient falls 0.1170 to 0.0376 while `D_elo` rises 0.4281 to 0.5023, which is what it should look like if the channel stopped duplicating Elo. |
+
+The prediction written above, that log loss would land inside the noise rather than better
+because `D_elo` already carries team strength, is what happened. That is the one part of
+this entry that came out as designed.
+
+### Two defects in this pre-registration, found by measuring it
+
+Recorded because an entry whose errors are quietly fixed is worth nothing.
+
+**1. The zero-sum property claimed "by construction" is false for this dataset.** The
+identity `sum(pm_played) == 5 * margin` does hold: `M` equals the real margin exactly in
+94.82 percent of 74,102 team-games, mean residual +0.0085. But `pm_rel` does not sum to
+zero. The residual is exactly `M * (5 - S / 48)`, where `S` is the team-game's total
+recorded minutes, verified to a maximum difference of 3.7e-14 over every team-game. It
+vanishes only when `S == 240`, and `S` is not 240: the source truncates minutes to whole
+numbers before season 2024, losing about five minutes per team-game, so the median `S` is
+**235** in every season from 1996 to 2023 and **240** from 2024. The consequence is
+measurable: regressed on `M`, the residual has slope **0.1015** and correlation 0.8168, so
+about **2 percent of the raw team-margin signal survives** a transform whose stated purpose
+was to remove it entirely. Dividing by the team-game's own `S` closes the residual to
+1.97e-15.
+
+So the sentence above claiming the change "removes team quality ENTIRELY rather than
+reducing it" is not what the specified formula does. The formula reduces it by roughly
+98 percent, which is still most of the way, and the measured drop in contamination from
+0.8442 to 0.3771 is real. But the justification overstated the mechanism, and I wrote it.
+
+**2. The acceptance test is confounded by a transient.** In the promoted serving state
+Gilgeous-Alexander carries a participation rate of **0.800**, because he missed one of
+Oklahoma City's previous five games, against 1.000 for both players ranked near him. A
+slot's weight is `exp_min * part` and both the talent and availability channels scale with
+it, so his minute share is 0.1074 against Holmgren's 0.1364 on nearly identical projected
+minutes. Raise only his participation to 1.000 and **he ranks first on both the old and the
+new rating** (0.4970 against 0.4324 before, 0.4988 against 0.4068 after). The criterion
+therefore answers differently depending on which day the snapshot was taken, and as written
+it would have passed a week earlier on the unchanged raw rating. The ordering defect on the
+state actually being served is real, but this test is not a clean instrument for the rating
+alone.
+
+### Why the residual blocker is the thing this entry deliberately excluded
+
+Decomposed by channel, Holmgren still leads Gilgeous-Alexander by 0.0066 log-odds after the
+change: talent favours SGA by 0.0368, plus-minus favours Holmgren by 0.0144, and
+**availability favours Holmgren by 0.0290**. `avail_share` prices an absence by projected
+minutes alone.
+
+That is exactly the quality-weighted availability penalty this entry excluded on the sound
+ground that two changes in one opening makes attribution impossible. The arithmetic is what
+the exclusion cost, and it is a clean result rather than a failure of the method: the
+de-bundling is precisely what makes it possible to say that plus-minus contributed what it
+was supposed to and that availability is what remains.
+
+### Disposition: held, not reverted
+
+The branch stays unmerged and unpromoted rather than being thrown away. On its own terms the
+change measured as correct, and reverting would discard a verified result so that the next
+attempt can spend the same effort reaching the same place. Nothing it produced can reach the
+product by accident: `release.promote` refuses a bundle with no holdout block, so an
+unopened build is structurally unpromotable.
+
+One interaction to re-derive before any second attempt, which this entry did not anticipate.
+It asserts that `REPLACEMENT_PM36 = -2.0` becomes better founded because the new league mean
+is 0. The mean did move toward zero (played-game `pm36_post` since 2020: -0.451 to -0.118),
+but the **scale collapsed**, sd 2.879 to 1.603, so -2.0 moves from the 28.1st percentile to
+the **9.8th**. The constant is materially more punitive on the new scale and it feeds the
+mark-out arithmetic this entry is measured on. It did not decide hypothesis 2, but it must
+be re-derived rather than inherited.
+
+---
+
+## Opening 6, 2026-11-19: the corrected transform, with availability
+
+Written before the work, as opening 5's was, and before any number from it exists.
+
+### What changes relative to opening 5, and why this is not variant shopping
+
+Opening 5 produced a measured result and a measured defect in its own specification. The
+distinction that makes the following legitimate, stated plainly so a reader can judge it:
+
+**The specification is not changing. The implementation is being corrected to meet it.**
+Opening 5 specified a transform that removes team quality from the plus-minus channel. It
+named a divisor of 48 and claimed that achieved it by construction. Measurement showed the
+divisor of 48 leaves about 2 percent of the team-margin signal, and that the team-game's own
+recorded minutes `S` is the divisor that delivers the stated property, closing the residual
+from a standard deviation of 1.72 to 2e-15. Adopting `S` is therefore correcting an
+arithmetic error against an unchanged goal.
+
+What would NOT be legitimate, and is not being done: trying several divisors and keeping the
+one with the best validation log loss. Only one divisor is being tried, it is selected on the
+arithmetic argument alone before any fit, and its validation result will be reported here
+whatever it says, under the same rule.
+
+Two further changes, both consequences of opening 5's measurements rather than new ideas:
+
+1. **The quality-weighted availability penalty is now included.** Opening 5 excluded it to
+   keep attribution clean, and that worked: plus-minus is now known to contribute a 0.0144
+   log-odds move in the right direction and availability a 0.0290 move in the wrong one. With
+   that attribution established, bundling is no longer blind. `avail_share` becomes weighted
+   by each slot's rating rather than by its minutes alone, so that missing a star costs more
+   than missing a bench player on the same minutes. The feature count stays at nine: this
+   redefines an existing channel rather than adding one.
+2. **`REPLACEMENT_PM36` is re-derived on the new scale** rather than inherited, per the note
+   above.
+
+### Pre-registered hypotheses
+
+1. **Validation.** Same rule as before: not worse than the current shipped model by more than
+   two standard errors on the project's own paired per-season test. I again predict inside
+   the noise rather than better, for the same reason, and I note that opening 5 came in at
+   +0.000267 against a 0.000392 threshold, so there is less headroom than it looks.
+2. **The ordering, restated to remove the confound opening 5 exposed.** On a
+   participation-normalised roster, where every slot's participation is set to 1.000 so the
+   measurement is about the ratings rather than about who happened to miss a game last week,
+   marking out each of Oklahoma City's twelve slots must rank Gilgeous-Alexander first. It
+   must also hold on the roster as actually served. Both are required; the normalised one is
+   the statement about the model and the served one is the statement about the product.
+3. **Contamination** stays at or below opening 5's 0.3771.
+4. **The zero-sum residual** is below 1e-9 on every team-game, which is the property opening
+   5 claimed and did not have.
+
+### Decision rule
+
+Unchanged from opening 5, and it keeps its teeth: hypothesis 2 failing vetoes the ship on its
+own, whatever log loss did. If all four hold, the holdout is opened ONCE, the per-game
+predictions are persisted, and the targets are not widened to accommodate the result.
+
 ### Result
 
-Pending. This section is filled in after the run, whatever it says.
+Pending.
 
 ---
 
