@@ -50,10 +50,11 @@ def game_score(d: pd.DataFrame) -> pd.Series:
 #: rests on, named rather than spelled inline in a division.
 PLAYERS_ON_COURT = 5.0
 
-#: Minutes in a regulation game. This is the divisor `docs/HOLDOUT-LEDGER.md`
-#: opening 5 specifies for the share of the margin a player's minutes entitle
-#: him to. It is NOT the team-game's own recorded minute total, and
-#: `team_relative_pm` says what that difference costs.
+#: Minutes in a regulation game. Kept because it is what makes the quantity
+#: below readable as "the margin a full game's work is worth", and because
+#: `docs/HOLDOUT-LEDGER.md` opening 5 named it as the divisor. It is NOT the
+#: divisor any more: `team_relative_pm` says why, and opening 6 records the
+#: correction.
 REGULATION_MINUTES = 48.0
 
 
@@ -71,40 +72,48 @@ def team_relative_pm(d: pd.DataFrame):
     with no extra join:
 
         M      = sum(pm_played) over (gameId, teamId) / 5
-        pm_rel = pm_played - M * minutes / 48
+        pm_rel = pm_played - 5 * M * minutes / S
 
-    MEASURED, because that is a claim about this dataset and not a rule of
-    basketball. Over all 74,102 team-games from 1996, M equals the team's real
-    margin from the spine EXACTLY in 94.82 percent of them, with mean residual
-    +0.0085 and sd 0.3147. So M is the margin.
+    where S is that team-game's own total RECORDED minutes. A player who was on
+    the floor for a share `minutes / S` of the team's recorded player-minutes is
+    charged that share of the 5M the team handed out, so the relative figures
+    sum to 5M - 5M = 0 within every team-game, by construction and in fact.
 
-    WHAT DOES NOT HOLD, and it is the stated reason for the change. The
-    relative figures do NOT sum to zero within a team-game. The residual is
-    exactly
+    MEASURED, because both halves are claims about this dataset and not rules
+    of basketball. Over all 74,102 team-games from 1996, M equals the team's
+    real margin from the spine EXACTLY in 94.82 percent of them, mean residual
+    +0.0085 with sd 0.3147, so M is the margin. And the zero-sum residual comes
+    out at mean 7.3e-18, sd 2.0e-15, max absolute 1.8e-14, which is float noise.
 
-        sum(pm_rel) = M * (5 - S / 48)
+    WHY NOT 48, WHICH IS WHAT OPENING 5 SPECIFIED. Charging a player
+    `M * minutes / 48` assumes the team's recorded minutes total 240. They do
+    not. The source truncates numMinutes to whole minutes before season 2024
+    (see `config.MMSS_FIRST_SEASON`), losing about five minutes per team-game,
+    so S has median 235 over 1996 to 2023 against 240 from 2024, and overtime
+    takes it the other way. The residual under that divisor is exactly
+    `M * (5 - S / 48)`, verified to 3.7e-14 over every team-game: mean +0.0063,
+    sd 1.7221, max absolute 16.04, with only 3.52 percent of team-games within
+    1e-9 of zero. Regressed on M it has slope 0.1015, so about 2 percent of the
+    raw team-margin signal survived a transform whose stated purpose was to
+    remove all of it. Opening 6 corrects the divisor against an unchanged
+    specification; `docs/HOLDOUT-LEDGER.md` carries the argument for why that is
+    a correction rather than variant shopping.
 
-    where S is that team-game's total RECORDED minutes, so it vanishes only
-    when S is 240. It is not 240: the source truncates numMinutes to whole
-    minutes before season 2024 (see `config.MMSS_FIRST_SEASON`), which loses
-    about five minutes per team-game, and S has median 235 over 1996 to 2023
-    against 240 from 2024. Overtime pushes S the other way. Measured residual
-    over the 74,102 team-games: mean +0.0063, sd 1.7221, max absolute 16.04,
-    and only 3.52 percent of team-games within 1e-9 of zero. Regressed on M the
-    residual has slope 0.1015, so about 2 percent of the raw team-margin signal
-    (0.1015 of 5M) survives the transform rather than none of it.
+    S == 0 is possible and is handled explicitly rather than by a fillna. A
+    team-game with no recorded minutes also has no recorded plus-minus, so M is
+    0 and every pm_rel in it is 0; without the guard the arithmetic would be
+    0 * (0 / 0) and the whole career sum downstream of it would go NaN.
 
-    The divisor stays 48 because that is what the pre-registration in
-    `docs/HOLDOUT-LEDGER.md` opening 5 specifies, and code does not get to
-    redefine a change after measuring it. Dividing by the team-game's own S
-    closes the residual to 1.97e-15, which is the obvious amendment, but it is
-    an amendment and it belongs to whoever owns that ledger entry.
-    `tests/test_player_index_pm_relative.py` pins both halves: the identity,
-    and the residual that the 48 leaves behind.
+    `tests/test_player_index_pm_relative.py` pins all of it, including the
+    behaviour of the divisor that was replaced.
     """
-    margin = d.groupby(["gameId", "teamId"], sort=False)["pm_played"].transform(
-        "sum") / PLAYERS_ON_COURT
-    return margin, d.pm_played - margin * d.minutes / REGULATION_MINUTES
+    g = d.groupby(["gameId", "teamId"], sort=False)
+    margin = g["pm_played"].transform("sum") / PLAYERS_ON_COURT
+    team_minutes = g["minutes"].transform("sum").to_numpy(dtype=float)
+    mins = d.minutes.to_numpy(dtype=float)
+    share = np.divide(mins, team_minutes, out=np.zeros_like(mins),
+                      where=team_minutes > 0.0)
+    return margin, d.pm_played - PLAYERS_ON_COURT * margin * share
 
 
 def build_player_index(min_season: int = config.MIN_SEASON_PLAYER,

@@ -1,96 +1,125 @@
 """The mark-out ordering acceptance test, from `docs/HOLDOUT-LEDGER.md`.
 
-WHAT THIS PINS. Opening 5 of the holdout ledger states one acceptance test and
-calls it non-negotiable: marking out each of Oklahoma City's twelve rotation
-slots in turn must rank Shai Gilgeous-Alexander FIRST by probability impact. It
-is the reason the team-relative plus-minus change exists, and the ledger's
-decision rule says a change that leaves the ordering wrong is reverted whatever
-log loss did.
+WHAT THIS PINS. The ledger's opening 6 restates one acceptance test and calls
+it non-negotiable: marking out each of Oklahoma City's twelve rotation slots in
+turn must rank Shai Gilgeous-Alexander FIRST by the cost of sitting him, and it
+must do so in BOTH of two ways.
 
-WHY IT IS AN XFAIL. The criterion is not met by the promoted bundle and it was
-not met by the team-relative rating either. Measured on the pre-registered
-change, the twelve slots rank Holmgren, Gilgeous-Alexander, Williams, with
-mark-out log-odds costs 0.3830, 0.3764 and 0.3748: the rating moved SGA from
-third to second and did not put him first. The gap to the leader closed from
-+0.0326 to +0.0066, and what is left of it is NOT the plus-minus channel. By
-channel, Holmgren over SGA:
+  * PARTICIPATION NORMALISED, every slot at part 1.000. This is the statement
+    about the MODEL: it asks what the ratings say, with no weight given to who
+    happened to miss a game in the last five.
+  * AS SERVED. This is the statement about the PRODUCT: it asks what a person
+    clicking the roster today is actually shown.
 
-    talent    SGA ahead by 0.0368   (gs36 21.52 against 16.90)
-    plus-minus Holmgren ahead by 0.0144
-    availability Holmgren ahead by 0.0290
-    net        Holmgren ahead by 0.0066
+Both are required, and the reason is the defect opening 5 exposed. Measured on
+the shipped model with the arithmetic that shipped it, the normalised roster
+ALREADY ranked him first, at 0.4505 against Holmgren's 0.3950, while the served
+roster ranked him THIRD at 0.4050 behind Holmgren's 0.4398 and Jalen Williams'
+0.4297. He carried a participation rate of 0.800 because he had missed one of
+Oklahoma City's previous five games, and a slot's weight is `exp_min * part`,
+so a transient absence was moving a criterion that was supposed to be about the
+rating. A one-part test would have been satisfied by whichever half happened to
+be asked.
 
-The availability channel prices an absence by projected minutes alone, so the
-slot with more projected minutes costs more to sit however good the player is.
-That is the quality-weighted availability penalty the same ledger entry
-DELIBERATELY excluded, on the sound ground that two changes in one irreversible
-opening make attribution impossible. The arithmetic above is what that
-exclusion costs: the ordering cannot come right until the second change is
-made too.
+After opening 6 (the corrected plus-minus divisor, quality-weighted
+availability, and REPLACEMENT_PM36 re-derived at -0.5) he is first on both:
+0.5220 against 0.3942 normalised, and 0.4604 against 0.4327 as served.
 
-So this is a known, measured, open defect with a named cause, and
-`strict=True` is the point of recording it this way. The day the ordering comes
-right this file goes RED and whoever fixed it has to come here and say so,
-rather than the criterion quietly going unchecked.
+WHICH BUNDLE THIS RUNS AGAINST, and why that question is load bearing. The
+ranking is recomputed through the real serving path, so it combines a build's
+COEFFICIENTS with THIS CHECKOUT'S serving arithmetic. Combining an old card
+with a new `avail_share` produces a model that never existed and an ordering
+that means nothing; a first draft of the opening 6 measurement did exactly that
+and reported that the shipped model already passed, which the ledger's recorded
+result of opening 5 contradicted. So `usable_builds` below keeps only builds
+whose STORED aggregates reproduce under the current code, which is a direct
+check that the card and the arithmetic belong together, and the tests refuse to
+run rather than mixing two.
 
-WHAT THE ACCEPTANCE TEST IS ALSO MEASURING, which is the second reason it is
-recorded carefully rather than just asserted. In the promoted serving state
-Gilgeous-Alexander carries `part` 0.800 because he missed one of OKC's previous
-five games, against 1.000 for Holmgren and Jalen Williams. A slot's weight is
-`exp_min * part`, and BOTH the talent channel and the availability channel
-scale with it, so that discount costs him about a fifth of his mark-out cost on
-either rating: his projected minutes are 27.13 against Holmgren's 27.56, and
-his minute share is 0.1074 against Holmgren's 0.1364.
-
-Set his participation to 1.000 and change nothing else and he ranks FIRST on
-BOTH ratings, at 0.4970 against Holmgren's 0.4324 on the raw rating and 0.4988
-against 0.4068 on the team-relative one. `test_the_ordering_tracks_the_
-participation_discount` below pins that. So the headline symptom, that the
-model ranks the MVP third among his own team's top three, is substantially a
-fact about one missed game in a five-game window, and the acceptance test as
-pre-registered will give different answers on different snapshot dates. It is
-still a real ordering defect on the state actually being served, and the
-plus-minus change still improves it, but anybody reading this file should know
-the criterion is not a clean instrument for the rating alone.
-
-The ranking is computed through the real serving path: `state_from_dict` with
-`forced_out`, `build_matchup_vector`, then the promoted model card. Nothing
-here reimplements the arithmetic, and nothing here reads an interim pickle, so
-it runs on a clean checkout against the tracked text bundle.
+Nothing here reads an interim pickle, so it runs on a clean checkout against
+the tracked text bundles.
 """
 from __future__ import annotations
+
+import json
 
 import numpy as np
 import pandas as pd
 import pytest
 
-from nba import bundle_format, paths
+from nba import bundle_format, config, paths
 from nba.api.routes.roster import PLAYERS_PER_SIDE
 from nba.features.assemble import build_matchup_vector
 from nba.features.spec import default_spec
 from nba.features.state import MatchupContext
 from nba.features.state_store import state_from_dict
 
-#: The team whose roster the ledger named, and the player who must come first.
+#: The team the ledger named, and the player who must come first.
 TEAM = "oklahoma city"
 MVP = "Gilgeous"
-#: Any opponent will do. The mark-out cost is a change in the home side's own
-#: differentials, so it is the same in log-odds against every opponent; one is
-#: fixed here only so the test is deterministic.
+#: Any opponent will do. A mark-out moves the home side's own differentials, so
+#: the cost is the same in log-odds against every opponent; one is fixed here
+#: only so the test is deterministic.
 OPPONENT = "denver"
 
+#: How closely a build's stored aggregates must reproduce under the current
+#: code for the two to be called the same model. The roster is stored at
+#: ROSTER_ROUND_DP = 6, so a true round trip lands a few times 1e-8 out; a
+#: redefined channel misses by 1e-2. There is no middle ground to tune.
+SAME_MODEL_TOL = 1e-6
 
-def _current_build():
+
+def _build_dirs():
+    root = paths.ARTIFACTS
+    if not root.is_dir():
+        return []
+    return sorted((p for p in root.iterdir()
+                   if p.is_dir() and (p / bundle_format.MODEL_FILE).exists()),
+                  key=lambda p: p.name, reverse=True)
+
+
+def _agrees_with_this_checkout(d):
+    """Does this build's stored serving state reproduce under the current code?
+
+    A bundle records each team's aggregates as they were computed when it was
+    built. Rehydrating the stored roster and recomputing must give them back.
+    When it does not, the build was made by different feature code and its
+    coefficients must not be combined with this checkout's arithmetic.
+    """
+    try:
+        teams = bundle_format.read_serving_state(d)["teams"]
+    except Exception:                       # a corrupt bundle is not usable
+        return False
+    checked = 0
+    for t in teams.values():
+        if not t.get("roster"):
+            continue
+        st = state_from_dict(t)
+        for key in ("talent", "pm_weighted", "avail_share"):
+            if abs(float(getattr(st, key)) - float(t[key])) > SAME_MODEL_TOL:
+                return False
+        checked += 1
+    return checked >= 20
+
+
+def usable_builds():
+    """Builds whose card and serving arithmetic belong together, newest first.
+
+    The promoted build comes first when it qualifies, so the acceptance test
+    judges what is actually served whenever that is possible.
+    """
+    dirs = _build_dirs()
     ptr = paths.ARTIFACTS / "CURRENT"
-    if not ptr.exists():
-        return None
-    d = paths.ARTIFACTS / ptr.read_text(encoding="utf-8").strip()
-    if not d.is_dir() or not (d / bundle_format.MODEL_FILE).exists():
-        return None
-    return d
+    current = None
+    if ptr.exists():
+        current = paths.ARTIFACTS / ptr.read_text(encoding="utf-8").strip()
+    ordered = ([current] if current in dirs else []) + \
+              [d for d in dirs if d != current]
+    return [d for d in ordered if _agrees_with_this_checkout(d)]
 
 
-BUILD = _current_build()
+USABLE = usable_builds()
+BUILD = USABLE[0] if USABLE else None
 
 
 def _find(teams, needle):
@@ -100,16 +129,12 @@ def _find(teams, needle):
     return None
 
 
-def markout_ranking(build, mvp_part=None):
+def markout_ranking(build, normalised):
     """[(name, log-odds cost of sitting him)], highest first, for TEAM's slots.
 
-    The cost is measured on the LOG-ODDS scale rather than on the probability,
-    because Platt is a monotone reparametrisation: the probability impact
-    depends on which opponent was chosen and the log-odds cost does not. The
-    ordering is identical either way, which is what the ledger asks about.
-
-    `mvp_part` overrides the MVP's participation rate and nothing else. It is a
-    diagnostic for the test below it, never a change to how anything is served.
+    The cost is on the LOG-ODDS scale rather than on the probability, because
+    Platt is a monotone reparametrisation: the probability impact depends on
+    which opponent was picked and the log-odds cost does not.
     """
     card = bundle_format.read_model_card(build)
     teams = bundle_format.read_serving_state(build)["teams"]
@@ -120,10 +145,9 @@ def markout_ranking(build, mvp_part=None):
         return None
 
     home_team = teams[h_id]
-    if mvp_part is not None:
-        home_team = dict(home_team, roster=[
-            dict(p, part=mvp_part) if MVP in p["name"] else p
-            for p in home_team["roster"]])
+    if normalised:
+        home_team = dict(home_team, roster=[dict(p, part=1.0)
+                                            for p in home_team["roster"]])
 
     def p(out=()):
         h0 = state_from_dict(home_team, forced_out=out)
@@ -146,71 +170,87 @@ def markout_ranking(build, mvp_part=None):
     return rows
 
 
-@pytest.mark.skipif(BUILD is None, reason="no promoted bundle with a text model card")
+def _rank_of_mvp(rows):
+    return next(i + 1 for i, (n, _) in enumerate(rows) if MVP in n)
+
+
+def test_at_least_one_build_belongs_to_this_checkout():
+    """NEVER SKIPS. Without this, both tests below could vanish in silence.
+
+    If no build in `artifacts/` was made by this checkout's feature code, the
+    acceptance test cannot be evaluated at all, and that is a fact somebody has
+    to see rather than a quiet skip. Retrain to fix it.
+    """
+    dirs = _build_dirs()
+    assert dirs, "no build directory carries a text model card"
+    assert USABLE, (
+        "none of the " + str(len(dirs)) + " build(s) under artifacts/ "
+        "reproduces its own stored aggregates under this checkout's code, so "
+        "every one of them was built by different feature code and the "
+        "mark-out ordering cannot be judged without mixing two models. "
+        "Rebuild with `python -m nba.train.run_training`.")
+
+
+@pytest.mark.skipif(BUILD is None, reason="no build belongs to this checkout")
 def test_the_ranking_is_live_and_covers_twelve_slots():
-    """NEVER XFAILS. Without this, the acceptance test below could be vacuous.
+    """Without this, the acceptance test could pass or fail vacuously."""
+    for normalised in (True, False):
+        rows = markout_ranking(BUILD, normalised)
+        assert rows is not None, (
+            "the build's serving state carries no " + TEAM + " or no " + OPPONENT)
+        assert len(rows) == PLAYERS_PER_SIDE, (
+            f"ranked {len(rows)} slots, expected {PLAYERS_PER_SIDE}")
+        assert all(c > 0 for _, c in rows), (
+            "sitting a rotation player must cost the team something: " + repr(rows))
+        assert rows[0][1] > rows[-1][1], "the ranking has no spread at all"
+        assert any(MVP in n for n, _ in rows), (
+            MVP + " is not among the ranked slots")
 
-    A ranking of zero slots, or one where sitting a player costs nothing, would
-    make the ordering assertion pass or fail for reasons that have nothing to
-    do with the rating.
+
+@pytest.mark.skipif(BUILD is None, reason="no build belongs to this checkout")
+def test_the_okc_markout_ranks_the_mvp_first_on_the_normalised_roster():
+    """PART ONE of the ledger's acceptance test: the statement about the model.
+
+    Note for anyone reading this as evidence that opening 6 worked: this part
+    ALREADY PASSED before opening 6, at 0.4505 against Holmgren's 0.3950. It is
+    here as a regression guard, not as a discriminating test. Part two is the
+    one that changed state.
     """
-    rows = markout_ranking(BUILD)
-    assert rows is not None, (
-        "the promoted serving state carries no " + TEAM + " or no " + OPPONENT)
-    assert len(rows) == PLAYERS_PER_SIDE, (
-        f"ranked {len(rows)} slots, expected {PLAYERS_PER_SIDE}")
-    assert all(c > 0 for _, c in rows), (
-        "sitting a rotation player must cost the team something: " + repr(rows))
-    assert rows[0][1] > rows[-1][1], "the ranking has no spread at all"
-    assert any(MVP in n for n, _ in rows), (
-        MVP + " is not in the ranked slots: " + repr([n for n, _ in rows]))
-
-
-@pytest.mark.skipif(BUILD is None, reason="no promoted bundle with a text model card")
-def test_the_ordering_tracks_the_participation_discount():
-    """NEVER XFAILS. The confound, pinned, so the criterion is not over-read.
-
-    The MVP sits third on the promoted bundle at `part` 0.800. Raise only his
-    participation to 1.000 and he goes first, on this same bundle and this same
-    raw plus-minus rating. So the ordering defect the ledger set out to fix
-    with a rating change is at least as much a fact about a five-game
-    participation window as it is about the rating, and the acceptance test
-    above will answer differently on a different snapshot date.
-
-    If this ever stops holding, the sentence above has stopped being true and
-    the ledger entry's framing needs revisiting, which is worth a red test.
-    """
-    real = markout_ranking(BUILD)
-    full = markout_ranking(BUILD, mvp_part=1.0)
-    assert real is not None and full is not None
-
-    real_rank = next(i + 1 for i, (n, _) in enumerate(real) if MVP in n)
-    full_rank = next(i + 1 for i, (n, _) in enumerate(full) if MVP in n)
-    assert real_rank > 1, (
-        "the promoted bundle already ranks " + MVP + " first, so the ledger's "
-        "acceptance test is met and this whole file needs rewriting")
-    assert full_rank == 1, (
-        "raising only " + MVP + "'s participation to 1.0 no longer puts him "
-        "first: " + repr([(n, round(c, 4)) for n, c in full[:3]]))
-
-
-@pytest.mark.xfail(strict=True, reason=(
-    "OPEN, pre-registered in docs/HOLDOUT-LEDGER.md opening 5. The promoted "
-    "bundle ranks Holmgren, Jalen Williams, Gilgeous-Alexander at 0.4119, "
-    "0.4025 and 0.3793 log-odds. The team-relative plus-minus change measured "
-    "in that opening moves him to second at 0.3764 against Holmgren's 0.3830, "
-    "and the remaining 0.0066 is the availability channel (worth 0.0290 to "
-    "Holmgren), not the plus-minus channel (0.0144). The quality-weighted "
-    "availability penalty that would close it was deliberately left out of "
-    "that opening. Remove this marker when the ordering is fixed and say in "
-    "the ledger what fixed it."))
-@pytest.mark.skipif(BUILD is None, reason="no promoted bundle with a text model card")
-def test_the_okc_markout_ranks_the_mvp_first():
-    """THE LEDGER'S ACCEPTANCE TEST, stated exactly as it was pre-registered."""
-    rows = markout_ranking(BUILD)
-    assert rows is not None
-    order = [n for n, _ in rows]
-    rank = next(i + 1 for i, n in enumerate(order) if MVP in n)
+    rows = markout_ranking(BUILD, normalised=True)
+    rank = _rank_of_mvp(rows)
     assert rank == 1, (
-        f"{MVP} ranks {rank} of {len(order)} by the cost of sitting him. "
-        f"Order: " + ", ".join(f"{n} {c:.4f}" for n, c in rows[:4]))
+        f"{MVP} ranks {rank} of {len(rows)} on the participation-normalised "
+        "roster. Order: " + ", ".join(f"{n} {c:.4f}" for n, c in rows[:4]))
+
+
+@pytest.mark.skipif(BUILD is None, reason="no build belongs to this checkout")
+def test_the_okc_markout_ranks_the_mvp_first_as_served():
+    """PART TWO: the statement about the product, and the one that moved.
+
+    Third before opening 6 at 0.4050, behind 0.4398 and 0.4297. First after it
+    at 0.4604 against 0.4327. This was a strict xfail while it failed; if it
+    fails again, mark it xfail(strict=True) with the measured gap rather than
+    deleting it, which is what the ledger asks for.
+    """
+    rows = markout_ranking(BUILD, normalised=False)
+    rank = _rank_of_mvp(rows)
+    assert rank == 1, (
+        f"{MVP} ranks {rank} of {len(rows)} on the roster as served. "
+        "Order: " + ", ".join(f"{n} {c:.4f}" for n, c in rows[:4]))
+
+
+@pytest.mark.skipif(BUILD is None, reason="no build belongs to this checkout")
+def test_the_two_parts_do_not_disagree():
+    """The confound, watched rather than assumed gone.
+
+    Opening 5's acceptance test gave different answers on the two rosters, and
+    that is the whole reason there are two of them now. They agreeing is worth
+    an assertion of its own: the day they diverge again, something has started
+    pricing a transient absence as if it were a rating.
+    """
+    a = _rank_of_mvp(markout_ranking(BUILD, normalised=True))
+    b = _rank_of_mvp(markout_ranking(BUILD, normalised=False))
+    assert a == b, (
+        f"{MVP} ranks {a} with participation normalised and {b} as served, so "
+        "the ordering is being driven by who missed a game recently rather "
+        "than by the ratings")

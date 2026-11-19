@@ -1,28 +1,29 @@
-"""Team-relative plus-minus: the identity, and the residual the 48 leaves.
+"""Team-relative plus-minus: the identity, and the zero-sum property.
 
 `docs/HOLDOUT-LEDGER.md` opening 5 replaced RAW career plus-minus with a
 team-relative figure, on the argument that the player plus-minus rows of one
 team-game sum to five times the team margin, so the margin can be subtracted
-without a join. Two separate claims live in that sentence and they do not have
-the same status on this dataset:
+without a join. Two separate claims live in that sentence:
 
-  * the SUM claim is true. It is pinned below on hand-built rows, and it was
-    measured on the real file: M equals the team's margin from the spine
-    exactly in 94.82 percent of the 74,102 team-games from 1996.
+  * the SUM claim. True. Pinned below on hand-built rows, and measured on the
+    real file: M equals the team's margin from the spine exactly in 94.82
+    percent of the 74,102 team-games from 1996.
 
-  * the ZERO-SUM claim, that the relative figures cancel within a team-game, is
-    FALSE here, and the ledger asserts it "by construction". The residual is
-    exactly `M * (5 - S / 48)` for a team-game whose recorded minutes total S,
-    so it is zero only at S = 240. Recorded minutes have median 235 before
-    season 2024 because the source truncates numMinutes to whole minutes, and
-    overtime takes S the other way. Measured over the real file: residual mean
-    +0.0063, sd 1.7221, max absolute 16.04, and 3.52 percent of team-games
-    within 1e-9 of zero.
+  * the ZERO-SUM claim, that the relative figures cancel within a team-game.
+    True of the transform, but NOT of the divisor opening 5 specified. With a
+    constant 48 the residual is exactly `M * (5 - S / 48)` for a team-game
+    recording S player-minutes, so it is zero only at S = 240, and S is 240 in
+    3.5 percent of team-games: the source truncates numMinutes to whole minutes
+    before season 2024, giving a median of 235, and overtime takes it the other
+    way. Measured under that divisor: residual sd 1.7221, max absolute 16.04,
+    correlated 0.8168 with the margin.
 
-The second bullet is a finding, not a bug to be papered over, so it is pinned
-here as an exact arithmetic law rather than left as a surprise. If somebody
-amends the ledger to divide by the team-game's own minute total, the law test
-below is the one that has to change, and it will say why.
+Opening 6 corrects the divisor to the team-game's own S, which delivers the
+property the specification asked for: measured residual max absolute 2.7e-14
+over all 74,102 team-games, and the regression of the residual on the margin
+has slope 6.4e-18. The tests below pin the corrected behaviour AND what the
+replaced divisor did, because an entry whose errors are quietly dropped teaches
+the next reader nothing.
 
 Nothing here reads a data file. Every frame is built in the test.
 """
@@ -122,37 +123,42 @@ def test_two_teams_in_one_game_are_relativised_separately():
 
 
 # --------------------------------------------------------------------------
-# The residual the fixed 48-minute divisor leaves behind.
+# Zero-sum, which is the property the divisor was corrected to deliver.
 # --------------------------------------------------------------------------
 
-def test_the_zero_sum_residual_is_exactly_the_margin_times_the_minute_shortfall():
-    """PINS THE MEASURED DEFECT as an exact law rather than a surprise.
+#: Minute totals that break the 240 assumption, with why each one is real.
+AWKWARD_TEAM_GAMES = (
+    ([47, 47, 47, 47, 47], [12, 12, 12, 12, 12], "S = 235, whole-minute truncation"),
+    ([48, 48, 48, 48, 48, 5, 5], [9, 9, 9, 9, 9, 3, 3], "S = 250"),
+    ([30, 25, 40, 44, 48, 36, 12], [4, -3, 9, 1, 7, -6, 2], "S = 235, ragged"),
+    ([53, 53, 53, 53, 53], [7, 7, 7, 7, 7], "S = 265, one overtime"),
+    ([48.6, 47.4, 50.2, 46.1, 47.7], [3, -5, 11, 0, 2], "S = 240, second accurate"),
+)
 
-    sum(pm_rel) == M * (5 - S / 48). The ledger says the decomposition is
-    "zero-sum within a team-game by construction"; it is zero-sum only when the
-    recorded minutes total exactly 240, and on this dataset they usually do
-    not.
+
+def test_the_relative_figures_sum_to_zero_whatever_the_minute_total_is():
+    """HYPOTHESIS 4, as a unit law. The whole point of the corrected divisor.
+
+    Opening 5 divided by a constant 48, which assumes every team-game records
+    240 player-minutes. Measured on the real file they record a median of 235
+    before season 2024 and more than 240 whenever there is overtime, and the
+    residual that left was `M * (5 - S / 48)`, with sd 1.72 and a maximum of
+    16.04 over the 74,102 team-games. Dividing by the team-game's own S instead
+    is zero-sum by construction and measures at a maximum absolute residual of
+    2.7e-14 over the same team-games.
     """
-    for mins, pm in (
-            ([47, 47, 47, 47, 47], [12, 12, 12, 12, 12]),      # S = 235, truncation
-            ([48, 48, 48, 48, 48, 5, 5], [9, 9, 9, 9, 9, 3, 3]),   # S = 250
-            ([30, 25, 40, 44, 48, 36, 12], [4, -3, 9, 1, 7, -6, 2]),
-    ):
+    for mins, pm, why in AWKWARD_TEAM_GAMES:
         d = _team_game(mins, pm)
-        S = float(d.minutes.sum())
-        M = float(d.pm_played.sum()) / pi.PLAYERS_ON_COURT
-        want = M * (pi.PLAYERS_ON_COURT - S / pi.REGULATION_MINUTES)
         got = float(_residual(d).iloc[0])
-        assert got == pytest.approx(want, abs=1e-12), (
-            f"minutes {mins}: residual {got!r} against the law's {want!r}")
+        assert got == pytest.approx(0.0, abs=1e-12), f"{why}: residual {got!r}"
 
 
-def test_whole_minute_truncation_is_what_breaks_the_zero_sum_property():
-    """The cause, isolated: the same game, recorded two ways.
+def test_whole_minute_truncation_no_longer_breaks_the_zero_sum_property():
+    """The cause that used to break it, isolated, now closing on both recordings.
 
-    Every player's minutes truncated down by under a minute is enough. That is
-    what `config.MMSS_FIRST_SEASON` documents happening to every season before
-    2024, and it is why the measured residual has sd 1.72 rather than 0.
+    The same game recorded two ways: exact minutes totalling 240, and the same
+    minutes truncated to whole numbers totalling 237. Under the 48 divisor the
+    second left a residual of 0.75; under the team-game's own total both close.
     """
     exact = _team_game([47.6, 47.6, 47.6, 47.6, 49.6], [12] * 5)
     assert float(exact.minutes.sum()) == pytest.approx(240.0, abs=1e-9)
@@ -160,27 +166,57 @@ def test_whole_minute_truncation_is_what_breaks_the_zero_sum_property():
 
     truncated = _team_game([47, 47, 47, 47, 49], [12] * 5)
     assert float(truncated.minutes.sum()) == 237.0
-    resid = float(_residual(truncated).iloc[0])
-    assert abs(resid) > 0.1, (
-        "truncating the same minutes to whole numbers must break the property, "
-        "otherwise this test is not watching what it claims to watch")
-    assert resid == pytest.approx(12.0 * (5.0 - 237.0 / 48.0), abs=1e-12)
+    assert float(_residual(truncated).iloc[0]) == pytest.approx(0.0, abs=1e-12)
+
+    # And what the replaced divisor would have left on that same frame, so the
+    # contrast is checked rather than remembered.
+    old = (truncated.pm_played
+           - 12.0 * truncated.minutes / pi.REGULATION_MINUTES)
+    assert float(old.sum()) == pytest.approx(
+        12.0 * (pi.PLAYERS_ON_COURT - 237.0 / pi.REGULATION_MINUTES), abs=1e-12)
+    assert abs(float(old.sum())) > 0.1
 
 
-def test_a_losing_team_keeps_the_residual_with_the_opposite_sign():
-    """The residual is proportional to M, which is why it is team quality.
+def test_the_divisor_that_was_replaced_left_a_residual_proportional_to_the_margin():
+    """The record of what was corrected, kept as arithmetic rather than prose.
 
-    This is the measured consequence worth remembering: the residual correlates
-    0.8168 with the team margin on the real file and regresses on it at slope
-    0.1015, so roughly 2 percent of the raw team-margin signal survives a
-    transform whose stated purpose is to remove it ENTIRELY.
+    Under the 48 divisor the leftover was `M * (5 - S / 48)`, so it carried the
+    sign and the size of the team's margin. Measured on the real file it
+    correlated 0.8168 with M and regressed on it at slope 0.1015, which is why
+    about 2 percent of the raw team-margin signal survived a transform whose
+    stated purpose was to remove all of it. Under the corrected divisor the
+    same regression has slope 6.4e-18.
     """
-    win = _team_game([47] * 5, [12] * 5)
-    loss = _team_game([47] * 5, [-12] * 5)
-    a = float(_residual(win).iloc[0])
-    b = float(_residual(loss).iloc[0])
-    assert a > 0 and b < 0
-    assert a == pytest.approx(-b, abs=1e-12)
+    for sign in (+1.0, -1.0):
+        d = _team_game([47] * 5, [sign * 12] * 5)
+        S = float(d.minutes.sum())
+        M = float(d.pm_played.sum()) / pi.PLAYERS_ON_COURT
+        old = float((d.pm_played - M * d.minutes / pi.REGULATION_MINUTES).sum())
+        assert old == pytest.approx(
+            M * (pi.PLAYERS_ON_COURT - S / pi.REGULATION_MINUTES), abs=1e-12)
+        assert old * sign > 0, "the old residual took the sign of the margin"
+        assert float(_residual(d).iloc[0]) == pytest.approx(0.0, abs=1e-12)
+
+
+def test_a_team_game_with_no_recorded_minutes_is_zero_rather_than_nan():
+    """The S == 0 guard, which is reachable: 2 real team-games, 37 player rows.
+
+    Without it the arithmetic is 0 * (0 / 0) and every career sum downstream of
+    such a row goes NaN, which would be a silent hole in 2,868 players' ratings
+    rather than a visible failure.
+    """
+    d = _team_game([0, 0, 0, 0, 0], [0, 0, 0, 0, 0])
+    margin, rel = pi.team_relative_pm(d)
+    assert not rel.isna().any(), "S == 0 produced NaN"
+    assert float(rel.abs().max()) == 0.0
+    assert float(margin.abs().max()) == 0.0
+
+    # A team-game with no minutes must not poison a normal one beside it.
+    both = pd.concat([d, _team_game([48] * 5, [10] * 5, game="0022300002")],
+                     ignore_index=True)
+    _, rel2 = pi.team_relative_pm(both)
+    assert not rel2.isna().any()
+    assert float(rel2.abs().max()) == pytest.approx(0.0, abs=1e-12)
 
 
 def test_the_career_rating_itself_is_team_relative_end_to_end():
@@ -284,18 +320,20 @@ def test_a_player_who_beats_his_own_team_still_rates_above_zero():
     assert float(d[d.personId == 0].pm_rel.mean()) == pytest.approx(-4.0, abs=1e-12)
 
 
-def test_dividing_by_the_teams_own_minutes_would_close_the_residual():
-    """The amendment, measured but NOT applied. See the ledger note.
+def test_the_two_divisors_agree_exactly_when_the_minutes_really_do_total_240():
+    """Why this is a correction and not a different transform.
 
-    Kept as a test so the claim in `team_relative_pm`'s docstring is checked
-    rather than asserted: it is the arithmetic a future ledger entry would
-    adopt, and this says what it buys.
+    The corrected divisor is not a new idea about what to subtract. It is the
+    same quantity, computed without the 240-minute assumption, so on any
+    team-game where that assumption happens to be true the two are identical to
+    the bit. Every difference between opening 5 and opening 6 on this channel
+    is therefore attributable to team-games whose recorded minutes are not 240,
+    which is 96.5 percent of them.
     """
-    d = _team_game([30, 25, 40, 44, 48, 36, 12], [4, -3, 9, 1, 7, -6, 2])
-    S = float(d.minutes.sum())
+    d = _team_game([48] * 5, [5, -2, 9, 0, 8])
+    assert float(d.minutes.sum()) == 240.0
     M = float(d.pm_played.sum()) / pi.PLAYERS_ON_COURT
-    amended = d.pm_played - pi.PLAYERS_ON_COURT * M * d.minutes / S
-    assert float(amended.sum()) == pytest.approx(0.0, abs=1e-12)
-    assert abs(float(_residual(d).iloc[0])) > 1e-6, (
-        "the shipped divisor must still leave a residual on this frame, or the "
-        "contrast this test draws is vacuous")
+    old = d.pm_played - M * d.minutes / pi.REGULATION_MINUTES
+    _, new = pi.team_relative_pm(d)
+    assert list(new.to_numpy()) == list(old.to_numpy()), (
+        "the two divisors must agree exactly at S = 240")

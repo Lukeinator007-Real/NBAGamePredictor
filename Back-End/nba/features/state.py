@@ -60,6 +60,39 @@ class PlayerSlot:
             return self.pm36
         return min(config.REPLACEMENT_PM36, self.pm36)
 
+    @property
+    def availability_quality(self) -> float:
+        """How much of the team's availability this slot's minutes are worth.
+
+        `avail_share` used to price an absence by PROJECTED MINUTES ALONE, so
+        two players on the same minutes cost their team the same amount by
+        being out however far apart they were as players. Measured on the
+        shipped state, that was the single largest channel for 9 of Oklahoma
+        City's 12 slots, and it was what kept the mark-out ordering wrong after
+        the plus-minus channel had been fixed: Holmgren led Gilgeous-Alexander
+        by 0.0290 log-odds on availability against 0.0144 on plus-minus, on
+        projected minutes of 27.56 against 27.13.
+
+        So the channel is weighted by each slot's rating. Three choices in
+        that sentence, all deliberate:
+
+        * THE RATING IS `gs36`, the one `talent` already uses. Inventing a
+          second notion of player quality here would mean two channels could
+          disagree about who the good players are, and nothing would say which
+          was right.
+        * IT IS `gs36` AND NOT `effective_gs36`. A mark-out must move this
+          channel through the availability weight only. If the rating fell too
+          the absence would be counted twice, once as missing minutes and again
+          as worse minutes, and `talent` is already the channel that carries
+          the second one.
+        * IT IS FLOORED AT ZERO. A negative rating would make sitting that
+          player RAISE his team's availability, which is the non-monotonicity
+          the F3 fix removed from `talent` and it is not being reintroduced
+          here. No shipped rating is negative (the measured range is 4.23 to
+          24.53), so the floor is a guard rather than a behaviour.
+        """
+        return self.gs36 if self.gs36 > 0.0 else 0.0
+
 
 @dataclass(frozen=True)
 class RosterState:
@@ -86,8 +119,12 @@ class RosterState:
           share * (rating - replacement), so ordering by projected minutes and
           rating is preserved.
         * avail_share keeps the availability-only weight sum, so it is still the
-          channel that carries "this team is missing people" -- unchanged, to the
-          bit, from before this fix.
+          channel that carries "this team is missing people". It is now
+          QUALITY WEIGHTED: the numerator and the denominator are both weighted
+          by `PlayerSlot.availability_quality`, so missing a star costs more
+          than missing a bench player on the same minutes. With every slot on
+          the same rating it reduces exactly to the minutes-only share it used
+          to be, which is the sanity property, and it still lies in [0, 1].
         * n_rot / hhi / top5_share describe the MINUTES distribution, which is
           conserved, so they no longer move on a mark-out. That also removes the
           old non-monotonic hhi excursion (0.689 -> 0.500 at 10 of 12 out) and
@@ -105,9 +142,14 @@ class RosterState:
         """
         ws = [p.nominal_weight for p in self.players]
         ws_avail = [p.weight for p in self.players]
+        qs = [p.availability_quality for p in self.players]
         sw = sum(ws)
-        sw_avail = sum(ws_avail)
-        exp_total = sum(p.exp_min for p in self.players)
+        # Quality-weighted availability. The denominator carries the team's
+        # whole projected rating-minutes and does not shrink on a mark-out, for
+        # the same reason the talent denominator does not: the minutes are
+        # still played, by somebody.
+        avail_num = sum(w * q for w, q in zip(ws_avail, qs))
+        avail_den = sum(p.exp_min * q for p, q in zip(self.players, qs))
         if sw <= 0:
             return {"talent": float("nan"), "pm_weighted": float("nan"),
                     "avail_share": float("nan"), "n_rot": 0,
@@ -116,7 +158,7 @@ class RosterState:
         return {
             "talent": sum(w * p.effective_gs36 for w, p in zip(ws, self.players)) / sw,
             "pm_weighted": sum(w * p.effective_pm36 for w, p in zip(ws, self.players)) / sw,
-            "avail_share": sw_avail / exp_total if exp_total > 0 else float("nan"),
+            "avail_share": avail_num / avail_den if avail_den > 0 else float("nan"),
             "n_rot": sum(1 for w in ws if w >= rot_min_weight),
             "hhi": sum(s * s for s in shares),
             "top5_share": sum(shares[:5]),
