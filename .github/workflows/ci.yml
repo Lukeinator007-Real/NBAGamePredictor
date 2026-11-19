@@ -83,7 +83,7 @@ jobs:
       # pickles): 881 of 906 collected tests executed, with the 25 skips gated
       # on the interim pickles, the experiments' interim path and the raw CSVs.
       # It was 415 against 512 before this batch.
-      NBA_MIN_EXECUTED: "894"
+      NBA_MIN_EXECUTED: "895"
     steps:
       - uses: actions/checkout@v4
 

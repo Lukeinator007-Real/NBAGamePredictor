@@ -33,6 +33,26 @@ So this is a known, measured, open defect with a named cause, and
 right this file goes RED and whoever fixed it has to come here and say so,
 rather than the criterion quietly going unchecked.
 
+WHAT THE ACCEPTANCE TEST IS ALSO MEASURING, which is the second reason it is
+recorded carefully rather than just asserted. In the promoted serving state
+Gilgeous-Alexander carries `part` 0.800 because he missed one of OKC's previous
+five games, against 1.000 for Holmgren and Jalen Williams. A slot's weight is
+`exp_min * part`, and BOTH the talent channel and the availability channel
+scale with it, so that discount costs him about a fifth of his mark-out cost on
+either rating: his projected minutes are 27.13 against Holmgren's 27.56, and
+his minute share is 0.1074 against Holmgren's 0.1364.
+
+Set his participation to 1.000 and change nothing else and he ranks FIRST on
+BOTH ratings, at 0.4970 against Holmgren's 0.4324 on the raw rating and 0.4988
+against 0.4068 on the team-relative one. `test_the_ordering_tracks_the_
+participation_discount` below pins that. So the headline symptom, that the
+model ranks the MVP third among his own team's top three, is substantially a
+fact about one missed game in a five-game window, and the acceptance test as
+pre-registered will give different answers on different snapshot dates. It is
+still a real ordering defect on the state actually being served, and the
+plus-minus change still improves it, but anybody reading this file should know
+the criterion is not a clean instrument for the rating alone.
+
 The ranking is computed through the real serving path: `state_from_dict` with
 `forced_out`, `build_matchup_vector`, then the promoted model card. Nothing
 here reimplements the arithmetic, and nothing here reads an interim pickle, so
@@ -80,13 +100,16 @@ def _find(teams, needle):
     return None
 
 
-def markout_ranking(build):
+def markout_ranking(build, mvp_part=None):
     """[(name, log-odds cost of sitting him)], highest first, for TEAM's slots.
 
     The cost is measured on the LOG-ODDS scale rather than on the probability,
     because Platt is a monotone reparametrisation: the probability impact
     depends on which opponent was chosen and the log-odds cost does not. The
     ordering is identical either way, which is what the ledger asks about.
+
+    `mvp_part` overrides the MVP's participation rate and nothing else. It is a
+    diagnostic for the test below it, never a change to how anything is served.
     """
     card = bundle_format.read_model_card(build)
     teams = bundle_format.read_serving_state(build)["teams"]
@@ -96,16 +119,22 @@ def markout_ranking(build):
     if h_id is None or a_id is None:
         return None
 
+    home_team = teams[h_id]
+    if mvp_part is not None:
+        home_team = dict(home_team, roster=[
+            dict(p, part=mvp_part) if MVP in p["name"] else p
+            for p in home_team["roster"]])
+
     def p(out=()):
-        h0 = state_from_dict(teams[h_id], forced_out=out)
+        h0 = state_from_dict(home_team, forced_out=out)
         a0 = state_from_dict(teams[a_id])
         gd = max(pd.Timestamp(h0.as_of), pd.Timestamp(a0.as_of))
-        home = state_from_dict(teams[h_id], as_of=gd, forced_out=out)
+        home = state_from_dict(home_team, as_of=gd, forced_out=out)
         away = state_from_dict(teams[a_id], as_of=gd)
         x = build_matchup_vector(MatchupContext(gd, home, away, "2"), spec)
         return float(card.predict_proba(x.reshape(1, -1))[0])
 
-    slots = sorted(state_from_dict(teams[h_id]).roster.players,
+    slots = sorted(state_from_dict(home_team).roster.players,
                    key=lambda q: -q.nominal_weight)[:PLAYERS_PER_SIDE]
     base = p()
     z0 = np.log(base / (1.0 - base))
@@ -135,6 +164,34 @@ def test_the_ranking_is_live_and_covers_twelve_slots():
     assert rows[0][1] > rows[-1][1], "the ranking has no spread at all"
     assert any(MVP in n for n, _ in rows), (
         MVP + " is not in the ranked slots: " + repr([n for n, _ in rows]))
+
+
+@pytest.mark.skipif(BUILD is None, reason="no promoted bundle with a text model card")
+def test_the_ordering_tracks_the_participation_discount():
+    """NEVER XFAILS. The confound, pinned, so the criterion is not over-read.
+
+    The MVP sits third on the promoted bundle at `part` 0.800. Raise only his
+    participation to 1.000 and he goes first, on this same bundle and this same
+    raw plus-minus rating. So the ordering defect the ledger set out to fix
+    with a rating change is at least as much a fact about a five-game
+    participation window as it is about the rating, and the acceptance test
+    above will answer differently on a different snapshot date.
+
+    If this ever stops holding, the sentence above has stopped being true and
+    the ledger entry's framing needs revisiting, which is worth a red test.
+    """
+    real = markout_ranking(BUILD)
+    full = markout_ranking(BUILD, mvp_part=1.0)
+    assert real is not None and full is not None
+
+    real_rank = next(i + 1 for i, (n, _) in enumerate(real) if MVP in n)
+    full_rank = next(i + 1 for i, (n, _) in enumerate(full) if MVP in n)
+    assert real_rank > 1, (
+        "the promoted bundle already ranks " + MVP + " first, so the ledger's "
+        "acceptance test is met and this whole file needs rewriting")
+    assert full_rank == 1, (
+        "raising only " + MVP + "'s participation to 1.0 no longer puts him "
+        "first: " + repr([(n, round(c, 4)) for n, c in full[:3]]))
 
 
 @pytest.mark.xfail(strict=True, reason=(
