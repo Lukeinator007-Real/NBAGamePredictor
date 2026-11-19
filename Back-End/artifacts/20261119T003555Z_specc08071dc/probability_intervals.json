@@ -2,13 +2,14 @@
   "schema_version": 1,
   "artifact": "probability_intervals",
   "build_id": "20261119T003555Z_specc08071dc",
-  "generated_utc": "2026-11-19T00:35:58.711641+00:00",
+  "generated_utc": "2026-11-19T01:26:10.322558+00:00",
   "record_kind": "backtest",
   "is_live_record": false,
   "source": "per_game",
   "provenance": {
     "from": "walk-forward per-game predictions",
-    "segment": "holdout"
+    "segment": "holdout",
+    "rebuilt": "quantile_caveat made computed, 2026-11-19"
   },
   "segment": "holdout",
   "seasons": [
@@ -28,12 +29,12 @@
       "buckets": 10,
       "edges": [
         0.0,
-        0.304,
-        0.3923,
+        0.3041,
+        0.3922,
         0.4583,
-        0.5126,
-        0.5616,
-        0.6087,
+        0.5125,
+        0.5615,
+        0.6088,
         0.6541,
         0.713,
         0.7873,
@@ -55,18 +56,18 @@
     {
       "index": 0,
       "edge_low": 0.0,
-      "edge_high": 0.304,
+      "edge_high": 0.3041,
       "p_low": 0.079,
       "p_high": 0.304,
-      "n": 491,
-      "predicted_mean": 0.2351,
-      "observed_rate": 0.2281,
+      "n": 492,
+      "predicted_mean": 0.2353,
+      "observed_rate": 0.2276,
       "observed_k": 112,
-      "wilson_lo": 0.1932,
-      "wilson_hi": 0.2672,
-      "bias": -0.007,
+      "wilson_lo": 0.1928,
+      "wilson_hi": 0.2667,
+      "bias": -0.0076,
       "bias_se": 0.0191,
-      "bias_z": -0.3674,
+      "bias_z": -0.3991,
       "bias_flagged": false,
       "season_rates": [
         {
@@ -77,8 +78,8 @@
         },
         {
           "season": 2022,
-          "n": 92,
-          "rate": 0.2609,
+          "n": 93,
+          "rate": 0.2581,
           "usable": true
         },
         {
@@ -95,30 +96,30 @@
         }
       ],
       "season_rate_min": 0.1667,
-      "season_rate_max": 0.2609,
+      "season_rate_max": 0.2581,
       "seasons_usable": 4,
-      "between_season_sd": 0.0421,
-      "lo": 0.1368,
-      "hi": 0.3194,
-      "half_width": 0.0913,
-      "sentence": "Of the 491 backtest games this model put near 24 percent, 22.8 percent went that way (95 percent interval 13.7 to 31.9).",
-      "sentence_descriptive": "Of the 491 backtest games this model put near 24 percent, 22.8 percent went that way. Taken one season at a time, the 4 seasons in this backtest ran from 16.7 to 26.1 percent."
+      "between_season_sd": 0.0414,
+      "lo": 0.1376,
+      "hi": 0.3176,
+      "half_width": 0.09,
+      "sentence": "Of the 492 backtest games this model put near 24 percent, 22.8 percent went that way (95 percent interval 13.8 to 31.8).",
+      "sentence_descriptive": "Of the 492 backtest games this model put near 24 percent, 22.8 percent went that way. Taken one season at a time, the 4 seasons in this backtest ran from 16.7 to 25.8 percent."
     },
     {
       "index": 1,
-      "edge_low": 0.304,
-      "edge_high": 0.3923,
-      "p_low": 0.304,
+      "edge_low": 0.3041,
+      "edge_high": 0.3922,
+      "p_low": 0.3042,
       "p_high": 0.3922,
-      "n": 492,
-      "predicted_mean": 0.3502,
-      "observed_rate": 0.3191,
+      "n": 491,
+      "predicted_mean": 0.3503,
+      "observed_rate": 0.3198,
       "observed_k": 157,
-      "wilson_lo": 0.2795,
-      "wilson_hi": 0.3616,
-      "bias": -0.0311,
+      "wilson_lo": 0.28,
+      "wilson_hi": 0.3623,
+      "bias": -0.0305,
       "bias_se": 0.0215,
-      "bias_z": -1.4453,
+      "bias_z": -1.4179,
       "bias_flagged": false,
       "season_rates": [
         {
@@ -129,8 +130,8 @@
         },
         {
           "season": 2022,
-          "n": 124,
-          "rate": 0.3548,
+          "n": 123,
+          "rate": 0.3577,
           "usable": true
         },
         {
@@ -149,28 +150,28 @@
       "season_rate_min": 0.2432,
       "season_rate_max": 0.3788,
       "seasons_usable": 4,
-      "between_season_sd": 0.062,
-      "lo": 0.1904,
-      "hi": 0.4478,
-      "half_width": 0.1287,
-      "sentence": "Of the 492 backtest games this model put near 35 percent, 31.9 percent went that way (95 percent interval 19.0 to 44.8).",
-      "sentence_descriptive": "Of the 492 backtest games this model put near 35 percent, 31.9 percent went that way. Taken one season at a time, the 4 seasons in this backtest ran from 24.3 to 37.9 percent."
+      "between_season_sd": 0.0626,
+      "lo": 0.1899,
+      "hi": 0.4496,
+      "half_width": 0.1299,
+      "sentence": "Of the 491 backtest games this model put near 35 percent, 32.0 percent went that way (95 percent interval 19.0 to 45.0).",
+      "sentence_descriptive": "Of the 491 backtest games this model put near 35 percent, 32.0 percent went that way. Taken one season at a time, the 4 seasons in this backtest ran from 24.3 to 37.9 percent."
     },
     {
       "index": 2,
-      "edge_low": 0.3923,
+      "edge_low": 0.3922,
       "edge_high": 0.4583,
       "p_low": 0.3923,
       "p_high": 0.4583,
-      "n": 491,
-      "predicted_mean": 0.427,
-      "observed_rate": 0.4175,
-      "observed_k": 205,
-      "wilson_lo": 0.3747,
-      "wilson_hi": 0.4616,
-      "bias": -0.0095,
+      "n": 492,
+      "predicted_mean": 0.4271,
+      "observed_rate": 0.4187,
+      "observed_k": 206,
+      "wilson_lo": 0.3759,
+      "wilson_hi": 0.4628,
+      "bias": -0.0084,
       "bias_se": 0.0223,
-      "bias_z": -0.4254,
+      "bias_z": -0.3755,
       "bias_flagged": false,
       "season_rates": [
         {
@@ -181,8 +182,8 @@
         },
         {
           "season": 2022,
-          "n": 138,
-          "rate": 0.5072,
+          "n": 139,
+          "rate": 0.5108,
           "usable": true
         },
         {
@@ -199,30 +200,30 @@
         }
       ],
       "season_rate_min": 0.3719,
-      "season_rate_max": 0.5072,
+      "season_rate_max": 0.5108,
       "seasons_usable": 4,
-      "between_season_sd": 0.063,
-      "lo": 0.2865,
-      "hi": 0.5486,
-      "half_width": 0.1311,
-      "sentence": "Of the 491 backtest games this model put near 43 percent, 41.8 percent went that way (95 percent interval 28.6 to 54.9).",
-      "sentence_descriptive": "Of the 491 backtest games this model put near 43 percent, 41.8 percent went that way. Taken one season at a time, the 4 seasons in this backtest ran from 37.2 to 50.7 percent."
+      "between_season_sd": 0.0647,
+      "lo": 0.2844,
+      "hi": 0.553,
+      "half_width": 0.1343,
+      "sentence": "Of the 492 backtest games this model put near 43 percent, 41.9 percent went that way (95 percent interval 28.4 to 55.3).",
+      "sentence_descriptive": "Of the 492 backtest games this model put near 43 percent, 41.9 percent went that way. Taken one season at a time, the 4 seasons in this backtest ran from 37.2 to 51.1 percent."
     },
     {
       "index": 3,
       "edge_low": 0.4583,
-      "edge_high": 0.5126,
-      "p_low": 0.4583,
+      "edge_high": 0.5125,
+      "p_low": 0.4584,
       "p_high": 0.5125,
-      "n": 491,
-      "predicted_mean": 0.4851,
-      "observed_rate": 0.5051,
-      "observed_k": 248,
-      "wilson_lo": 0.461,
-      "wilson_hi": 0.5491,
-      "bias": 0.02,
+      "n": 490,
+      "predicted_mean": 0.4852,
+      "observed_rate": 0.5041,
+      "observed_k": 247,
+      "wilson_lo": 0.46,
+      "wilson_hi": 0.5481,
+      "bias": 0.0189,
       "bias_se": 0.0226,
-      "bias_z": 0.8847,
+      "bias_z": 0.8367,
       "bias_flagged": false,
       "season_rates": [
         {
@@ -233,8 +234,8 @@
         },
         {
           "season": 2022,
-          "n": 152,
-          "rate": 0.5329,
+          "n": 151,
+          "rate": 0.5298,
           "usable": true
         },
         {
@@ -251,19 +252,19 @@
         }
       ],
       "season_rate_min": 0.4694,
-      "season_rate_max": 0.5329,
+      "season_rate_max": 0.5298,
       "seasons_usable": 4,
-      "between_season_sd": 0.034,
-      "lo": 0.4252,
-      "hi": 0.585,
-      "half_width": 0.0799,
-      "sentence": "Of the 491 backtest games this model put near 49 percent, 50.5 percent went that way (95 percent interval 42.5 to 58.5).",
-      "sentence_descriptive": "Of the 491 backtest games this model put near 49 percent, 50.5 percent went that way. Taken one season at a time, the 4 seasons in this backtest ran from 46.9 to 53.3 percent."
+      "between_season_sd": 0.0331,
+      "lo": 0.4257,
+      "hi": 0.5825,
+      "half_width": 0.0784,
+      "sentence": "Of the 490 backtest games this model put near 49 percent, 50.4 percent went that way (95 percent interval 42.6 to 58.2).",
+      "sentence_descriptive": "Of the 490 backtest games this model put near 49 percent, 50.4 percent went that way. Taken one season at a time, the 4 seasons in this backtest ran from 46.9 to 53.0 percent."
     },
     {
       "index": 4,
-      "edge_low": 0.5126,
-      "edge_high": 0.5616,
+      "edge_low": 0.5125,
+      "edge_high": 0.5615,
       "p_low": 0.5126,
       "p_high": 0.5615,
       "n": 491,
@@ -314,8 +315,8 @@
     },
     {
       "index": 5,
-      "edge_low": 0.5616,
-      "edge_high": 0.6087,
+      "edge_low": 0.5615,
+      "edge_high": 0.6088,
       "p_low": 0.5616,
       "p_high": 0.6086,
       "n": 492,
@@ -366,7 +367,7 @@
     },
     {
       "index": 6,
-      "edge_low": 0.6087,
+      "edge_low": 0.6088,
       "edge_high": 0.6541,
       "p_low": 0.6089,
       "p_high": 0.654,
@@ -378,7 +379,7 @@
       "wilson_hi": 0.6452,
       "bias": -0.0275,
       "bias_se": 0.0218,
-      "bias_z": -1.2614,
+      "bias_z": -1.2615,
       "bias_flagged": false,
       "season_rates": [
         {
@@ -423,7 +424,7 @@
       "p_low": 0.6541,
       "p_high": 0.713,
       "n": 491,
-      "predicted_mean": 0.6827,
+      "predicted_mean": 0.6828,
       "observed_rate": 0.6884,
       "observed_k": 338,
       "wilson_lo": 0.6461,
@@ -482,7 +483,7 @@
       "wilson_hi": 0.7824,
       "bias": -0.0032,
       "bias_se": 0.0195,
-      "bias_z": -0.1633,
+      "bias_z": -0.1634,
       "bias_flagged": false,
       "season_rates": [
         {
@@ -585,11 +586,10 @@
         "skipped_pairs": 0,
         "dispersion_df": 2,
         "quantile": "standard normal",
-        "quantile_caveat": "The widening term is z times a between-season standard deviation estimated from 3 seasons, which is 2 degrees of freedom, and z here is a standard normal quantile. Taking the dispersion term at a t quantile instead raises the measured coverage above the accept floor (0.9286 at t(3) = 3.182, 1.0000 at t(2) = 4.303, against 0.8571 at z = 1.960), so the measurement is sensitive to a choice this module does not argue for. Read a failing coverage number here as NOT RESOLVED at this many pairs and this many degrees of freedom, not as a demonstration that the construction undercovers. Either way nothing ships: an interval labelled 95 percent has to have demonstrated 95 percent.",
         "wilson_only": {
           "pairs": 40,
-          "covered": 23,
-          "coverage": 0.575
+          "covered": 22,
+          "coverage": 0.55
         },
         "season_widened": {
           "pairs": 40,
@@ -668,7 +668,7 @@
           {
             "index": 1,
             "seasons": 4,
-            "covered_wilson": 2,
+            "covered_wilson": 1,
             "covered_widened": 4,
             "covered_realization": 4,
             "skipped": 0
@@ -737,25 +737,8 @@
             "covered_realization": 4,
             "skipped": 0
           }
-        ]
-      },
-      {
-        "name": "cross_segment_validation",
-        "description": "the shipped buckets, tested against each season of a different segment; a regime-shift stress test, not a coverage estimate for the shipped interval",
-        "nominal": 0.95,
-        "min_season_bucket_n": 25,
-        "skipped_pairs": 0,
-        "wilson_only": {
-          "pairs": 80,
-          "covered": 49,
-          "coverage": 0.6125
-        },
-        "season_widened": {
-          "pairs": 80,
-          "covered": 77,
-          "coverage": 0.9625
-        },
-        "used_for_verdict": false
+        ],
+        "quantile_caveat": "The widening term is z times a between-season standard deviation, and z here is a standard normal quantile applied to a scale estimate with 2 degrees of freedom. A normal quantile on a scale estimate that thin is too small, so this construction's width is sensitive to a choice this module does not argue for, and the sensitivity has been measured at roughly five coverage points per quantile step on an earlier build. This measurement is 0.9250 over 40 (bucket, season) pairs. Read a coverage number here as RESOLVED ONLY TO THE EXTENT the pair count and the degrees of freedom allow. A figure under the floor is not a demonstration that the construction undercovers, and a figure over it is not a demonstration that it covers: an interval labelled 95 percent has to have demonstrated 95 percent."
       }
     ],
     "what_this_can_and_cannot_validate": "The only comparator this data has for a bucket's rate is one season's realized rate in that bucket, which is itself about 250 games and carries a binomial spread of roughly 3 points. So an interval on the bucket's LONG-RUN rate cannot be validated here directly: tested against a noisy comparator it will appear to undercover even when it is correct. That is why three constructions are measured rather than one. wilson_only and season_widened are claims about the long-run rate and the measurement understates them; realization_widened is a claim about what a single season of about that many games will realize, and the held-out season's rate is a fair draw from it, so its measured coverage is the one that can be read straight. A failing proxy measurement is still treated as disqualifying: the error this product refuses to make is printing a confidence level it has not demonstrated."
@@ -765,14 +748,14 @@
     "render_interval_in_ui": true,
     "nominal": 0.95,
     "measured_coverage": 0.925,
-    "wilson_only_coverage": 0.575,
+    "wilson_only_coverage": 0.55,
     "realization_widened_coverage": 0.975,
     "pairs": 40,
     "accept_floor": 0.9,
     "min_pairs": 12,
     "dispersion_df": 2,
     "quantile": "standard normal",
-    "quantile_caveat": "The widening term is z times a between-season standard deviation estimated from 3 seasons, which is 2 degrees of freedom, and z here is a standard normal quantile. Taking the dispersion term at a t quantile instead raises the measured coverage above the accept floor (0.9286 at t(3) = 3.182, 1.0000 at t(2) = 4.303, against 0.8571 at z = 1.960), so the measurement is sensitive to a choice this module does not argue for. Read a failing coverage number here as NOT RESOLVED at this many pairs and this many degrees of freedom, not as a demonstration that the construction undercovers. Either way nothing ships: an interval labelled 95 percent has to have demonstrated 95 percent.",
+    "quantile_caveat": "The widening term is z times a between-season standard deviation, and z here is a standard normal quantile applied to a scale estimate with 2 degrees of freedom. A normal quantile on a scale estimate that thin is too small, so this construction's width is sensitive to a choice this module does not argue for, and the sensitivity has been measured at roughly five coverage points per quantile step on an earlier build. This measurement is 0.9250 over 40 (bucket, season) pairs. Read a coverage number here as RESOLVED ONLY TO THE EXTENT the pair count and the degrees of freedom allow. A figure under the floor is not a demonstration that the construction undercovers, and a figure over it is not a demonstration that it covers: an interval labelled 95 percent has to have demonstrated 95 percent.",
     "ship_band_on_estimate": false,
     "no_band_on_estimate": "No interval is placed around the predicted probability itself. The prediction is already a distribution over a binary outcome, so a band around it is a band on an estimate rather than on anything a reader can check against a result, and it reads as a range of plausible scorelines. The bucket statement below is the frequentist claim that can be checked, and it is the one that was measured.",
     "per_bucket_rule": {
@@ -780,7 +763,7 @@
       "buckets_tested": 10,
       "buckets_passing": 10,
       "passes": true,
-      "note": "3 of 4 is a 0.75 bar, not a 0.95 one. A construction can pass this rule in every bucket and still cover well under its nominal level overall, which is what happened here, so this is recorded and is not the gate."
+      "note": "3 of 4 is a 0.75 bar, not a 0.95 one. A construction can pass this rule in every bucket and still cover well under its nominal level overall, so this is recorded and is not the gate. The clause that used to end this sentence, 'which is what happened here', was a claim about one build's outcome hardcoded into a description of the rule."
     },
     "reason": "measured leave-one-season-out coverage 0.9250 against a 0.95 nominal level over 40 (bucket, season) pairs, at or above the 0.90 floor, so the bucket sentence ships and the interface may draw it.",
     "ui": {

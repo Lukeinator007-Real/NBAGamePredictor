@@ -590,7 +590,29 @@ def test_a_failing_verdict_says_not_resolved_rather_than_below_nominal():
     # The old wording, which asserted a measurement the data does not support.
     assert "below the 0.90 floor. A band labelled" not in reason
     assert v["dispersion_df"] == 2
-    assert "t(2) = 4.303" in v["quantile_caveat"]
+    # The caveat must describe THIS measurement and no other. It used to be a
+    # hardcoded constant asserting "0.9286 at t(3), 1.0000 at t(2), against
+    # 0.8571 at z" and "nothing ships", which were one build's figures and that
+    # build's outcome. Holdout opening 6 moved coverage to 0.9250 over 40 pairs
+    # and the constant kept asserting the old trio from inside an artifact
+    # whose own reason field two keys away reported the new one. So assert the
+    # property rather than the words: it names its own degrees of freedom, and
+    # it carries no figure that belongs to a different build.
+    cav = v["quantile_caveat"]
+    assert "%d degrees of freedom" % v["dispersion_df"] in cav
+    # Note what is NOT banned: the coverage figure itself. 0.8571 is a perfectly
+    # good thing for this caveat to say when 0.8571 is what this measurement
+    # measured, which is the case here. What is banned is a figure or an outcome
+    # that no longer follows from the artifact carrying the sentence: the
+    # alternative-quantile trio, which was computed once on a build with seven
+    # buckets, and the flat claim that nothing ships, which stopped being true
+    # the moment coverage crossed the floor.
+    for stale in ("t(3) = 3.182", "t(2) = 4.303", "0.9286 at t", "1.0000 at t",
+                  "nothing ships", "Either way nothing ships"):
+        assert stale not in cav, (
+            "the quantile caveat names %r, which is a figure or an outcome from "
+            "a particular build. It ships inside the artifact it describes, so "
+            "anything specific in it has to be computed from that artifact." % stale)
 
 
 def test_the_loso_measurement_records_its_own_degrees_of_freedom():
@@ -600,4 +622,10 @@ def test_the_loso_measurement_records_its_own_degrees_of_freedom():
     # _report builds five seasons, so each pair's tau rests on four of them.
     assert loso["dispersion_df"] == 3
     assert loso["quantile"] == "standard normal"
-    assert "NOT RESOLVED" in loso["quantile_caveat"]
+    cav = loso["quantile_caveat"]
+    # Composed from the measurement, so it states the measurement's own numbers.
+    assert "%d degrees of freedom" % loso["dispersion_df"] in cav
+    assert "%.4f" % loso["season_widened"]["coverage"] in cav
+    assert "%d (bucket, season) pairs" % loso["season_widened"]["pairs"] in cav
+    # And it still makes the point the constant existed to make.
+    assert "RESOLVED ONLY TO THE EXTENT" in cav

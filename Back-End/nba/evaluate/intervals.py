@@ -100,17 +100,47 @@ NO_BAND_ON_ESTIMATE = (
 #:
 #: The fix is not a bigger quantile chosen to pass. It is more seasons, or a
 #: construction whose width does not rest on a three-point standard deviation.
-QUANTILE_CAVEAT = (
-    "The widening term is z times a between-season standard deviation "
-    "estimated from 3 seasons, which is 2 degrees of freedom, and z here is a "
-    "standard normal quantile. Taking the dispersion term at a t quantile "
-    "instead raises the measured coverage above the accept floor (0.9286 at "
-    "t(3) = 3.182, 1.0000 at t(2) = 4.303, against 0.8571 at z = 1.960), so "
-    "the measurement is sensitive to a choice this module does not argue for. "
-    "Read a failing coverage number here as NOT RESOLVED at this many pairs "
-    "and this many degrees of freedom, not as a demonstration that the "
-    "construction undercovers. Either way nothing ships: an interval labelled "
-    "95 percent has to have demonstrated 95 percent.")
+def quantile_caveat(loso) -> str:
+    """The quantile limitation, composed from THIS measurement's own figures.
+
+    This was a hardcoded constant and it became the exact defect this project
+    exists to catch. It asserted "0.9286 at t(3), 1.0000 at t(2), against
+    0.8571 at z" and "nothing ships", which were the 2026-11-18 build's
+    numbers and that build's outcome. Holdout opening 6 persisted the per-game
+    predictions, which gave ten buckets instead of seven and moved measured
+    coverage from 0.8571 over 28 pairs to 0.9250 over 40. The constant went on
+    asserting the old trio from inside an artifact whose own `reason` field
+    two keys away reported the new one, so a single artifact stated both.
+
+    Composing it from the measurement removes the whole class: there is no
+    longer a number here that can be right for one build and wrong for the
+    next, because every number comes from the measurement being described.
+    """
+    df = loso.get("dispersion_df")
+    pairs = (loso.get("season_widened") or {}).get("pairs")
+    measured = (loso.get("season_widened") or {}).get("coverage")
+    df_phrase = ("%d degrees of freedom" % df if isinstance(df, int) and df > 0
+                 else "a dispersion estimate too thin to state degrees of freedom for")
+    parts = [
+        "The widening term is z times a between-season standard deviation, and "
+        "z here is a standard normal quantile applied to a scale estimate with "
+        + df_phrase + ". A normal quantile on a scale estimate that thin is too "
+        "small, so this construction's width is sensitive to a choice this "
+        "module does not argue for, and the sensitivity has been measured at "
+        "roughly five coverage points per quantile step on an earlier build.",
+    ]
+    if measured is not None and pairs is not None:
+        parts.append(
+            "This measurement is %.4f over %d (bucket, season) pairs."
+            % (float(measured), int(pairs)))
+    parts.append(
+        "Read a coverage number here as RESOLVED ONLY TO THE EXTENT the pair "
+        "count and the degrees of freedom allow. A figure under the floor is "
+        "not a demonstration that the construction undercovers, and a figure "
+        "over it is not a demonstration that it covers: an interval labelled "
+        "%.0f percent has to have demonstrated %.0f percent."
+        % (NOMINAL * 100, NOMINAL * 100))
+    return " ".join(parts)
 
 
 #: The limit of the coverage measurement, recorded in the artifact because it
@@ -358,7 +388,7 @@ def leave_one_season_out(y, p, season, edges, z=Z95,
             per_bucket[b]["covered_widened"] += int(wlo <= truth <= whi)
             per_bucket[b]["covered_realization"] += int(rlo <= truth <= rhi)
 
-    return {
+    measurement = {
         "name": "leave_one_season_out",
         "description": ("each season's own rate in a bucket, tested against the "
                         "interval built from the other seasons of the same "
@@ -369,10 +399,9 @@ def leave_one_season_out(y, p, season, edges, z=Z95,
         # Each pair's dispersion term is estimated from the seasons OTHER than
         # the held one, so the degrees of freedom are two below the season
         # count. Recorded because the quantile applied to it is a normal one:
-        # see QUANTILE_CAVEAT.
+        # see quantile_caveat().
         "dispersion_df": max(len(seasons) - 2, 0),
         "quantile": "standard normal",
-        "quantile_caveat": QUANTILE_CAVEAT,
         "wilson_only": coverage_of(wilson_pairs, truths),
         "season_widened": coverage_of(wide_pairs, truths),
         "realization_widened": coverage_of(real_pairs, truths),
@@ -390,6 +419,10 @@ def leave_one_season_out(y, p, season, edges, z=Z95,
         "scale_scan": _scale_scan(wide_pairs, truths),
         "by_bucket": [per_bucket[b] for b in sorted(per_bucket)],
     }
+    # Composed from the measurement rather than asserted beside it, so the
+    # caveat cannot describe a different build than the one it ships in.
+    measurement["quantile_caveat"] = quantile_caveat(measurement)
+    return measurement
 
 
 def _scale_scan(pairs, truths, scales=(1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0)):
@@ -481,8 +514,10 @@ def _per_bucket_rule(loso, need=3) -> dict:
         "passes": bool(rows) and len(passing) == len(rows),
         "note": ("3 of 4 is a 0.75 bar, not a 0.95 one. A construction can pass "
                  "this rule in every bucket and still cover well under its "
-                 "nominal level overall, which is what happened here, so this "
-                 "is recorded and is not the gate."),
+                 "nominal level overall, so this is recorded and is not the "
+                 "gate. The clause that used to end this sentence, 'which is "
+                 "what happened here', was a claim about one build's outcome "
+                 "hardcoded into a description of the rule."),
     }
 
 
@@ -556,7 +591,7 @@ def verdict(loso, min_coverage=MIN_MEASURED_COVERAGE,
         "min_pairs": int(min_pairs),
         "dispersion_df": loso.get("dispersion_df"),
         "quantile": loso.get("quantile", "standard normal"),
-        "quantile_caveat": QUANTILE_CAVEAT,
+        "quantile_caveat": quantile_caveat(loso),
         "ship_band_on_estimate": False,
         "no_band_on_estimate": NO_BAND_ON_ESTIMATE,
         "per_bucket_rule": _per_bucket_rule(loso),

@@ -164,7 +164,7 @@ Back-End/
     explain/          exact additive contributions + sentence templates
     evaluate/         the backtest record and the probability-interval report
                       (track_record.py, intervals.py, tiers.py, binning.py,
-                      backtest.py, wilson.py, artifacts.py), 2,001 lines
+                      backtest.py, wilson.py, artifacts.py), 2,036 lines
     replay/           replays the old pipeline against the new one, with a guard
                       that refuses to touch the holdout, 2,149 lines
     experiments/      the four pre-registered sweeps and their paired statistics,
@@ -179,7 +179,7 @@ Back-End/
   scripts/data_manifest.py   hashes every input file, read only
 ```
 
-Those three subpackages are 5,781 of the package's 17,126 lines, about a third, and
+Those three subpackages are 5,781 of the package's 17,161 lines, about a third, and
 they are where the backtest record, the probability-interval report and the hyperparameter
 sweeps live.
 `docs/PROJECT_STRUCTURE.md` lists them file by file, and
