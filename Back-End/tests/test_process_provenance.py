@@ -248,16 +248,42 @@ def test_an_unknown_schema_is_its_own_state():
 
 @needs_app
 @needs_bundle
-def test_the_shipped_bundle_reports_absent_rather_than_a_fabricated_record():
-    """No fingerprint is invented for a bundle that has none.
+def test_the_shipped_bundle_reports_the_state_its_record_supports():
+    """The shipped bundle's reported state is the one its payload earns.
 
-    The shipped bundle carries no `data_fingerprint`, this batch cannot
-    retrain, and the honest report is that the record is missing. If a future
-    build records one, this test becomes the one that notices.
+    This test used to assert FP_ABSENT, because every bundle on disk predated
+    the fingerprint writer and the honest report was that the record was
+    missing. Its docstring said "if a future build records one, this test
+    becomes the one that notices", and holdout opening 6 is that build:
+    `20261119T003555Z_specc08071dc` is the first trained since the writer
+    landed, so it carries a real `data_fingerprint` and reports FP_VERIFIED.
+
+    So the assertion moved from the absent state to the verified one. It did
+    NOT become weaker, which is the thing worth checking: the pairing below is
+    the whole finding. A bundle with no record and a bundle whose record
+    verifies must not report the same thing, and the three fields that carry
+    that difference are pinned on both sides.
     """
     b = app_module.get_bundle()
-    assert provenance.FINGERPRINT_KEY not in b.meta or not b.meta.get(
-        provenance.FINGERPRINT_KEY)
-    assert b.data_provenance["state"] == provenance.FP_ABSENT
-    assert b.data_provenance["present"] is False
+    fp = b.meta.get(provenance.FINGERPRINT_KEY)
+    assert isinstance(fp, dict) and fp, (
+        "the promoted bundle carries no %s. Builds trained since "
+        "nba.train.run_training.build_data_fingerprint landed record one, so "
+        "either the bundle predates it (in which case this test should assert "
+        "the absent state again, as it did before holdout opening 6) or the "
+        "writer regressed." % provenance.FINGERPRINT_KEY)
+    assert fp.get("schema") in provenance.KNOWN_FINGERPRINT_SCHEMAS
+
+    assert b.data_provenance["state"] == provenance.FP_VERIFIED
+    assert b.data_provenance["present"] is True
     assert b.data_provenance["problems"] == []
+    assert b.data_provenance["schema"] == fp["schema"]
+    assert b.data_provenance["files_recorded"] == len(fp["files"])
+
+    # The other half of the pair, so this test keeps asserting the DIFFERENCE
+    # rather than only the state that happens to ship today. Nothing is
+    # fabricated for a bundle that has no record.
+    absent = provenance.fingerprint_state({"build_id": "x"}, [])
+    assert absent["state"] == provenance.FP_ABSENT
+    assert absent["present"] is False
+    assert absent["state"] != b.data_provenance["state"]

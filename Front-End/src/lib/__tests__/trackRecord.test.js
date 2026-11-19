@@ -168,4 +168,90 @@ describe('a bundle that cannot produce the tables says so, and the reason surviv
     expect(r.tiersReason).toBeNull();
     expect(r.missesReason).toBeNull();
   });
+
+  // The other half of DEGRADED, and the gap that let F4 reopen quietly.
+  //
+  // `DEGRADED` above is the shipped container with `available: false` and no
+  // rows. Until holdout opening 6 persisted the per-game predictions that was
+  // the only form of it any bundle produced, so nothing here ever exercised
+  // the SAME container carrying rows, and the reader only understood the
+  // tables as bare arrays. The result was the worst of the three outcomes: the
+  // artifact served the tables, `unavailableReason` correctly declined to
+  // explain a table that was present, and the panel rendered neither the table
+  // nor a reason.
+  //
+  // Field names and nesting are the contract and are literal here. The numbers
+  // are not asserted; what is asserted is that the rows survive the container,
+  // that the words a reader sees are the artifact's `label` rather than its
+  // `tier` slug, and that a miss row built from team OBJECTS and a 0/1
+  // `home_won` still resolves both teams and the result.
+  const AVAILABLE = {
+    kind: 'track_record',
+    available: true,
+    summary: {
+      n: 4913,
+      accuracy: 0.6574,
+      by_confidence_tier: {
+        available: true,
+        basis: 'favoured_side_probability',
+        reason: null,
+        bands: [{ tier: 'strong', label: 'Strong', p_fav_low: 0.68, p_fav_high: 1.0 }],
+        tiers: [{
+          tier: 'strong', label: 'Strong', n: 1813, correct: 1391, wrong: 422,
+          accuracy: 0.7672, log_loss: 0.5294, brier: 0.1741, mean_p_fav: 0.7766,
+        }],
+        totals: { n: 4913, correct: 3230, accuracy: 0.6574 },
+      },
+      biggest_misses: {
+        available: true,
+        reason: null,
+        n_wrong: 1683,
+        n_listed: 1,
+        items: [{
+          game_id: '22400690',
+          date: '2025-02-01',
+          season: 2024,
+          home: { team_id: 1610612750, code: 'min', name: 'Timberwolves' },
+          away: { team_id: 1610612764, code: 'was', name: 'Wizards' },
+          p_home: 0.9207,
+          p_favoured: 0.9207,
+          favoured_side: 'home',
+          favoured_team: 'Timberwolves',
+          home_won: 0,
+          winning_side: 'away',
+          log_loss: 2.5345,
+        }],
+      },
+    },
+  };
+
+  test('the tier rows survive the container they ship in', () => {
+    const r = readTrackRecord(AVAILABLE);
+    const row = AVAILABLE.summary.by_confidence_tier.tiers[0];
+    expect(r.tiers).toHaveLength(1);
+    expect(r.tiers[0].n).toBe(row.n);
+    expect(r.tiers[0].correct).toBe(row.correct);
+    expect(r.tiers[0].accuracy).toBe(row.accuracy);
+    expect(r.tiersReason).toBeNull();
+  });
+
+  test('the tier is named in the words the artifact labels it with', () => {
+    const r = readTrackRecord(AVAILABLE);
+    const row = AVAILABLE.summary.by_confidence_tier.tiers[0];
+    expect(r.tiers[0].label).toBe(row.label);
+    expect(r.tiers[0].label).not.toBe(row.tier);
+  });
+
+  test('a miss row resolves both teams and the result from the shipped shape', () => {
+    const r = readTrackRecord(AVAILABLE);
+    const item = AVAILABLE.summary.biggest_misses.items[0];
+    expect(r.misses).toHaveLength(1);
+    // Teams arrive as objects, not strings.
+    expect(r.misses[0].home).toBe(item.home.name);
+    expect(r.misses[0].away).toBe(item.away.name);
+    expect(r.misses[0].predicted).toBe(item.p_home);
+    // `home_won` arrives as 0 or 1, not as a boolean.
+    expect(r.misses[0].homeWon).toBe(false);
+    expect(r.missesReason).toBeNull();
+  });
 });

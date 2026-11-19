@@ -516,6 +516,34 @@ def _loso_coverage_from_season_rates(buckets, z_wilson, z_tau):
 
 
 def test_the_shipped_coverage_figure_reproduces_only_at_the_normal_quantile():
+    """The published figure is reproducible, and the published decision is the
+    arithmetic on it rather than a separate claim.
+
+    This test was written when the shipped artifact measured 0.8571 over 28
+    pairs, below the 0.90 floor, and it pinned the ordering
+    ``at_z < floor <= at_t3 <= at_t2``: the accept floor sat INSIDE the range
+    one undefended quantile choice spans, which is why the verdict was reworded
+    to "not resolved" rather than "measured below nominal".
+
+    Holdout opening 6 moved the measurement. The promoted bundle now measures
+    0.9250 over 40 pairs, so the floor no longer sits inside that range and that
+    ordering is simply false of this artifact. It is re-derived here rather than
+    dropped, and what replaces it is strictly more than it asserted:
+
+    * the recomputation from the artifact's own ``season_rates`` still has to
+      land on the figure the artifact published, which is the check that makes
+      every other number here mean anything;
+    * a wider dispersion quantile cannot cover less, so the three figures must
+      be ordered, which is the quantile-sensitivity statement the old ordering
+      carried, with the floor's position no longer baked in;
+    * and the artifact's own ``decision`` must be exactly what comparing the
+      recomputed figure against the published floor says it should be. That is
+      a tie between the shipped verdict and the arithmetic that the previous
+      version of this test did not make at all.
+
+    So if a future build drops back under the floor, the last assertion is what
+    notices, in either direction.
+    """
     art = _shipped_artifact()
     measured = art["verdict"]["measured_coverage"]
     pairs, at_z = _loso_coverage_from_season_rates(art["buckets"], Z95, Z95)
@@ -527,12 +555,21 @@ def test_the_shipped_coverage_figure_reproduces_only_at_the_normal_quantile():
 
     _, at_t3 = _loso_coverage_from_season_rates(art["buckets"], Z95, T3)
     _, at_t2 = _loso_coverage_from_season_rates(art["buckets"], Z95, T2)
+    assert at_z <= at_t3 <= at_t2, (
+        "widening the dispersion term cannot cover less: measured %r at z, "
+        "%r at t(3), %r at t(2)" % (at_z, at_t3, at_t2))
+    assert at_z < at_t2, (
+        "the measurement is supposed to be sensitive to the quantile this "
+        "module does not argue for; every quantile gave %r, so the caveat in "
+        "the artifact no longer describes anything" % (at_z,))
+
     floor = art["verdict"]["accept_floor"]
-    assert at_z < floor <= at_t3 <= at_t2, (
-        "the whole point of the reworded verdict is that the accept floor sits "
-        "inside the range this one quantile choice spans: measured %r at z, "
-        "%r at t(3), %r at t(2), floor %r"
-        % (at_z, at_t3, at_t2, floor))
+    expected = "bucket_coverage" if at_z >= floor else "neither"
+    assert art["verdict"]["decision"] == expected, (
+        "the artifact measured %r at the standard normal quantile against a "
+        "%r floor, so its decision should be %r; it published %r"
+        % (at_z, floor, expected, art["verdict"]["decision"]))
+    assert art["verdict"]["render_interval_in_ui"] is (expected == "bucket_coverage")
 
 
 def test_a_failing_verdict_says_not_resolved_rather_than_below_nominal():

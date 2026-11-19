@@ -5,8 +5,12 @@
  *
  * `lib/samplePrediction.js` is now a real captured `POST /api/predict` body,
  * generated from `Back-End/tests/fixtures/predict_bos_den.json`. One captured
- * body is one matchup, and Boston at home to Denver is a toss-up, so a test
- * that wants a clear favourite has to change the probability.
+ * body is one matchup at one tier, and which tier that is moves with the
+ * promoted build: Boston at home to Denver was a toss-up under
+ * `20261118T162425Z_c08071d` and is a slight lean to Denver under the build
+ * holdout opening 6 promoted. So a test that wants a particular tier, a clear
+ * favourite or a toss-up alike, has to set the probability here rather than
+ * rely on where the capture happens to land.
  *
  * It must not change it by hand. The old suite did, and that is how the
  * fixture drifted from the server in the first place: setting

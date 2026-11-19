@@ -4,8 +4,8 @@ Running log of analysis, decisions, and progress. Newest phase at the bottom.
 
 **Metric provenance.** Figures in the development and validation sections are measurements made
 during the rebuild on the validation seasons 2013 to 2020, and they are not re-measured. The
-final holdout table is from build `20261118T162425Z_c08071d`, the bundle named by
-`Back-End/artifacts/CURRENT`, re-read on 2026-11-18. Anywhere this file and that bundle's
+final holdout table is from build `20261119T003555Z_specc08071dc`, the bundle named by
+`Back-End/artifacts/CURRENT`, re-read on 2026-11-19. Anywhere this file and that bundle's
 `metrics.json` disagree, the bundle wins; `Back-End/tests/test_docs_truth.py` enforces that for
 the headline table in `README.md` and for the build id quoted in this file.
 
@@ -205,8 +205,8 @@ plusMinusPoints varies is 0.0000 for every season 1990-1995 and 0.9984+ from 199
 
 ### FINAL HOLDOUT (seasons 2021-2024, opened once, 4,913 games)
 
-Source: build `20261118T162425Z_c08071d`, the bundle named by `Back-End/artifacts/CURRENT`.
-Figures re-read from its `metrics.json` on 2026-11-18.
+Source: build `20261119T003555Z_specc08071dc`, the bundle named by
+`Back-End/artifacts/CURRENT`. Figures re-read from its `metrics.json` on 2026-11-19.
 
 <!-- docs-truth: metrics-begin holdout,holdout_elo log_loss accuracy brier auc ece -->
 
@@ -214,27 +214,35 @@ Figures re-read from its `metrics.json` on 2026-11-18.
 |---|---|---|---|---|---|
 | always-home | 0.6875 | 0.5530 | n/a | n/a | n/a |
 | raw Elo formula | 0.6273 | 0.6483 | 0.2188 | 0.6971 | 0.0278 |
-| **shipped model** | **0.6173** | **0.6609** | 0.2144 | 0.7086 | 0.0120 |
+| **shipped model** | **0.6176** | **0.6574** | 0.2145 | 0.7082 | 0.0129 |
 
 <!-- docs-truth: metrics-end -->
 
-Correction, 2026-11-18: this row carried the pre-refit figures 0.6176, 0.2145, 0.7081, 0.0148
-from build `20260908T202607Z_c08071d`, which `CURRENT` no longer names. The promoted bundle
-reads 0.6173, 0.2144, 0.7086 and 0.0120, and those are the numbers above. Accuracy is unchanged
-at 0.6609. The always-home log loss is the base-rate entropy at a 0.5530 home win rate, not a
-measured model output. The raw Elo Brier, AUC and ECE were blank here and are filled in from
-`holdout_elo`.
+Correction, 2026-11-18: this row had carried the figures of build
+`20260908T202607Z_c08071d`, which `CURRENT` no longer named. It was re-read from the build
+that superseded it. The always-home log loss is the base-rate entropy at a 0.5530 home win
+rate, not a measured model output. The raw Elo Brier, AUC and ECE were blank here and were
+filled in from `holdout_elo`.
+
+Correction, 2026-11-19: re-read again after holdout opening 6 promoted
+`20261119T003555Z_specc08071dc`. What the shipped row used to say, kept because the
+direction matters: log loss 0.6173, accuracy 0.6609, Brier 0.2144, AUC 0.7086, ECE 0.0120.
+**Accuracy fell by 0.0035 and that fall is not noise**: it fell in all four holdout seasons,
+paired t = -5.50, about 17 calls out of 4,913. The other four moved inside the noise. The
+build shipped on a correctness argument and not on an accuracy one, and
+[HOLDOUT-LEDGER.md](HOLDOUT-LEDGER.md) is the pre-registration and the reasoning.
 
 <!-- docs-truth: metrics-begin holdout,validation log_loss accuracy brier_skill -->
-Brier skill vs base rate **0.1327**. Beats the raw Elo formula, which is the "has it learned
+Brier skill vs base rate **0.1322**. Beats the raw Elo formula, which is the "has it learned
 anything" gate.
 
-**Honest note on the gates.** Accuracy 0.6609 clears the >=0.655 gate. Log loss 0.6173 **misses**
-the <=0.615 gate by 0.0023. I did not retune to fix this, because tuning against a holdout is
-exactly the D2 defect. The validation block reads 0.6074 at accuracy 0.6668 and Brier skill
-0.1396, against the holdout's 0.6173; the gap is real and is driven by 2022 (log loss 0.6421,
-the worst of the four). The pre-registered target band was 0.605-0.615, so we land just outside
-it. That is the honest number, and `README.md` states the same miss of 0.0023.
+**Honest note on the gates.** Accuracy 0.6574 clears the >=0.655 gate, by less than it used
+to. Log loss 0.6176 **misses** the <=0.615 gate by 0.0026. I did not retune to fix this,
+because tuning against a holdout is exactly the D2 defect. The validation block reads 0.6076
+at accuracy 0.6675 and Brier skill 0.1394, against the holdout's 0.6176; the gap is real and
+is driven by 2022 (log loss 0.6430, the worst of the four). The pre-registered target band
+was 0.605-0.615, so we land just outside it. That is the honest number, and `README.md`
+states the same miss of 0.0026.
 <!-- docs-truth: metrics-end -->
 
 ### Decisions made on measurement, and the ones that went against the plan
@@ -306,17 +314,21 @@ work. Each line names the file that settles it.
 - **Sweep the player-rating shrinkage.** DONE, 2026-11-18, conclusion: no change. The recorded
   result is in `Back-End/nba/config.py`, above `SHRINK_MINUTES`. It also settled a reviewer
   proposal to raise `LEAGUE_GS36` to the measured league mean, which measured worse.
-- **An 80 percent probability interval.** BUILT, MEASURED AND REFUSED.
+- **An 80 percent probability interval.** BUILT AND MEASURED; none is drawn.
   `Back-End/nba/evaluate/intervals.py` builds the bucket-coverage construction, measures its
   coverage leave-one-season-out, and declines to let the UI draw a band. The verdict, the
   construction and the measured coverage are in
-  `Back-End/artifacts/20261118T162425Z_c08071d/probability_intervals.json` under `verdict` and
-  `coverage`; read the figure there rather than from this file, so there is one copy of it.
-  `/api/coverage` serves the same artifact, including its own refusal.
+  `Back-End/artifacts/20261119T003555Z_specc08071dc/probability_intervals.json` under
+  `verdict` and `coverage`; read the figure there rather than from this file, so there is one
+  copy of it. `/api/coverage` serves the same artifact, including its own verdict. Note that
+  the verdict is a measurement and not a settled policy: on the bundle promoted by holdout
+  opening 6 the leave-one-season-out coverage came out at 0.9250 over 40 (bucket, season)
+  pairs, at or above the 0.90 accept floor, where the previous build measured 0.8571 over 28
+  and was refused. Read the artifact, not this sentence.
 
 ### Still open
 
-- Log loss sits 0.0023 outside the pre-registered band. The two sweeps above came back inside
+- Log loss sits 0.0026 outside the pre-registered band. The two sweeps above came back inside
   the noise, so the band is not closed by tuning the constants that were suspected. The one
   candidate from the original list that is not settled is **interaction terms** (talent x
   availability, pace mismatch x rest). The harness for it exists and is tested:

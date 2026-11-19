@@ -78,13 +78,16 @@ because the model's calibration gap is bigger than a tenth of a point. Every hol
 printed at the precision its own standard error supports, with that interval beside it, and the
 calibration gap is shown as the range the four holdout seasons actually spanned rather than as
 the pooled point. An extrapolated prediction loses its percentage framing entirely. No band is
-drawn around the probability: the bundle's own coverage artifact tried to validate one and
-could not resolve the question at 28 (bucket, season) pairs, so nothing ships. If you are about
-to add a number, check what the model actually knows first.
+drawn around the probability. The bundle's own coverage artifact measures a construction and
+publishes a verdict on it, and on the promoted bundle that verdict reads `bucket_coverage`
+over 40 (bucket, season) pairs where the build before it could not resolve the question at 28.
+Nothing here reads that flag: the app prints the descriptive bucket statement, which claims no
+confidence level, and drawing a band is a decision nobody has taken. If you are about to add a
+number, check what the model actually knows first.
 
 ## Testing
 
-`npm test` runs 18 suites. The ones worth knowing about: `App.test.js` drives the whole app
+`npm test` runs 21 suites. The ones worth knowing about: `App.test.js` drives the whole app
 against a mocked service, `src/__tests__/theme.test.js` is the contrast proof, and
 `lib/__tests__/teamColors.test.js` walks all 870 matchups to prove no pair of teams renders as
 one undifferentiated bar.

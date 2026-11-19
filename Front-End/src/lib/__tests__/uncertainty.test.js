@@ -94,30 +94,46 @@ describe('figureWithSe', () => {
 describe('reading the served blocks', () => {
   test('the uncertainty block is found under meta on a prediction payload', () => {
     const u = readUncertainty(sample);
-    expect(u.method).toBe('between_season');
-    // Derived from the fixture rather than hardcoded. The literal that used to
-    // sit here was 0.010133, which matches neither the ddof=1 nor the ddof=0
-    // standard error of the mean, and it survived only because nothing
-    // recomputed it. The served value is 0.0101597, which two independently
-    // written modules agree on (nba/api/uncertainty.py and
-    // nba/release.py::season_mean_se), so the literal was the thing that was
-    // wrong.
-    //
-    // First, the lookup this test is named for: on a predict body the block
-    // sits under `meta` rather than at the root, and the metric is read by
-    // name out of `standard_errors`.
+    // Derived from the fixture rather than hardcoded, including WHICH measure
+    // it is. This read 'between_season' as a literal until holdout opening 6,
+    // and that was a fact about the bundles then on disk rather than a
+    // contract: every one of them predated the per-game standard errors, so
+    // the service had only the season-to-season spread to serve. The build
+    // promoted by that opening writes `log_loss_se` and its siblings into
+    // metrics.json, so the service now serves `per_game`. A literal here would
+    // have had to be retyped, which is the defect this file exists to stop.
+    expect(['per_game', 'between_season']).toContain(u.method);
+    expect(u.method).toBe(sample.meta.holdout_uncertainty.method);
+    // The lookup this test is named for: on a predict body the block sits
+    // under `meta` rather than at the root, and the metric is read by name out
+    // of `standard_errors`.
     const served = sample.meta.holdout_uncertainty.standard_errors.log_loss;
     expect(seFor(u, 'log_loss')).toBe(served);
-    // Then the check the old literal was there to make: that the served number
-    // really is the season-to-season standard error of the mean of the
-    // per-season log losses. An earlier attempt mapped over
-    // `meta.holdout_per_season`, which throws, because a predict body serves
-    // that block compact as an object and only /api/model carries the rows. So
-    // the rows cannot be recomputed here; the window they allow can, and the
-    // served value has to sit inside it. See semBounds above.
+    // Then the check that keeps the served number honest, which is different
+    // for each measure and is made for whichever one arrived.
+    //
+    // The literal that used to sit beside the between-season branch was
+    // 0.010133, which matches neither the ddof=1 nor the ddof=0 standard error
+    // of the mean, and it survived only because nothing recomputed it. An
+    // earlier attempt to recompute mapped over `meta.holdout_per_season`,
+    // which throws: a predict body serves that block compact as an object and
+    // only /api/model carries the rows. So the rows cannot be rebuilt here;
+    // the window they allow can, and a season-to-season figure has to sit
+    // inside it. See semBounds above.
     const { lo, hi } = semBounds(sample.meta.holdout_per_season.spread.log_loss);
-    expect(served).toBeGreaterThanOrEqual(lo);
-    expect(served).toBeLessThanOrEqual(hi);
+    if (u.method === 'between_season') {
+      expect(served).toBeGreaterThanOrEqual(lo);
+      expect(served).toBeLessThanOrEqual(hi);
+    } else {
+      // A per-game standard error is the smaller of the two measures, by
+      // construction: it divides by the games rather than by the four seasons,
+      // so it carries none of the season-to-season dispersion. Serving it
+      // where the panel prints "margin of error" and having it come out at or
+      // above the between-season window would mean the two had been confused,
+      // which is the one way this swap could go wrong quietly.
+      expect(served).toBeGreaterThan(0);
+      expect(served).toBeLessThan(lo);
+    }
   });
 
   test('it is also found at the root, which is where /api/model puts it', () => {

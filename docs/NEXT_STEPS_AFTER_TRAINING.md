@@ -64,12 +64,12 @@ Check, in this order:
    is the base-rate entropy at that rate, 0.6875 at 0.5530, not 0.693.
 3. **The pre-registered gates**, in `nba/config.py`: `MAX_HOLDOUT_LOGLOSS = 0.615` and
    `MIN_HOLDOUT_ACCURACY = 0.655`. These are printed but not enforced, so read them yourself.
-   The shipped build misses the log loss gate by 0.0023 and that is recorded rather than tuned
+   The shipped build misses the log loss gate by 0.0026 and that is recorded rather than tuned
    away.
 4. **Calibration.** `ece` plus the `reliability` bins. A bin whose `observed_rate` is far from
    its `predicted_mean` on a decent `n` is the thing to chase.
 5. **Per-season spread.** `holdout_per_season` shows which season is carrying the loss. For the
-   shipped build it is 2022, at log loss 0.6420.
+   shipped build it is 2022, at log loss 0.6430.
 
 A result above roughly 0.72 accuracy on a full season is a leakage bug, not a result. Run the
 leak checks before reporting it to anyone.

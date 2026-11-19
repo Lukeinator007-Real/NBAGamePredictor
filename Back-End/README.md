@@ -3,9 +3,9 @@
 Python backend: feature pipeline, walk-forward training, artifact bundles and the Flask API
 that serves predictions.
 
-Metric figures in this file come from build `20261118T162425Z_c08071d`
-(`Back-End/artifacts/20261118T162425Z_c08071d/metrics.json` and `metadata.json`), the bundle
-named by `Back-End/artifacts/CURRENT`, as of 2026-11-18.
+Metric figures in this file come from build `20261119T003555Z_specc08071dc`
+(`Back-End/artifacts/20261119T003555Z_specc08071dc/metrics.json` and `metadata.json`), the
+bundle named by `Back-End/artifacts/CURRENT`, as of 2026-11-19.
 
 The holdout figures under "Model" below are checked against that bundle by
 `Back-End/tests/test_docs_truth.py`.
@@ -32,13 +32,13 @@ Back-End/
       state.py, gameframe.py
     train/                  walk-forward training, Platt calibration, leakage checks
     explain/                exact additive contributions and sentence templates
-    evaluate/               the backtest record and the interval report (1,942 lines)
+    evaluate/               the backtest record and the interval report (2,001 lines)
     replay/                 replay the old pipeline's defects against the new one (2,149)
-    experiments/            the pre-registered sweep harness, holdout-refusing (1,629)
+    experiments/            the pre-registered sweep harness, holdout-refusing (1,631)
     bundle_format.py        the pickle-free checksummed text bundle, writer and reader
     api/                    artifact bundle loading and team lookup
   api/app.py                Flask API
-  tests/                    pytest suite, 22 modules
+  tests/                    pytest suite, 43 modules
   scripts/refresh_state.py  incremental-update seam
   scripts/data_manifest.py  hashes every input file, read only, for provenance
   artifacts/                one directory per build, plus the CURRENT pointer
@@ -151,8 +151,8 @@ Fitted on seasons 2000 to 2024, 30,017 games, calibrated on season 2025. Serving
 2025-12-07.
 
 <!-- docs-truth: metrics-begin holdout log_loss accuracy brier auc ece -->
-Holdout (seasons 2021 to 2024, 4,913 games, opened once): log loss 0.6173, accuracy 0.6609,
-Brier 0.2144, AUC 0.7086, ECE 0.0120, against always-home accuracy 0.5530 and the raw Elo
+Holdout (seasons 2021 to 2024, 4,913 games, opened once): log loss 0.6176, accuracy 0.6574,
+Brier 0.2145, AUC 0.7082, ECE 0.0129, against always-home accuracy 0.5530 and the raw Elo
 formula at accuracy 0.6483 and log loss 0.6273.
 <!-- docs-truth: metrics-end -->
 

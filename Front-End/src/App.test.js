@@ -80,7 +80,10 @@ test('picking both teams renders the verdict with its date', async () => {
   await waitFor(() => expect(predictCalls().length).toBeGreaterThan(0));
   expect(await screen.findByText(HOME_PCT)).toBeInTheDocument();
   expect(screen.getByText(/Prediction for Dec 7, 2025/)).toBeInTheDocument();
-  expect(screen.getByText('Toss-up')).toBeInTheDocument();
+  // The server's own verdict string, read from the capture. Naming a tier here
+  // would pin which band Boston-Denver falls in on the promoted build, which
+  // moved with holdout opening 6 and is not what this test is about.
+  expect(screen.getByText(sample.probability.pick_strength.text)).toBeInTheDocument();
 });
 
 test('the tabs are wired to a panel', async () => {
@@ -158,10 +161,11 @@ describe('a changed probability is announced, not only the loading state', () =>
     // Spoken as whole percentages, the same two the bar draws.
     expect(spoken).toContain(`Boston Celtics ${WHOLE.home} percent at home`);
     expect(spoken).toContain(`Denver Nuggets ${WHOLE.away} percent`);
-    // The server's own verdict string. On a toss-up it names nobody, and the
-    // live region used to reassemble "word: team" and name one.
-    expect(spoken).toMatch(/Toss-up/);
-    expect(spoken).not.toMatch(/Toss-up: /);
+    // The server's own verdict string, verbatim. The live region used to
+    // reassemble "word: team" from the parts, which named a pick on a toss-up;
+    // the toss-up case itself is covered in ProbabilitySplitBar.test.js and in
+    // shareText.test.js, where the probability can be set to produce one.
+    expect(spoken).toContain(sample.probability.pick_strength.text);
   });
 
   test('the regions exist before they have anything to say', () => {

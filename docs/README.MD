@@ -1,11 +1,11 @@
 # docs/ index
 
-Index of this folder, as of 2026-11-18. The project was rebuilt in September 2026 and some
+Index of this folder, as of 2026-11-19. The project was rebuilt in September 2026 and some
 documents here describe the design that rebuild replaced. Each entry says which.
 
 The single entry point for setup and usage is [../START_HERE.md](../START_HERE.md). The
 authoritative source for any metric is the artifact bundle named by
-`Back-End/artifacts/CURRENT`, currently `20261118T162425Z_c08071d`. Do not quote a figure from
+`Back-End/artifacts/CURRENT`, currently `20261119T003555Z_specc08071dc`. Do not quote a figure from
 any document here without checking it against that bundle: these pages record what was
 measured when they were written, and the bundle is what is being served now.
 
