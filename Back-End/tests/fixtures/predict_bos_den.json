@@ -5,7 +5,7 @@
     "policy": "non-finite numbers are emitted as null and listed here, never as an unparseable JSON literal"
   },
   "explanation": {
-    "base_value_logodds": 0.3174,
+    "base_value_logodds": 0.317,
     "counter_case": "The case against Denver Nuggets: rotation depth and shape points the other way. The model sees no injury news, no lineup changes and nothing from today, so a single late scratch can outweigh everything above.",
     "groups": [
       {
@@ -18,21 +18,21 @@
         "favors": "away",
         "id": "player_talent",
         "label": "Minutes-weighted player quality",
-        "logodds": -0.1759,
-        "sentence": "Boston Celtics' projected rotation grades 12.1 against Denver Nuggets' 13.9 on minutes-weighted career production (Game Score per 36), a 1.82-point edge to Denver Nuggets. On career plus-minus per 36 the order reverses: Boston Celtics 3.7 against Denver Nuggets 1.1, favouring Boston Celtics. This factor's bar combines the two, so it follows whichever is larger."
+        "logodds": -0.3093,
+        "sentence": "Boston Celtics' projected rotation grades 12.1 against Denver Nuggets' 13.9 on minutes-weighted career production (Game Score per 36), a 1.82-point edge to Denver Nuggets. On career plus-minus per 36 the order reverses: Boston Celtics -0.4 against Denver Nuggets -0.5, favouring Boston Celtics. This factor's bar combines the two, so it follows whichever is larger."
       },
       {
         "assumed": false,
         "evidence": {
-          "away": 0.985,
-          "home": 0.912,
+          "away": 0.99,
+          "home": 0.901,
           "unit": "share of projected minutes available"
         },
         "favors": "away",
         "id": "availability",
         "label": "Projected availability",
-        "logodds": -0.0988,
-        "sentence": "Boston Celtics projects 91.2% of its usual rotation minutes available versus 98.5% for Denver Nuggets; Boston Celtics is missing more of its regular rotation."
+        "logodds": -0.1159,
+        "sentence": "Boston Celtics projects 90.1% of its usual rotation minutes available versus 99.0% for Denver Nuggets; Boston Celtics is missing more of its regular rotation."
       },
       {
         "assumed": false,
@@ -44,7 +44,7 @@
         "favors": "away",
         "id": "team_strength",
         "label": "Team strength (Elo)",
-        "logodds": -0.0909,
+        "logodds": -0.1087,
         "sentence": "Denver Nuggets carries a 30-point Elo edge over Boston Celtics (1652 vs 1622) before home court."
       },
       {
@@ -58,7 +58,7 @@
         "favors": "home",
         "id": "rotation_shape",
         "label": "Rotation depth and shape",
-        "logodds": 0.0667,
+        "logodds": 0.073,
         "sentence": "Boston Celtics projects 10 rotation players (concentration 0.102); Denver Nuggets projects 8 (0.124). A more concentrated rotation is thinner if foul trouble or an early exit hits."
       },
       {
@@ -76,8 +76,8 @@
         "favors": "away",
         "id": "rest_schedule",
         "label": "Rest and schedule",
-        "logodds": -0.0452,
-        "sentence": "Rest and back-to-backs were not measured for this game, so they are assumed neutral and equal for both teams. This factor is not telling you anything about this game."
+        "logodds": -0.0455,
+        "sentence": "Rest and back-to-backs were not measured for this game, so they are assumed neutral and equal for both teams. This factor is not telling you anything about this game. No tipoff date was supplied, so the gap since this team's last played game is not computable."
       },
       {
         "assumed": false,
@@ -89,7 +89,7 @@
         "favors": "away",
         "id": "team_form",
         "label": "Season-to-date efficiency",
-        "logodds": -0.0412,
+        "logodds": -0.0426,
         "sentence": "Season to date, Boston Celtics has outscored opponents by 7.02 per 100 possessions and Denver Nuggets by 8.94, an edge of 1.91 to Denver Nuggets."
       }
     ],
@@ -99,7 +99,7 @@
     "reconciliation_policy": "the route fails closed with a typed ModelIntegrity error rather than serving a probability whose factor breakdown does not sum to it",
     "reconciliation_residual": 0.0,
     "reconciliation_tolerance": 1e-06,
-    "total_logodds": -0.068,
+    "total_logodds": -0.2319,
     "units": "log_odds"
   },
   "extrapolation": {
@@ -122,8 +122,8 @@
     "The published accuracy and calibration figures were measured one season at a time, each by a fit that had only seen earlier seasons. The weights serving this prediction were then refitted on every season including those ones, so those games are inside this model's training data. Read the figures as a score for the method, measured as it went, and not for this particular fit.",
     "The model is trained on REGULAR SEASON games only. A playoff or play-in matchup is out of distribution: nothing in the feature set expresses postseason context, series state, matchup-specific adjustments or the larger playoff home advantage, and the published calibration was measured on regular season games.",
     "Team state is as of 2025-12-07 15:00:00.",
-    "The final probability adjustment was fitted on an unrecorded number of games from season 2025, which is the most recent season in this dataset rather than a complete one. The calibration gap reported above was measured with complete-season adjustments, so it describes the method and not this exact adjustment.",
-    "Days of rest and back-to-backs were NOT measured for this game, so they are ASSUMED neutral and equal for both teams. The rest and schedule factor is telling you nothing about this specific game. ."
+    "The final probability adjustment was fitted on 354 games from season 2025, which is the most recent season in this dataset rather than a complete one. The calibration gap reported above was measured with complete-season adjustments, so it describes the method and not this exact adjustment.",
+    "Days of rest and back-to-backs were NOT measured for this game, so they are ASSUMED neutral and equal for both teams. The rest and schedule factor is telling you nothing about this specific game. no tipoff date was supplied, so the gap since this team's last played game is not computable; no tipoff date was supplied, so the gap since this team's last played game is not computable."
   ],
   "matchup": {
     "away": {
@@ -137,7 +137,7 @@
         "w": 17
       },
       "rest_assumed": true,
-      "rest_assumed_reason": null,
+      "rest_assumed_reason": "no tipoff date was supplied, so the gap since this team's last played game is not computable",
       "rest_c_model_input": 2.0,
       "rest_clipped": false,
       "rest_days": null,
@@ -149,6 +149,7 @@
         "convention": "every component of a team's state is measured as of after that team's last played game and before its next game, which is the row the training pipeline would write for the next game",
         "elo_carryover_applied": false,
         "form_available": true,
+        "form_status": "available",
         "games_played": 23,
         "league_latest_season": 2025,
         "next_game_season": 2025,
@@ -172,7 +173,7 @@
         "w": 15
       },
       "rest_assumed": true,
-      "rest_assumed_reason": null,
+      "rest_assumed_reason": "no tipoff date was supplied, so the gap since this team's last played game is not computable",
       "rest_c_model_input": 2.0,
       "rest_clipped": false,
       "rest_days": null,
@@ -184,6 +185,7 @@
         "convention": "every component of a team's state is measured as of after that team's last played game and before its next game, which is the row the training pipeline would write for the next game",
         "elo_carryover_applied": false,
         "form_available": true,
+        "form_status": "available",
         "games_played": 24,
         "league_latest_season": 2025,
         "next_game_season": 2025,
@@ -195,27 +197,27 @@
   },
   "meta": {
     "baseline_always_home": 0.553,
-    "build_id": "20261118T162425Z_c08071d",
+    "build_id": "20261119T003555Z_specc08071dc",
     "bundle_format": "json",
     "data_provenance": {
       "delta_build": null,
-      "files_recorded": 0,
-      "note": "this bundle records no fingerprint of its inputs, so nothing can tell whether the files on disk are the ones it was trained on",
-      "present": false,
+      "files_recorded": 3,
+      "note": "every recorded input file is present with the bytes and mtime_utc this build recorded",
+      "present": true,
       "problems": [],
-      "schema": null,
-      "state": "absent"
+      "schema": "nba-data-fingerprint/1",
+      "state": "verified"
     },
     "data_warnings": [],
     "feature_count": 9,
     "format_warnings": [],
     "holdout": {
-      "accuracy": 0.6609,
+      "accuracy": 0.6574,
       "always_home": 0.553,
-      "auc": 0.7086,
-      "brier": 0.2144,
-      "ece": 0.012,
-      "log_loss": 0.6173,
+      "auc": 0.7082,
+      "brier": 0.2145,
+      "ece": 0.0129,
+      "log_loss": 0.6176,
       "n": 4913
     },
     "holdout_per_season": {
@@ -223,66 +225,66 @@
       "note": "`pooled` is the figure measured over all the games at once; `min`, `max` and `season_mean` describe the same figure recomputed one season at a time, which is the spread a reader of a single season faces",
       "spread": {
         "accuracy": {
-          "max": 0.6754,
-          "min": 0.6407,
+          "max": 0.6713,
+          "min": 0.6358,
           "n_seasons": 4,
-          "pooled": 0.6609,
-          "season_mean": 0.660925
+          "pooled": 0.6574,
+          "season_mean": 0.657475
         },
         "auc": {
-          "max": 0.7372,
-          "min": 0.6638,
+          "max": 0.738,
+          "min": 0.6621,
           "n_seasons": 4,
-          "pooled": 0.7086,
-          "season_mean": 0.70915
+          "pooled": 0.7082,
+          "season_mean": 0.708675
         },
         "brier": {
-          "max": 0.2254,
-          "min": 0.2059,
+          "max": 0.2258,
+          "min": 0.2057,
           "n_seasons": 4,
-          "pooled": 0.2144,
-          "season_mean": 0.214375
+          "pooled": 0.2145,
+          "season_mean": 0.2145
         },
         "ece": {
-          "max": 0.0494,
-          "min": 0.0201,
+          "max": 0.0474,
+          "min": 0.0159,
           "n_seasons": 4,
-          "pooled": 0.012,
-          "season_mean": 0.031575
+          "pooled": 0.0129,
+          "season_mean": 0.030075
         },
         "log_loss": {
-          "max": 0.6421,
-          "min": 0.597,
+          "max": 0.643,
+          "min": 0.5964,
           "n_seasons": 4,
-          "pooled": 0.6173,
-          "season_mean": 0.617225
+          "pooled": 0.6176,
+          "season_mean": 0.617525
         }
       }
     },
     "holdout_uncertainty": {
       "accuracy_interval": {
-        "hi": 0.674,
+        "hi": 0.6706,
         "level": 0.95,
-        "lo": 0.6475,
+        "lo": 0.6441,
         "method": "wilson",
         "source": "track_record.json accuracy_wilson_lo/hi"
       },
       "level": 0.95,
-      "method": "between_season",
+      "method": "per_game",
       "n": 4913,
-      "n_seasons": 4,
-      "note": "This build does not carry per-game standard errors, so the interval shown is the standard error of the mean of the holdout seasons. It is the wider of the two measures and it is the one that describes a new season rather than these particular games.",
+      "n_seasons": null,
+      "note": "Each figure is followed by the standard error of that measurement over the games it was scored on. Digits beyond it are noise.",
       "segment": "holdout",
       "standard_errors": {
-        "accuracy": 0.007503,
-        "auc": 0.016939,
-        "brier": 0.004396,
-        "log_loss": 0.01016
+        "accuracy": 0.006771,
+        "auc": 0.007266,
+        "brier": 0.002242,
+        "log_loss": 0.005023
       }
     },
     "model": "logistic_l2_C0.05+platt",
     "regular_season_only": true,
-    "state_age_days": 346.1,
+    "state_age_days": 346.2,
     "state_as_of": "2025-12-07 15:00:00",
     "train_window": {
       "from_season": 2000,
@@ -305,7 +307,7 @@
       "name": "Payton Pritchard",
       "participation_rate": 1.0,
       "person_id": 1630202,
-      "pm36": 5.1,
+      "pm36": -0.45,
       "side": "home",
       "status": "projected_in_rotation",
       "team_id": 1610612738
@@ -319,7 +321,7 @@
       "name": "Jordan Walsh",
       "participation_rate": 1.0,
       "person_id": 1641775,
-      "pm36": 4.64,
+      "pm36": -1.28,
       "side": "home",
       "status": "projected_in_rotation",
       "team_id": 1610612738
@@ -333,7 +335,7 @@
       "name": "Sam Hauser",
       "participation_rate": 1.0,
       "person_id": 1630573,
-      "pm36": 7.48,
+      "pm36": 0.83,
       "side": "home",
       "status": "projected_in_rotation",
       "team_id": 1610612738
@@ -347,7 +349,7 @@
       "name": "Jaylen Brown",
       "participation_rate": 0.8,
       "person_id": 1627759,
-      "pm36": 3.71,
+      "pm36": -0.02,
       "side": "home",
       "status": "projected_in_rotation",
       "team_id": 1610612738
@@ -361,7 +363,7 @@
       "name": "Anfernee Simons",
       "participation_rate": 1.0,
       "person_id": 1629014,
-      "pm36": -3.02,
+      "pm36": -1.26,
       "side": "home",
       "status": "projected_in_rotation",
       "team_id": 1610612738
@@ -375,7 +377,7 @@
       "name": "Derrick White",
       "participation_rate": 0.8,
       "person_id": 1628401,
-      "pm36": 4.92,
+      "pm36": 0.85,
       "side": "home",
       "status": "projected_in_rotation",
       "team_id": 1610612738
@@ -389,7 +391,7 @@
       "name": "Josh Minott",
       "participation_rate": 1.0,
       "person_id": 1631169,
-      "pm36": 2.3,
+      "pm36": -2.36,
       "side": "home",
       "status": "projected_in_rotation",
       "team_id": 1610612738
@@ -403,7 +405,7 @@
       "name": "Neemias Queta",
       "participation_rate": 0.8,
       "person_id": 1629674,
-      "pm36": 6.69,
+      "pm36": 1.84,
       "side": "home",
       "status": "projected_in_rotation",
       "team_id": 1610612738
@@ -417,7 +419,7 @@
       "name": "Baylor Scheierman",
       "participation_rate": 1.0,
       "person_id": 1631248,
-      "pm36": 2.34,
+      "pm36": -2.08,
       "side": "home",
       "status": "projected_in_rotation",
       "team_id": 1610612738
@@ -431,7 +433,7 @@
       "name": "Hugo Gonzalez",
       "participation_rate": 1.0,
       "person_id": 1642864,
-      "pm36": 2.52,
+      "pm36": 1.08,
       "side": "home",
       "status": "projected_in_rotation",
       "team_id": 1610612738
@@ -445,7 +447,7 @@
       "name": "Xavier Tillman",
       "participation_rate": 0.6,
       "person_id": 1630214,
-      "pm36": -1.08,
+      "pm36": -3.33,
       "side": "home",
       "status": "projected_in_rotation",
       "team_id": 1610612738
@@ -459,7 +461,7 @@
       "name": "Amari Williams",
       "participation_rate": 0.6,
       "person_id": 1642873,
-      "pm36": -1.0,
+      "pm36": -0.89,
       "side": "home",
       "status": "projected_in_rotation",
       "team_id": 1610612738
@@ -487,7 +489,7 @@
       "name": "Cameron Johnson",
       "participation_rate": 1.0,
       "person_id": 1629661,
-      "pm36": 1.16,
+      "pm36": 0.15,
       "side": "away",
       "status": "projected_in_rotation",
       "team_id": 1610612743
@@ -501,7 +503,7 @@
       "name": "Nikola Jokic",
       "participation_rate": 1.0,
       "person_id": 203999,
-      "pm36": 5.66,
+      "pm36": 3.65,
       "side": "away",
       "status": "projected_in_rotation",
       "team_id": 1610612743
@@ -515,7 +517,7 @@
       "name": "Jamal Murray",
       "participation_rate": 1.0,
       "person_id": 1627750,
-      "pm36": 4.27,
+      "pm36": 2.03,
       "side": "away",
       "status": "projected_in_rotation",
       "team_id": 1610612743
@@ -529,7 +531,7 @@
       "name": "Peyton Watson",
       "participation_rate": 1.0,
       "person_id": 1631212,
-      "pm36": -1.25,
+      "pm36": -4.22,
       "side": "away",
       "status": "projected_in_rotation",
       "team_id": 1610612743
@@ -543,7 +545,7 @@
       "name": "Tim Hardaway Jr.",
       "participation_rate": 1.0,
       "person_id": 203501,
-      "pm36": -0.25,
+      "pm36": 0.02,
       "side": "away",
       "status": "projected_in_rotation",
       "team_id": 1610612743
@@ -557,7 +559,7 @@
       "name": "Spencer Jones",
       "participation_rate": 1.0,
       "person_id": 1642461,
-      "pm36": -1.22,
+      "pm36": -2.99,
       "side": "away",
       "status": "projected_in_rotation",
       "team_id": 1610612743
@@ -571,7 +573,7 @@
       "name": "Bruce Brown",
       "participation_rate": 1.0,
       "person_id": 1628971,
-      "pm36": -1.26,
+      "pm36": -1.68,
       "side": "away",
       "status": "projected_in_rotation",
       "team_id": 1610612743
@@ -585,7 +587,7 @@
       "name": "Jonas Valanciunas",
       "participation_rate": 1.0,
       "person_id": 202685,
-      "pm36": 0.6,
+      "pm36": -0.48,
       "side": "away",
       "status": "projected_in_rotation",
       "team_id": 1610612743
@@ -599,7 +601,7 @@
       "name": "Zeke Nnaji",
       "participation_rate": 0.8,
       "person_id": 1630192,
-      "pm36": -4.88,
+      "pm36": -8.22,
       "side": "away",
       "status": "projected_in_rotation",
       "team_id": 1610612743
@@ -613,7 +615,7 @@
       "name": "Jalen Pickett",
       "participation_rate": 0.6,
       "person_id": 1629618,
-      "pm36": -0.38,
+      "pm36": -2.5,
       "side": "away",
       "status": "projected_in_rotation",
       "team_id": 1610612743
@@ -627,7 +629,7 @@
       "name": "Hunter Tyson",
       "participation_rate": 0.4,
       "person_id": 1641816,
-      "pm36": -4.63,
+      "pm36": -6.5,
       "side": "away",
       "status": "projected_in_rotation",
       "team_id": 1610612743
@@ -641,59 +643,59 @@
       "name": "Curtis Jones",
       "participation_rate": 0.4,
       "person_id": 1642938,
-      "pm36": 0.27,
+      "pm36": 0.17,
       "side": "away",
       "status": "projected_in_rotation",
       "team_id": 1610612743
     }
   ],
   "probability": {
-    "away": 0.517,
+    "away": 0.5577,
     "baseline_distance": {
-      "abs_points": 7.0,
+      "abs_points": 11.1,
       "baseline": 0.553,
       "baseline_label": "always-pick-home holdout rate",
       "direction": "away",
-      "signed_points": -7.0,
+      "signed_points": -11.1,
       "units": "percentage points of home win probability"
     },
     "calibrated": true,
     "calibration": {
-      "from_date": null,
-      "is_complete_season": null,
-      "method": "platt",
-      "n_games": null,
-      "note": "This bundle records which season the calibrator was fitted on (2025) but not how many games of it, so the size of that fit is unknown. Every fold in the published figures calibrated on a complete prior season.",
+      "from_date": "2025-10-21",
+      "is_complete_season": false,
+      "method": "platt_latest_season",
+      "n_games": 354,
+      "note": "The calibrator shipped here was fitted on 354 games from season 2025. Every fold in the published figures calibrated on a complete prior season of about 1,230 games, so those figures describe that construction.",
       "season": 2025,
-      "to_date": null
+      "to_date": "2025-12-07"
     },
-    "calibration_method": "platt",
+    "calibration_method": "platt_latest_season",
     "calibration_note": "Platt scaled on season 2025, with every input inside the range that calibration was measured on.",
-    "confidence_tier": "toss_up",
-    "edge_over_baseline": 0.07,
+    "confidence_tier": "slight_lean",
+    "edge_over_baseline": 0.1107,
     "extrapolated": false,
-    "favored_probability": 0.517,
+    "favored_probability": 0.5577,
     "favored_side": "away",
     "favored_team": "Denver Nuggets",
-    "frequency_phrase": "If these two played 10 times under these conditions, the model expects Denver Nuggets to win about 5.",
-    "home": 0.483,
-    "is_toss_up": true,
+    "frequency_phrase": "If these two played 10 times under these conditions, the model expects Denver Nuggets to win about 6.",
+    "home": 0.4423,
+    "is_toss_up": false,
     "pick_strength": {
       "basis": "favoured_side_probability",
       "extrapolated": false,
-      "favored_probability": 0.517,
-      "label": "Toss-up",
+      "favored_probability": 0.5577,
+      "label": "Slight lean",
       "player_layer_stale": false,
       "side": "away",
       "team": "Denver Nuggets",
-      "text": "Toss-up",
-      "tier": "toss_up"
+      "text": "Slight lean: Denver Nuggets",
+      "tier": "slight_lean"
     },
     "toss_up_half_width": 0.03
   },
   "rotation": {
     "away": {
-      "availability_share": 0.985,
+      "availability_share": 0.99,
       "minutes_hhi": 0.124,
       "n_rotation": 8.0,
       "table": {
@@ -711,7 +713,7 @@
       "talent": 13.93
     },
     "home": {
-      "availability_share": 0.912,
+      "availability_share": 0.901,
       "minutes_hhi": 0.102,
       "n_rotation": 10.0,
       "table": {

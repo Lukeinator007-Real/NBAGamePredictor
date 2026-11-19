@@ -14,11 +14,18 @@
  * it covers and whether anything claims to be live, and the component defaults
  * to the honest reading when nothing says otherwise.
  *
- * A record can also arrive with its tier table and its biggest misses present
- * but empty, carrying a `reason` that says what the bundle could not
- * reconstruct. `tiersReason` and `missesReason` carry that string through, so
- * the panel can print the reason where the table would be instead of rendering
- * nothing at all and leaving the reader to guess.
+ * The tier table and the biggest misses always arrive inside a container,
+ * `{available, reason, ...rows}`, in both of its states. When the bundle could
+ * not reconstruct them it ships `available: false`, no rows and a `reason`
+ * that says what is missing, and `tiersReason` and `missesReason` carry that
+ * string through so the panel can print it where the table would be instead of
+ * rendering nothing and leaving the reader to guess. When it could, the same
+ * container carries the rows under `tiers` and `items`, and `rowsIn` below is
+ * what unwraps them. Reading only the second-hand bare-array form, which is
+ * what this module did until holdout opening 6 persisted the per-game
+ * predictions, produced the worst of the three outcomes: the artifact had the
+ * tables, the reason path correctly declined to explain a table that was
+ * present, and the panel showed neither.
  */
 
 function num(...values) {
@@ -134,8 +141,13 @@ function unavailableReason(raw) {
 /** One confidence-tier row: the label, the games behind it, and how often it was right. */
 function readTier(raw, fallbackLabel) {
   if (!raw || typeof raw !== 'object') return null;
+  // `label` before `tier`. The panel prints this string to a reader under
+  // "It said", and the shipped artifact carries BOTH: `tier` is the slug the
+  // API keys on (`toss_up`) and `label` is the words the interface uses
+  // ("Toss-up"). Reading the slug first put "toss_up" on screen the moment the
+  // real tier table started arriving.
   const label = str(
-    raw.tier, raw.label, raw.name, raw.word, raw.strength, raw.confidence_tier,
+    raw.label, raw.name, raw.word, raw.strength, raw.tier, raw.confidence_tier,
     fallbackLabel,
   );
   const n = num(raw.n, raw.games, raw.n_games, raw.count, raw.size);
@@ -161,41 +173,97 @@ function readTier(raw, fallbackLabel) {
   };
 }
 
-/** The tier table, from either an array of rows or an object keyed by tier name. */
+/** The keys a container object puts its rows under. */
+const ROW_KEYS = ['rows', 'tiers', 'items', 'entries', 'records', 'data'];
+
+/**
+ * The rows inside a sub-table, whatever wrapper they arrived in.
+ *
+ * `by_tier` and `biggest_misses` are NOT bare arrays in the shipped artifact.
+ * Both are containers, `{available, reason, ...rows}`, so that a bundle which
+ * cannot build one can ship the same object with an empty row list and a
+ * reason instead of dropping the key. That is the shape `unavailableReason`
+ * was written for, and it is also the shape the rows arrive in when they DO
+ * exist: holdout opening 6 persisted the per-game predictions, so
+ * `by_tier.available` and `biggest_misses.available` are now true and the rows
+ * sit under `tiers` and `items`. Reading only the bare-array form meant the
+ * available case rendered as nothing at all, with no reason either, because
+ * `unavailableReason` correctly declines to explain a table that is present.
+ *
+ * Returns null, not [], when `raw` is not a container of rows, so a caller can
+ * still fall back to the keyed-object form.
+ */
+function rowsIn(raw) {
+  if (Array.isArray(raw)) return raw;
+  if (!raw || typeof raw !== 'object') return null;
+  for (const k of ROW_KEYS) {
+    if (Array.isArray(raw[k])) return raw[k];
+  }
+  return null;
+}
+
+/** The tier table, from an array of rows, a container of them, or an object keyed by tier name. */
 function readTiers(raw) {
-  if (Array.isArray(raw)) return raw.map((r) => readTier(r)).filter(Boolean);
+  const rows = rowsIn(raw);
+  if (rows) return rows.map((r) => readTier(r)).filter(Boolean);
   if (raw && typeof raw === 'object') {
     return Object.keys(raw).map((k) => readTier(raw[k], k)).filter(Boolean);
   }
   return [];
 }
 
+/**
+ * A team as a name, however it was spelled.
+ *
+ * The shipped artifact sends `{team_id, code, name}` per side, not a string.
+ * Accepting only a string meant a miss row parsed with no teams on it, and the
+ * panel then printed "not reported" for the game and "the home team won" for
+ * the result, which is strictly worse than the row it had the data to render.
+ */
+function teamName(...values) {
+  for (const v of values) {
+    if (typeof v === 'string' && v.trim() !== '') return v.trim();
+    if (v && typeof v === 'object' && !Array.isArray(v)) {
+      const inner = str(v.name, v.full_name, v.team_name, v.code, v.abbreviation);
+      if (inner != null) return inner;
+    }
+  }
+  return null;
+}
+
 /** One badly missed game, reduced to what a reader can check. */
 function readMiss(raw) {
   if (!raw || typeof raw !== 'object') return null;
-  const home = str(raw.home, raw.home_team, raw.home_name, raw.home_full_name);
-  const away = str(raw.away, raw.away_team, raw.away_name, raw.away_full_name);
+  const home = teamName(raw.home, raw.home_team, raw.home_name, raw.home_full_name);
+  const away = teamName(raw.away, raw.away_team, raw.away_name, raw.away_full_name);
   const date = str(raw.date, raw.game_date, raw.played_on, raw.tipoff);
   const predicted = rate(
     raw.predicted, raw.p_home, raw.probability, raw.prob_home, raw.predicted_home,
     raw.home_probability,
   );
   const homeWonFlag = bool(raw.home_won, raw.home_win, raw.actual_home_win);
-  const actual = num(raw.actual, raw.outcome, raw.home_win_actual, raw.y, raw.label);
-  const winner = str(raw.winner, raw.actual_winner, raw.won);
+  // The artifact writes `home_won` as 0 or 1, not as a boolean, so the numeric
+  // reading below is what actually carries the result for a shipped record.
+  const actual = num(raw.home_won, raw.home_win, raw.actual_home_win, raw.actual,
+                     raw.outcome, raw.home_win_actual, raw.y, raw.label);
+  const winner = str(raw.winner, raw.actual_winner, raw.won, raw.winning_side);
   let homeWon = homeWonFlag;
   if (homeWon == null && actual != null) homeWon = actual >= 0.5;
-  if (homeWon == null && winner != null && home != null && away != null) {
-    if (winner.toLowerCase() === home.toLowerCase()) homeWon = true;
-    else if (winner.toLowerCase() === away.toLowerCase()) homeWon = false;
+  if (homeWon == null && winner != null) {
+    const w = winner.toLowerCase();
+    if (w === 'home') homeWon = true;
+    else if (w === 'away') homeWon = false;
+    else if (home != null && w === home.toLowerCase()) homeWon = true;
+    else if (away != null && w === away.toLowerCase()) homeWon = false;
   }
   if (predicted == null || homeWon == null) return null;
   return { home, away, date, predicted, homeWon };
 }
 
 function readMisses(raw) {
-  if (!Array.isArray(raw)) return [];
-  return raw.map(readMiss).filter(Boolean);
+  const rows = rowsIn(raw);
+  if (!rows) return [];
+  return rows.map(readMiss).filter(Boolean);
 }
 
 /**

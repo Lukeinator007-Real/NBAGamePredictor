@@ -17,14 +17,22 @@ const clone = (x) => JSON.parse(JSON.stringify(x));
  */
 const WHOLE = wholePercentPair(sample.probability.home, sample.probability.away);
 const BASE_PCT = `${(sample.meta.baseline_always_home * 100).toFixed(1)}%`;
+/** The verdict string the SERVER composed, which the card must print verbatim. */
+const VERDICT = sample.probability.pick_strength.text;
+/** The captured matchup's distance from the home-court baseline, as served. */
+const BASELINE_POINTS = sample.probability.baseline_distance.abs_points;
 
 /**
- * `sample` is now a real captured payload, and the captured matchup (Boston at
- * home to Denver) is a TOSS-UP: 48 against 52, with the server sending
- * `pick_strength.text` as "Toss-up" and naming nobody. Any test that wants a
- * favourite changes the probability through `withProbability`, which derives
- * everything the server derives from it, so the component never sees a body no
- * server could send. That is the defect this whole fixture change is about.
+ * `sample` is a real captured payload, so which tier the captured matchup
+ * lands in is a fact about whichever build is promoted rather than a contract.
+ * It was a toss-up (48 against 52) while `20261118T162425Z_c08071d` shipped
+ * and is a slight lean to Denver under the build holdout opening 6 promoted.
+ * So nothing below asserts a tier by name on the unmodified fixture: the
+ * served `pick_strength.text` is the expected string, and a test that needs a
+ * particular tier builds it with `withProbability`, which derives everything
+ * the server derives from the probability. The component then never sees a
+ * body no server could send, which is the defect this whole fixture change is
+ * about.
  */
 function renderBar(mutate) {
   const prediction = clone(sample);
@@ -52,20 +60,40 @@ describe('the verdict chips', () => {
 
   test('the baseline distance is a separate chip carrying only a number', () => {
     renderBar();
-    expect(screen.getByText('7.0 points from the home-court baseline')).toBeInTheDocument();
+    expect(screen.getByText(`${BASELINE_POINTS.toFixed(1)} points from the home-court baseline`))
+      .toBeInTheDocument();
   });
 
   test('ON A TOSS-UP THE CHIP NAMES NOBODY, because the server named nobody', () => {
-    // The captured matchup is the defect's own case. The API composes
-    // `pick_strength.text` as the label ALONE when the tier is toss_up, and
-    // this card used to reassemble "word: team" from the parts and so printed
-    // a named pick directly above the sentence saying the model is barely
-    // separating the two teams. 80 of the 870 ordered matchups did this.
-    renderBar();
-    expect(sample.probability.pick_strength.tier).toBe('toss_up');
+    // The API composes `pick_strength.text` as the label ALONE when the tier
+    // is toss_up, and this card used to reassemble "word: team" from the parts
+    // and so printed a named pick directly above the sentence saying the model
+    // is barely separating the two teams. 80 of the 870 ordered matchups did
+    // this.
+    //
+    // The captured matchup WAS that case and is no longer: it is a slight lean
+    // under the promoted build. Rather than let this check lapse with the
+    // artifact, the toss-up is built from the fixture, through the same
+    // derivation the server uses, so the behaviour stays covered on every
+    // build instead of only on the ones whose Boston-Denver happens to land
+    // inside three points of even.
+    const even = clone(sample);
+    withProbability(0.5)(even);
+    expect(even.probability.pick_strength.tier).toBe('toss_up');
+    render(<ProbabilitySplitBar prediction={even} colors={colors} />);
     expect(screen.getByText('Toss-up')).toBeInTheDocument();
     expect(screen.queryByText(/Toss-up: /)).toBeNull();
     expect(screen.getByText(/close to an even split/i)).toBeInTheDocument();
+  });
+
+  test('the unmodified capture prints the verdict the server composed', () => {
+    // The tier is not named here on purpose; the contract is that the card
+    // prints the server's string and assembles nothing of its own.
+    renderBar();
+    expect(screen.getByText(VERDICT)).toBeInTheDocument();
+    expect(VERDICT).toBe(sample.probability.pick_strength.tier === 'toss_up'
+      ? sample.probability.pick_strength.label
+      : `${sample.probability.pick_strength.label}: ${sample.probability.favored_team}`);
   });
 
   test('a near-even split does get the toss-up sentence', () => {
@@ -281,8 +309,14 @@ describe('an extrapolated prediction stops claiming calibration', () => {
     renderBar();
     expect(screen.queryByText('estimate, not calibrated')).toBeNull();
     expect(screen.queryByText(/not a calibrated probability/)).toBeNull();
-    expect(screen.getByText(/expects Denver Nuggets to win about 5/)).toBeInTheDocument();
-    expect(screen.getByText('Toss-up')).toBeInTheDocument();
+    // The served sentence's own tail, read out of the capture rather than
+    // retyped with today's team and count in it. The card wraps the opening
+    // clause in its own markup, so the match is on the fragment that sits in
+    // one text node.
+    const tail = sample.probability.frequency_phrase.split('the model ')[1];
+    expect(screen.getByText(new RegExp(tail.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))))
+      .toBeInTheDocument();
+    expect(screen.getByText(VERDICT)).toBeInTheDocument();
   });
 });
 

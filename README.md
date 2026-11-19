@@ -11,55 +11,59 @@ rest and back-to-backs, each entered as a home-minus-away difference.
 The app answers one matchup at a time, and also shows how the model has actually done: a
 calibration curve over the holdout, the holdout's measured accuracy and calibration, and,
 beside each prediction, what happened in the past games the model put in the same range.
-A breakdown by strength label, and the list of biggest misses, need a per-game backtest
-record. The promoted bundle does not carry one, so the app prints the bundle's own reason
-where those two tables would be rather than rendering nothing. The matchup and
-any what-if line-up live in the URL, so a prediction can be linked or bookmarked, and there is
-a one-click plain-text summary that carries the caveats with it.
+It also shows a breakdown by strength label, so "Strong" can be checked against how often
+Strong was right rather than taken on the word, and the list of the games it got most wrong.
+Both need a per-game backtest record, and the promoted bundle carries one: all 4,913 holdout
+predictions are persisted in `track_record.json`, which is also what makes every future tier
+table, misses list and paired comparison rebuildable without rescoring anything. A bundle
+that lacks the record still ships both tables, with `available: false` and a reason of its
+own, and the app prints that reason where the table would be rather than rendering nothing.
+The matchup and any what-if line-up live in the URL, so a prediction can be linked or
+bookmarked, and there is a one-click plain-text summary that carries the caveats with it.
 
 Single entry point for setup and usage: **[START_HERE.md](START_HERE.md)**.
 
 ## Measured performance
 
 <!-- docs-truth: metrics-begin holdout,validation log_loss accuracy brier auc ece -->
-All figures below are read from `Back-End/artifacts/20261118T162425Z_c08071d/metrics.json`
-and `metadata.json`, the bundle named by `Back-End/artifacts/CURRENT`.
+All figures below are read from
+`Back-End/artifacts/20261119T003555Z_specc08071dc/metrics.json` and `metadata.json`, the
+bundle named by `Back-End/artifacts/CURRENT`.
 
-**Build id `20261118T162425Z_c08071d`, figures as of 2026-11-18.**
+**Build id `20261119T003555Z_specc08071dc`, figures as of 2026-11-19.**
 
 Holdout: seasons 2021, 2022, 2023 and 2024, opened once, 4,913 regular-season games.
 
 | Metric | Shipped model | Raw Elo formula | Always pick home |
 |---|---|---|---|
-| Accuracy | 0.6609 | 0.6483 | 0.5530 |
-| Log loss | 0.6173 | 0.6273 | 0.6875 |
-| Brier | 0.2144 | 0.2188 | n/a |
-| AUC | 0.7086 | 0.6971 | n/a |
-| ECE | 0.0120 | 0.0278 | n/a |
+| Accuracy | 0.6574 | 0.6483 | 0.5530 |
+| Log loss | 0.6176 | 0.6273 | 0.6875 |
+| Brier | 0.2145 | 0.2188 | n/a |
+| AUC | 0.7082 | 0.6971 | n/a |
+| ECE | 0.0129 | 0.0278 | n/a |
 
-Brier skill against the base rate: 0.1327. The always-home log loss is the base-rate entropy
+Brier skill against the base rate: 0.1322. The always-home log loss is the base-rate entropy
 at a home win rate of 0.5530, which is the floor any probabilistic model has to beat.
 
 **How many of those digits are real.** The four decimals above are the precision `metrics.json`
 stores, not the precision the measurement resolves. Scored one season at a time, the four
-holdout seasons give a standard error of the mean of 0.0102 on log loss, 0.0044 on Brier,
-0.0169 on AUC and 0.0075 on accuracy, so the third decimal is the last one that means anything
+holdout seasons give a standard error of the mean of 0.0104 on log loss, 0.0045 on Brier,
+0.0174 on AUC and 0.0078 on accuracy, so the third decimal is the last one that means anything
 and often the second is. Accuracy's own interval is already in the bundle:
-`track_record.json` records Wilson bounds of 0.6475 to 0.6740 around 0.6609. The app prints
-each figure at the precision its interval supports and shows the interval beside it. Builds
-trained from now on also carry per-game standard errors in `metrics.json`
-(`log_loss_se`, `brier_se`, `auc_se`, `accuracy_se`), which are the smaller of the two
-measures; the four bundles already on disk predate them and the API says which measure it is
-serving rather than blending the two.
+`track_record.json` records Wilson bounds of 0.6441 to 0.6706 around 0.6574. The app prints
+each figure at the precision its interval supports and shows the interval beside it. This
+build also carries per-game standard errors in `metrics.json` (`log_loss_se`, `brier_se`,
+`auc_se`, `accuracy_se`), which are the smaller of the two measures; the older bundles on disk
+predate them and the API says which measure it is serving rather than blending the two.
 
-**The calibration gap is pooled, and one season is worse than that.** The 0.0120 in the table
-is measured over all 4,913 games at once. Recomputed one season at a time it is 0.0241, 0.0494,
-0.0327 and 0.0201, a mean of 0.0316, which is 2.6 times the pooled figure. Someone reading one
+**The calibration gap is pooled, and one season is worse than that.** The 0.0129 in the table
+is measured over all 4,913 games at once. Recomputed one season at a time it is 0.0220, 0.0474,
+0.0350 and 0.0159, a mean of 0.0301, which is 2.3 times the pooled figure. Someone reading one
 season's predictions faces the per-season number, so the app shows the range and labels which
 is which. The rows were already in `metrics.json` under `holdout_per_season`.
 
-Validation (seasons 2013 to 2020, 9,519 games, where all tuning happened): log loss 0.6074,
-accuracy 0.6668, Brier 0.2102, AUC 0.7167, ECE 0.0095.
+Validation (seasons 2013 to 2020, 9,519 games, where all tuning happened): log loss 0.6076,
+accuracy 0.6675, Brier 0.2103, AUC 0.7166, ECE 0.0087.
 
 The shipped weights are fitted on seasons 2000 to 2024 (30,017 games) after the holdout was
 scored, with Platt calibration on season 2025. Holdout games are therefore in-sample for the
@@ -70,32 +74,37 @@ particular fit. Every matchup a user can query is dated after the training windo
 
 Four caveats on the numbers above, all recorded rather than hidden:
 
-- Log loss 0.6173 misses the pre-registered gate of 0.615 by 0.0023. It was not retuned to
+- Log loss 0.6176 misses the pre-registered gate of 0.615 by 0.0026. It was not retuned to
   fit, because tuning against the holdout is the defect the rebuild exists to remove.
-- **The refit that produced this build did not measurably improve it, and did not need to.**
-  The previous build (`20260908T202607Z_c08071d`) and this one were scored on the same four
-  holdout seasons, so the comparison is a paired one. Fed to the project's own paired test
-  (`Back-End/nba/experiments/paired.py`), the per-season log loss delta is -0.00033 with a
-  standard error of 0.00027 (t = -1.22) and the ECE delta is -0.00290 with a standard error of
-  0.00208 (t = -1.39). Both are "inside the noise" by the two-standard-error rule that module
-  itself defines. Accuracy moved by exactly 0.00000. Only Brier clears two standard errors,
-  at -0.000175 against 0.000075. An earlier commit message read "Calibration is the real
-  gain, ECE down 19 percent"; that is not supported, and the figure it quotes is one season's
-  noise. The refit's real justification is a correctness one: it corrected two features that
-  were measuring the wrong thing. The old back-to-back rule counted elapsed hours instead of
-  calendar days and miscoded 29.4 percent of real back-to-backs as rested, and the possession
-  formula was wrong enough to put league pace at 86.4 and offensive rating at 127.4 against
-  real values near 99 and 115. Those are reasons to prefer this build whatever the holdout
-  did. `Back-End/tests/test_docs_truth.py` recomputes the paired deltas from the two bundles
-  and fails if this paragraph drifts from them.
+- **This build is slightly LESS accurate than the one it replaced, measurably so, and it
+  shipped anyway.** The previous build (`20261118T162425Z_c08071d`) and this one were scored
+  on the same four holdout seasons, so the comparison is a paired one. Fed to the project's
+  own paired test (`Back-End/nba/experiments/paired.py`), accuracy fell by 0.00345, a
+  standard error of 0.00063 and t = -5.50. It fell in all four of the four seasons, which is
+  why a drop that small resolves at all: on 4,913 games it is about 17 calls changed, and the
+  headline figure moves from 66.1 percent to 65.7 percent. That is not noise and this
+  document does not present it as noise. Every measure of probability quality is a different
+  story and all of it is inside the noise by the two-standard-error rule that module itself
+  defines: the log loss delta is +0.00030 with a standard error of 0.00032, the ECE delta is
+  -0.00150 with a standard error of 0.00136, Brier is +0.000125 against 0.000125 and AUC is
+  -0.000475 against 0.000511. The per-season calibration spread narrowed at both ends. So the
+  probabilities are as good as they were and the thresholded view of them is slightly worse.
+  The change was never justified on accuracy. It was justified on correctness: the player
+  plus-minus channel was substantially re-measuring team strength that Elo already carried,
+  correlated 0.8442 with pre-game Elo, and making it team-relative dropped that to 0.3151
+  while the only interactive feature in the product started ranking each team's best player
+  first in its own mark-out ordering instead of third. `docs/HOLDOUT-LEDGER.md` is the
+  pre-registration, the result and the reasoning, written before the holdout was opened.
+  `Back-End/tests/test_docs_truth.py` recomputes the paired deltas from the two bundles and
+  fails if this paragraph drifts from them.
 - **Nothing in the table measures the calibrator that actually ships.** Every evaluated fold
   fits its Platt calibrator on a complete prior season of about 1,230 games. The shipped
   artifact fits it on season 2025, whose snapshot ends 2025-12-07, so on roughly seven weeks of
-  play. `metadata.json` in the four existing bundles records `calibration_season` and not how
-  many games of it, so the size of that fit is unrecorded and this document will not invent a
-  number for it; builds from now on write `calibration_n` and the calibration date range, and
-  the API reports the count as unknown rather than guessing. The 0.0120 therefore describes
-  the method, not that particular calibrator.
+  play. This build is the first to record how many games that was: `metadata.json` carries
+  `calibration_n` = 354 and a calibration window of 2025-10-21 to 2025-12-07, where the older
+  bundles recorded only `calibration_season`, and the API reports the count as unknown for
+  those rather than guessing. The 0.0129 therefore describes the method, not that particular
+  calibrator, and 354 games is a thin fit by the standard the folds were measured to.
 - This model has never been scored against a betting line, because there is no odds data in
   this repository. Betting markets are often cited in the high 60s straight up, but that figure
   is not measured here and nothing in the build can check it, so it is an expectation rather
@@ -119,9 +128,9 @@ NBAGamePredictor/
                           evaluate (the backtest record and the interval
                           report), replay (the old pipeline against the new
                           one) and experiments (the pre-registered sweeps),
-                          about a third of its 16,935 lines
+                          about a third of its 17,126 lines
     api/app.py            Flask API (binds 127.0.0.1:5000)
-    tests/                pytest suite, 41 modules, including leakage,
+    tests/                pytest suite, 43 modules, including leakage,
                           train/serve parity and docs truth
     scripts/              refresh_state.py, the incremental-update seam
     artifacts/            one directory per build, plus the CURRENT pointer
@@ -152,16 +161,27 @@ NBAGamePredictor/
 The last two return `available: false` rather than an error when a bundle predates the
 artifact, so the front end hides a panel instead of showing a failure.
 
-On `/api/coverage` and why no interval is drawn: the artifact measured the construction it
-would have shipped, leave-one-season-out, and refused it. The honest statement of that result
-is **not resolved at 28 (bucket, season) pairs**, rather than measured below nominal. The
-widening term is a standard normal quantile times a between-season standard deviation estimated
-from three seasons, which is two degrees of freedom; take that term at a t quantile instead and
-the measured coverage moves from 0.8571 to 0.9286 at t(3) and 1.0000 at t(2), either side of
-the 0.90 accept floor. Nothing ships either way, because a band labelled 95 percent has to have
-demonstrated 95 percent. What would settle it is more seasons, not a larger quantile chosen to
-pass. `Back-End/tests/test_intervals.py` recomputes all three figures from the artifact's own
-`season_rates`.
+On `/api/coverage`, and on an interval the interface still does not draw. The artifact
+measures the construction it would ship, leave-one-season-out, and publishes its own verdict.
+That verdict moved with this build, and the move is recorded here rather than quietly adopted.
+The build this one replaced measured 0.8571 over 28 (bucket, season) pairs, under the 0.90
+accept floor, and refused. This one measures **0.9250 over 40 pairs**, at or above the floor,
+so the artifact's `decision` reads `bucket_coverage` and `render_interval_in_ui` is true. The
+extra pairs come from the per-game holdout predictions this build persists, which give ten
+buckets where there were seven.
+
+Nothing in the interface changed, because nothing in the front end reads that flag. The app
+prints the descriptive bucket statement, which attaches no confidence level at all, and it
+prints that whatever the verdict says. **Drawing a band is a decision nobody has taken, and a
+measurement crossing a floor is not that decision.** The caution the earlier refusal rested on
+is also unanswered: the widening term is still a quantile times a between-season standard
+deviation estimated from three seasons, which is two degrees of freedom, so the figure is
+still sensitive to a quantile this module does not argue for. Recomputed from this artifact's
+own `season_rates`, coverage is 0.9250 at the standard normal quantile, 0.9500 at t(3) and
+0.9750 at t(2). All three now clear the floor and none of them reaches the 0.95 a band would
+be labelled with. What would settle it is more seasons.
+`Back-End/tests/test_intervals.py` recomputes all three from the artifact and asserts that the
+published decision is what comparing them against the published floor implies.
 
 ## Legacy code still in the tree
 

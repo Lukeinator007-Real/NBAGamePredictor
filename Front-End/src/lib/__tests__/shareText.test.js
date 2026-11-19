@@ -31,14 +31,25 @@ describe('the pasteable summary', () => {
     expect(text).toMatch(/to win about 6/);
   });
 
-  test('on a toss-up it names nobody, because the server named nobody', () => {
-    // The captured matchup is a toss-up and the server composes the verdict
-    // string itself. This text used to reassemble "word: team" from the parts,
-    // so a pasted summary named a pick and then said underneath that the model
-    // was barely separating the two teams.
+  test('it carries the verdict string the server composed, not one assembled here', () => {
     const text = shareSummary(sample);
     expect(text.split(NEWLINE)[0])
       .toBe(`Boston Celtics ${WHOLE.home}% at home against Denver Nuggets ${WHOLE.away}%`);
+    expect(text.split(NEWLINE)).toContain(sample.probability.pick_strength.text);
+  });
+
+  test('on a toss-up it names nobody, because the server named nobody', () => {
+    // The server composes the verdict string itself and, on a toss-up, as the
+    // label ALONE. This text used to reassemble "word: team" from the parts,
+    // so a pasted summary named a pick and then said underneath that the model
+    // was barely separating the two teams.
+    //
+    // The captured matchup was the toss-up that exposed it and is a slight
+    // lean under the build holdout opening 6 promoted, so the toss-up is built
+    // from the fixture through the server's own derivation rather than assumed
+    // of whichever build is current. Keeping the case is the point; which
+    // bundle happens to produce it is not.
+    const text = shareSummary(withProbability(0.5)(clone(sample)));
     expect(text.split(NEWLINE)).toContain('Toss-up');
     expect(text).not.toMatch(/Toss-up: /);
     expect(text).toMatch(/close to an even split/);

@@ -78,11 +78,22 @@ jobs:
       # has to think to make.
       #
       # This figure is now just the executed floor the ratchet implies:
-      # collected 906 minus max_skipped 25. Measured on a checkout shaped
-      # exactly like this runner (bundle present, no raw data, no interim
-      # pickles): 881 of 906 collected tests executed, with the 25 skips gated
-      # on the interim pickles, the experiments' interim path and the raw CSVs.
-      # It was 415 against 512 before this batch.
+      # collected 927 minus max_skipped 25. Measured on a checkout shaped
+      # exactly like this runner, which means exported with `git archive` into
+      # a clean directory rather than read off a tree that holds the interim
+      # pickles, because the two differ and the smaller one is what runs here:
+      # 902 of 927 collected tests executed, with the 25 skips gated on the
+      # interim pickles, the experiments' interim path, the raw CSVs and one
+      # legacy artifact. It was 415 against 512 before the batch that
+      # introduced suite_ratchet.json.
+      #
+      # Holdout opening 6 did not move either number, which is worth recording
+      # because it looked like it would. Promoting a new bundle left the two
+      # golden serving-parity tests gated on a fixture generated from the build
+      # that had just been superseded, so they skipped and the run came in at
+      # 27 against the ceiling of 25 and failed, correctly. Regenerating the
+      # fixture against the promoted build un-gated them and the count returned
+      # to 25. Nothing went behind a data gate, so nothing was raised.
       NBA_MIN_EXECUTED: "902"
     steps:
       - uses: actions/checkout@v4

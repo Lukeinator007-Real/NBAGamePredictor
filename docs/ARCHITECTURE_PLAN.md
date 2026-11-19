@@ -7,16 +7,16 @@
 > authoritative figures are in the artifact bundle named by `Back-End/artifacts/CURRENT`.
 >
 > <!-- docs-truth: metrics-begin holdout log_loss accuracy brier auc ece -->
-> Currently `20261118T162425Z_c08071d`: holdout log loss 0.6173, accuracy 0.6609, Brier
-> 0.2144, AUC 0.7086, ECE 0.0120 on 4,913 games from seasons 2021 to 2024, as of
-> 2026-11-18. Those five figures are checked against that bundle's `metrics.json` by
+> Currently `20261119T003555Z_specc08071dc`: holdout log loss 0.6176, accuracy 0.6574,
+> Brier 0.2145, AUC 0.7082, ECE 0.0129 on 4,913 games from seasons 2021 to 2024, as of
+> 2026-11-19. Those five figures are checked against that bundle's `metrics.json` by
 > `Back-End/tests/test_docs_truth.py`, which is the only reason it is safe to quote live
 > numbers in a document that is otherwise a record of a plan.
 > <!-- docs-truth: metrics-end -->
 >
 > Two places where the plan and the shipped build diverge, both recorded deliberately:
 > `is_playoff` and rotation continuity were pre-registered here and then measured inert
-> and dropped, and holdout log loss landed 0.0023 outside the pre-registered 0.605 to
+> and dropped, and holdout log loss landed 0.0026 outside the pre-registered 0.605 to
 > 0.615 band without being retuned.
 
 ---

@@ -124,7 +124,8 @@ Then, with the JSON path proven, the pickles went:
 
 **Gone from the tree, not from history, and that is a decision.** Said plainly,
 because "were removed" reads as "are gone" and they are not. Verified on
-2026-11-18: `git show 881b498:Back-End/artifacts/20261118T162425Z_c08071d/model.pkl`
+2026-11-18, against a build since superseded by holdout opening 6:
+`git show 881b498:Back-End/artifacts/20261118T162425Z_c08071d/model.pkl`
 still returns a live `sklearn.pipeline` opcode stream; the fourteen removed
 paths are 11 distinct blobs totalling 123,023 bytes; and both `881b498` and
 `84cb35c` are ancestors of `origin/main`, so every clone has them. Rewriting

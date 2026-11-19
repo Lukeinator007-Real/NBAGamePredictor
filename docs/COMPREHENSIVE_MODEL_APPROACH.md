@@ -20,9 +20,9 @@
 >
 > <!-- docs-truth: metrics-begin holdout log_loss accuracy -->
 > What replaced it: an L2 logistic regression (C = 0.05) with Platt calibration on 9
-> differential features, trained walk-forward. Holdout log loss 0.6173 and accuracy 0.6609
-> on 4,913 games from seasons 2021 to 2024, from build `20261118T162425Z_c08071d`, as of
-> 2026-11-18. See [../README.md](../README.md), [REBUILD_NOTES.md](REBUILD_NOTES.md) and
+> differential features, trained walk-forward. Holdout log loss 0.6176 and accuracy 0.6574
+> on 4,913 games from seasons 2021 to 2024, from build `20261119T003555Z_specc08071dc`, as
+> of 2026-11-19. See [../README.md](../README.md), [REBUILD_NOTES.md](REBUILD_NOTES.md) and
 > [ARCHITECTURE_PLAN.md](ARCHITECTURE_PLAN.md).
 > <!-- docs-truth: metrics-end -->
 >

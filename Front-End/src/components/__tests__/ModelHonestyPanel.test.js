@@ -252,13 +252,35 @@ describe('displayed precision is part of the claim', () => {
     await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(5));
     // One significant figure of the standard error sets the decimal place, so
     // each figure is paired with its OWN standard error and gets its own
-    // width: on the served artifact that is two decimals for log loss, three
-    // for Brier and two for AUC, and the point of deriving it is that it stays
-    // correct when the next build moves those standard errors.
-    expect(placesFor(SE.brier)).toBeGreaterThan(placesFor(SE.log_loss));
+    // width.
     expect(screen.getByText(atSePrecision(H.log_loss, SE.log_loss))).toBeInTheDocument();
     expect(screen.getByText(atSePrecision(H.brier, SE.brier))).toBeInTheDocument();
     expect(screen.getByText(atSePrecision(H.auc, SE.auc))).toBeInTheDocument();
+  });
+
+  test('the width is set by the standard error, not fixed', async () => {
+    // What the assertion above cannot show on its own. While the service sent
+    // the season-to-season standard errors, log loss and Brier happened to get
+    // different widths and `placesFor(SE.brier) > placesFor(SE.log_loss)` sat
+    // here to prove the width was derived. Holdout opening 6 moved the service
+    // to per-game standard errors, which are all the same order of magnitude,
+    // so on this artifact every headline figure legitimately gets three
+    // decimals and that ordering is no longer true of the data. It was a fact
+    // about one bundle's numbers rather than a contract.
+    //
+    // So the property is demonstrated directly instead, which is strictly
+    // stronger: hand the panel a Brier standard error two orders of magnitude
+    // larger and the Brier figure has to lose two decimals while the others
+    // keep theirs. A panel printing a fixed width fails this; the old ordering
+    // check would not have noticed.
+    const coarse = JSON.parse(JSON.stringify(sample));
+    coarse.meta.holdout_uncertainty.standard_errors.brier = SE.brier * 100;
+    render(<Panel prediction={coarse} />);
+    await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(5));
+    const widened = placesFor(SE.brier * 100);
+    expect(widened).toBe(placesFor(SE.brier) - 2);
+    expect(screen.getByText(H.brier.toFixed(widened))).toBeInTheDocument();
+    expect(screen.getByText(atSePrecision(H.log_loss, SE.log_loss))).toBeInTheDocument();
   });
 
   test('the interval is shown beside the figure, not left implied', async () => {
@@ -277,10 +299,27 @@ describe('displayed precision is part of the claim', () => {
   });
 
   test('the panel names which measure of uncertainty it was given', async () => {
+    // The whole point of this test is that the two measures are NOT
+    // interchangeable and the reader is told which one is on screen, so the
+    // expected sentence is selected by the served `method` rather than by
+    // which bundle happens to be promoted. Holdout opening 6 moved the service
+    // from `between_season` to `per_game`, and a hardcoded sentence here would
+    // have read as a panel regression rather than as the artifact gaining a
+    // better measure.
+    const unc = sample.meta.holdout_uncertainty;
     render(<Panel prediction={sample} />);
     await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(5));
-    expect(document.body.textContent).toContain('moved from one scored season to the next, '
-      + `over ${sample.meta.holdout_uncertainty.n_seasons} seasons`);
+    const text = document.body.textContent;
+    if (unc.method === 'between_season') {
+      expect(text).toContain('moved from one scored season to the next, '
+        + `over ${unc.n_seasons} seasons`);
+      expect(text).not.toContain('over the games it was scored on');
+    } else {
+      expect(unc.method).toBe('per_game');
+      expect(text).toContain('margin of error on that measurement, over the games '
+        + 'it was scored on');
+      expect(text).not.toContain('moved from one scored season to the next');
+    }
   });
 
   test('a payload with no uncertainty block loses the captions, not the figures',

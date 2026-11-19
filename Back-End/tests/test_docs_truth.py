@@ -925,12 +925,33 @@ def test_the_quoted_accuracy_interval_is_the_one_the_bundle_stores():
 #: The build this one replaced, which README names when it compares the two.
 #: Both are scored on the same four holdout seasons, so the comparison is a
 #: paired one and `nba.experiments.paired` is the project's own test for it.
-PREVIOUS_BUILD = "20260908T202607Z_c08071d"
+#: This moves with every promotion, because a paragraph comparing this build
+#: against "the previous build" has to be measured against the build that was
+#: actually previous. It was `20260908T202607Z_c08071d` until holdout opening 6
+#: promoted `20261119T003555Z_specc08071dc` over `20261118T162425Z_c08071d`.
+PREVIOUS_BUILD = "20261118T162425Z_c08071d"
+
+#: Accuracy is the one metric here where lower is NOT better, and feeding it to
+#: `paired_delta` on the default convention reported opening 6's DROP as
+#: "better". That is recorded in docs/HOLDOUT-LEDGER.md as a defect in the
+#: measuring instrument. The flag below is the fix; naming the metrics it
+#: applies to here keeps this test from reintroducing the same mistake.
+HIGHER_IS_BETTER = ("accuracy", "auc", "brier_skill")
 
 
 def test_readme_refit_claim_matches_the_paired_test_on_the_two_bundles():
     """Recomputed here, not quoted. If the refit paragraph drifts from what
-    the paired test says about the two bundles, this fails."""
+    the paired test says about the two bundles, this fails.
+
+    Holdout opening 6 changed what this paragraph has to say. Until then the
+    comparison was "no measurable movement either way", and accuracy moved by
+    exactly 0.00000. This build is slightly LESS accurate than the one it
+    replaced and the paired test resolves it, so the assertions below now pin
+    the drop, its sign and its verdict as well as the probability-quality
+    deltas that are still inside the noise. The README paragraph has to carry
+    all of it: a document that quoted only the four quiet metrics would be
+    true line by line and misleading as a whole.
+    """
     from nba.experiments.paired import paired_delta
 
     build_id, metrics, _ = _bundle()
@@ -944,8 +965,13 @@ def test_readme_refit_claim_matches_the_paired_test_on_the_two_bundles():
     def by_season(m, key):
         return {int(r["label"]): float(r[key]) for r in m["holdout_per_season"]}
 
+    def delta(key, label):
+        return paired_delta(by_season(old, key), by_season(metrics, key),
+                            label=label,
+                            lower_is_better=key not in HIGHER_IS_BETTER)
+
     for key, label in (("log_loss", "log loss"), ("ece", "ECE")):
-        r = paired_delta(by_season(old, key), by_season(metrics, key), label=key)
+        r = delta(key, label)
         assert r["verdict"] == "inside the noise", (
             "the paired %s delta is now %r, so the README paragraph that calls "
             "it inside the noise needs rewriting rather than this test "
@@ -957,10 +983,33 @@ def test_readme_refit_claim_matches_the_paired_test_on_the_two_bundles():
             "README.md should state the standard error %.5f on the paired %s "
             "delta" % (r["se"], label))
 
-    acc = paired_delta(by_season(old, "accuracy"),
-                       by_season(metrics, "accuracy"), label="accuracy")
-    assert acc["mean_delta"] == pytest.approx(0.0, abs=5e-7)
-    assert "0.00000" in text
+    acc = delta("accuracy", "accuracy")
+    assert acc["lower_is_better"] is False, (
+        "accuracy was fed to paired_delta on the lower-is-better convention, "
+        "which is the defect holdout opening 6 found in the instrument")
+    assert ("%.5f" % abs(acc["mean_delta"])) in text, (
+        "README.md should state the paired accuracy delta %.5f it claims to "
+        "quote" % acc["mean_delta"])
+    assert ("%.5f" % acc["se"]) in text, (
+        "README.md should state the standard error %.5f on the paired "
+        "accuracy delta" % acc["se"])
+
+    if acc["verdict"] == "worse":
+        low = text.lower()
+        assert acc["seasons_worse"] == acc["n_seasons"], (
+            "this assertion assumes the drop was unanimous across seasons, "
+            "which is what makes it resolvable; it is now %d of %d"
+            % (acc["seasons_worse"], acc["n_seasons"]))
+        assert "not noise" in low or "is not noise" in low, (
+            "the paired accuracy delta is %.5f at t = %.2f, which the module "
+            "calls WORSE, so README.md has to say in plain words that the "
+            "drop is not noise rather than leaving it among the quiet metrics"
+            % (acc["mean_delta"], acc["t"]))
+        assert not re.search(r"\bmore accurate\b|\baccuracy improved\b", low), (
+            "accuracy fell; README.md must not read as if it rose")
+    else:
+        assert acc["mean_delta"] == pytest.approx(0.0, abs=5e-7)
+        assert "0.00000" in text
 
 
 #: The refit's retired performance claim, which came from a commit message and

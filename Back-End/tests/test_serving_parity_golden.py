@@ -12,10 +12,23 @@ everywhere, and the parity figure turned into a historical measurement rather
 than an enforced one.
 
 This fixture restores the guarantee without putting a pickle back. The expected
-probabilities in tests/fixtures/serving_parity_golden.json were produced by the
-pickled scikit-learn pipeline itself, before it was removed. Scoring the text
-bundle against them is the same comparison, with the reference stored as plain
-numbers instead of as executable code.
+probabilities in tests/fixtures/serving_parity_golden.json are what the TRAINING
+side scores: a real scikit-learn pipeline, the one ``nba.train.train.fit_fold``
+builds, with its fitted attributes set from the promoted build's own model card
+and run through ``nba.train.train.apply_model``. The text bundle's
+``nba.bundle_format`` card is a hand-rolled numpy implementation of the same
+algebra, so scoring one against the other is the train/serve comparison the
+original pickle made, with the reference stored as plain numbers instead of as
+executable code.
+
+Regenerating it is correct in exactly one circumstance, and holdout opening 6 is
+the first time it has arisen: the model itself changed, so the probabilities
+legitimately moved (mean absolute 0.0193, max 0.2121 over the 210 vectors) while
+the property the fixture protects, that training and serving agree, did not. The
+order matters. ``test_train_serve_parity.py``'s exhaustive sweep is what
+establishes the property still holds; only then may these numbers be rewritten.
+Regenerating because this file failed, without that sweep passing, would hide a
+real defect rather than record a legitimate move.
 
 The vectors are deliberately mixed: every ordered pair of twelve real teams
 built through the production feature builder, a fixed-seed random spread, and
