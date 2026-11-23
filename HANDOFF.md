@@ -43,7 +43,9 @@ silently serves the OLD build, so check `/api/health` `build_id` first. After an
 `git archive HEAD` into a clean dir. `paired.py` needs `lower_is_better=False` for accuracy
 and AUC.
 
-**Next steps.** Section 9 of `docs/reviews/2026-11-19/SUMMARY.md`, items 1, 2 and 4 now
+**Next steps.** Read `docs/reviews/2026-11-23/STRESS-TEST.md` first: it ranks what a
+stranger hits, and its Q3 is the smallest honest path to one reachable URL.
+Section 9 of `docs/reviews/2026-11-19/SUMMARY.md`, items 1, 2 and 4 now
 closed. Item 3 is half done: the schedule store, its join keys and the honest rest taxonomy
 landed, gated off. What is left, in order: a reader for a fetched source; then the data
 refresh, which is its OWN chunk and needs a pre-registered `docs/HOLDOUT-LEDGER.md` entry
@@ -55,6 +57,19 @@ latent and the refresh is what wakes it. Read it before starting that chunk.
 ---
 
 ## Log
+
+### 2026-11-23 (stress test and playtest: the app does not break, and does not show its work)
+One adversarial pass over the running app, no source file edited. 168 malformed API requests
+produced NO HTML error page, no 5xx and no untyped refusal; 12 concurrent threads wrote 336
+ledger rows with none interleaved or truncated; the rebuilt override surface does exactly what
+its response claims. Four findings ranked broken: with the backend down the landing page looks
+normal and the team picker opens EMPTY; a tz-aware ISO date returns 422 `StateUnavailable`
+leaking a raw pandas message; the share link says `localhost`; a port 3000 clash breaks the app
+with only a console error. The real finding is Q2: the interval this project refused to ship,
+the holdout ledger, the parity sweep and `test_docs_truth.py` reach a visitor nowhere at all.
+992 backend and 334 front-end, before and after. Full report:
+`docs/reviews/2026-11-23/STRESS-TEST.md`. That pass added 1,587 rows to
+`Back-End/logs/predictions-2026-11-23.jsonl`, which is gitignored and safe to truncate.
 
 ### 2026-11-23 (a schedule source: the licence gate, the store, the honest taxonomy)
 Read the terms before writing any ingest. NBA.com's Section 9(vii) prohibits a database of
