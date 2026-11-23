@@ -304,7 +304,7 @@ const samplePrediction = {
     },
     "model": "logistic_l2_C0.05+platt",
     "regular_season_only": true,
-    "state_age_days": 350.9,
+    "state_age_days": 351.0,
     "state_as_of": "2025-12-07 15:00:00",
     "train_window": {
       "from_season": 2000,
@@ -798,6 +798,7 @@ const samplePrediction = {
   },
   "schedule": {
     "assumed": true,
+    "game_id": null,
     "note": "Rest and back-to-backs were not measured for this game, so they are assumed neutral and equal for both teams.",
     "rest_c_clip": [
       0.0,

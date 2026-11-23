@@ -21,8 +21,8 @@ league schedule CSV is placed BY HAND, read only, gitignored, and empty today. D
 **Current state.** Nothing is deployed: private GitHub repo, runs only on this laptop on two
 localhost ports. Build `20261119T003555Z_specc08071dc`, holdout accuracy 0.6574 over 4,913
 games, log loss 0.6176, AUC 0.7082, pooled ECE 0.0129 (0.0159 to 0.0474 per season). The data
-snapshot ends 2025-12-07, about a year stale, and the app says so. 989 backend and 334
-front-end tests pass; 964 execute CI-shaped. Every prediction served is now recorded.
+snapshot ends 2025-12-07, about a year stale, and the app says so. 992 backend and 334
+front-end tests pass; 967 execute CI-shaped. Every prediction served is now recorded.
 A league schedule can now be read and joined, but the serving path does not consult it:
 `NBA_SCHEDULE_SERVING` is off, so no answer has changed.
 
@@ -65,7 +65,9 @@ gameIds and NBA 1610612xxx team ids, so the ledger join gains an id and needs no
 `schedule.source` now has four values: `derived_from_scheduled_game` is NEW and deliberately
 NOT `measured_from_schedule`, because a scheduled game is not a played one. Measured is
 unreachable until a refresh lands and a test says so. Serving is GATED OFF
-(`NBA_SCHEDULE_SERVING`), so no answer moved. 989 backend and 334 front-end, 964 CI-shaped.
+(`NBA_SCHEDULE_SERVING`), so no answer moved. 992 backend and 334 front-end, 967 CI-shaped. The front-end fixture carries the new
+field, and an added-key guard in `test_frontend_contract.py` now fails a build when the wire
+gains a field the fixture lacks, which is drift that passed twice in one day by construction.
 
 ### 2026-11-23 (request logging, the served-prediction ledger)
 Every prediction that leaves `/api/predict` or `/api/predict/batch` now appends one JSON row

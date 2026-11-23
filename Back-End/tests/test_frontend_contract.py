@@ -398,3 +398,99 @@ def test_the_toss_up_text_the_front_end_must_print_is_in_the_payload():
         assert strength["team"] not in strength["text"]
     else:
         assert strength["team"] in strength["text"]
+
+
+# --------------------------------------------------------------------------
+# The inverse check: a field ADDED to the wire must reach the fixture.
+# --------------------------------------------------------------------------
+#
+# shape_problems walks `expected` and asks whether `actual` still carries each
+# field. That direction cannot fail on an added key, by construction: a server
+# that grows a field passes every assertion above while the whole front-end
+# suite keeps rendering a fixture that predates it. That is the exact drift
+# gen_sample_prediction.py was written about, and it happened twice in one day,
+# both times caught by a person reading a diff rather than by a build.
+#
+# So this walks the other way. A key in a freshly served body that is absent
+# from the captured fixture is a failure that names the field and the command
+# that fixes it.
+
+#: Dotted paths under which a served body may legitimately carry keys the
+#: fixture does not. Kept SHORT and explicit on purpose: every entry is a place
+#: the contract genuinely cannot be a fixed key set, not a place where keeping
+#: the fixture current is merely inconvenient.
+TOLERATED_ADDITIONS = {
+    # Warning objects carry per-code detail keys (`player_ids`, `requested`,
+    # `rest_days` and so on) and the captured matchup raises no warnings at
+    # all, so the fixture can never hold an example of each shape. The codes
+    # themselves are contract-tested in test_api_contract.py.
+    "warnings",
+    # Already opaque in the other direction, for the same reason: evidence
+    # blocks differ from group to group by design.
+    "explanation.groups[].evidence",
+}
+
+
+def added_keys(expected, actual, path=""):
+    """Keys present in `actual` but missing from `expected`, as dotted paths."""
+    if path in TOLERATED_ADDITIONS or path in OPAQUE_SUBTREES:
+        return []
+    out = []
+    if isinstance(expected, dict) and isinstance(actual, dict):
+        for key in actual:
+            child = f"{path}.{key}" if path else key
+            if key not in expected:
+                out.append(child)
+                continue
+            out.extend(added_keys(expected[key], actual[key], child))
+        return out
+    if isinstance(expected, list) and isinstance(actual, list):
+        child = f"{path}[]"
+        for want in expected[:1]:
+            for item in actual[:1]:
+                out.extend(added_keys(want, item, child))
+        return out
+    return out
+
+
+@needs_bundle
+def test_a_field_added_to_the_wire_fails_until_the_fixture_is_regenerated():
+    """The guard that would have caught schedule.game_id the day it landed.
+
+    Twice in one day a field reached the served body and not the fixture, and
+    nothing failed either time: `schedule.game_id`, and before it the override
+    block. Both were found by a reviewer. This makes the third one a build
+    failure.
+    """
+    extra = added_keys(captured(), served())
+    assert not extra, (
+        "the served body carries fields the captured fixture does not:\n  "
+        + "\n  ".join(sorted(extra))
+        + "\nThe front-end suite is rendering a payload that predates them, "
+          "which is what gen_sample_prediction.py exists to prevent. "
+          "Regenerate it:\n"
+          "  python Back-End/scripts/gen_sample_prediction.py\n"
+          "then run the front-end suite. If a field genuinely cannot be in a "
+          "captured body, add its path to TOLERATED_ADDITIONS with the reason.")
+
+
+@needs_bundle
+def test_the_added_key_guard_actually_detects_an_added_key():
+    """A guard nobody has seen fail is a guard nobody knows works.
+
+    Removing a key from the expected side is the same thing, from the walk's
+    point of view, as the server growing one.
+    """
+    body = served()
+    trimmed = json.loads(json.dumps(body))
+    del trimmed["schedule"]["source"]
+    assert added_keys(trimmed, body) == ["schedule.source"]
+
+
+def test_the_tolerated_additions_list_stays_short_and_justified():
+    """An exemption list is only honest while it is small enough to read."""
+    assert len(TOLERATED_ADDITIONS) <= 4, (
+        "TOLERATED_ADDITIONS has grown. Each entry silences a real check, so "
+        "a longer list means the fixture is drifting behind the wire again.")
+    for path in TOLERATED_ADDITIONS:
+        assert path and not path.startswith("."), path
