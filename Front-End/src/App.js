@@ -20,7 +20,9 @@ import { matchupColors } from './lib/teamColors';
 import {
   isScheduleAssumed, readExtrapolation, readVerdict, wholePercentPair,
 } from './lib/predictionFields';
-import { atCap, CAP_MESSAGE, overrideCount, whatIfSentence } from './lib/overrides';
+import {
+  appliedOverrideCount, atCap, CAP_MESSAGE, overrideCount, whatIfSentence,
+} from './lib/overrides';
 import { readUrlState, writeUrlState } from './lib/urlState';
 import { cleanTipoffDate, earliestUsefulDate, readScheduleNotes } from './lib/tipoffDate';
 import buildTheme from './theme';
@@ -185,7 +187,10 @@ export default function App() {
 
   const ready = Boolean(data);
   const restAssumed = isScheduleAssumed(data);
-  const outCount = overrideCount(forcedOut);
+  // The count the SERVER applied, not the count this client asked for. An id
+  // on no roster in the served build is reported ignored and sits nobody, and
+  // the notice must not announce a what-if that did not happen.
+  const outCount = appliedOverrideCount(data, forcedOut);
   // What the server said about the date it was given. Everything shown below
   // comes from the response, never from the client's own idea of the date, so
   // the page cannot claim a measurement the API declined to make.

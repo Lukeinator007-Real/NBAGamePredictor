@@ -31,16 +31,52 @@ const HOME_PCT = `${WHOLE.home}%`;
  * that predates those artifacts.
  */
 function mockFetchOnce(body, ok = true) {
-  global.fetch = jest.fn((url) => {
+  global.fetch = jest.fn((url, init) => {
     if (!String(url).includes('/api/predict')) {
       return Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) });
     }
     return Promise.resolve({
       ok,
       status: ok ? 200 : 500,
-      json: () => Promise.resolve(body),
+      json: () => Promise.resolve(withAppliedEcho(body, init)),
     });
   });
+}
+
+/**
+ * Answer like the server does about which overrides it applied.
+ *
+ * The what-if notice is driven by the server's own `overrides.applied`, not by
+ * what this client asked for, because an id on no roster in the served build
+ * sits nobody. A static captured body always reports none applied, so a test
+ * that ticks a box would never see the notice even though the real server
+ * echoes the id straight back. This echoes a valid request the same way.
+ *
+ * A test that is simulating an IGNORED override sets `fully_applied: false`
+ * itself and keeps control of the whole block.
+ */
+function withAppliedEcho(body, init) {
+  if (!body || (body.overrides && body.overrides.fully_applied === false)) return body;
+  let sent = {};
+  try {
+    sent = (JSON.parse((init && init.body) || '{}').overrides) || {};
+  } catch (e) {
+    sent = {};
+  }
+  const list = (key) => (Array.isArray(sent[key]) ? sent[key] : []);
+  return {
+    ...body,
+    overrides: {
+      fully_applied: true,
+      applied: { homeUnavailable: list('homeUnavailable'),
+                 awayUnavailable: list('awayUnavailable') },
+      ignored: {
+        unknown_keys: [],
+        unmatched_player_ids: { homeUnavailable: [], awayUnavailable: [] },
+      },
+      known_keys: ['homeUnavailable', 'awayUnavailable'],
+    },
+  };
 }
 
 /** Only the requests for a prediction, which is what these tests are about. */
@@ -578,6 +614,36 @@ describe('the tipoff date reaches the API and is honest about what it bought', (
     pickBosDen();
     await screen.findByText(HOME_PCT);
     expect(await screen.findByText(/nobody was sat for it/)).toBeInTheDocument();
+  });
+
+  test('a what-if the server did not run is not announced as one', async () => {
+    // The page used to count the ids in the link, so a stale or cross-team
+    // shared link put "1 player marked out in this link" directly above the
+    // server's own warning that nobody had been sat, and above a probability
+    // with the full roster playing. Three statements, two of them false.
+    const body = clone(sample);
+    body.overrides = {
+      fully_applied: false,
+      applied: { homeUnavailable: [], awayUnavailable: [] },
+      ignored: {
+        unknown_keys: [],
+        unmatched_player_ids: { homeUnavailable: [99999999], awayUnavailable: [] },
+      },
+      known_keys: ['homeUnavailable', 'awayUnavailable'],
+    };
+    body.warnings = [{
+      code: 'override_player_not_on_roster',
+      message: 'nobody was sat for it and the probability shown is the one without that '
+        + 'change.',
+      side: 'home',
+      player_ids: [99999999],
+    }];
+    mockFetchOnce(body);
+    window.history.replaceState({}, '', '/?home=bos&away=den&out_home=99999999');
+    render(<App />);
+    await screen.findByText(HOME_PCT);
+    expect(await screen.findByText(/nobody was sat for it/)).toBeInTheDocument();
+    expect(screen.queryByText(/What-if scenario/)).toBeNull();
   });
 });
 

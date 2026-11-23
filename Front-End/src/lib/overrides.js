@@ -32,6 +32,28 @@ export function overrideCount(forcedOut) {
 }
 
 /**
+ * How many absences the SERVER says it actually applied.
+ *
+ * `overrideCount` counts what this client asked for, which is the right number
+ * for the four-per-side cap and for the tick boxes. It is the wrong number for
+ * the notice above the verdict. An id that is on no roster in the build being
+ * served, which is what a stale or cross-team shared link carries, is reported
+ * back under `overrides.ignored` and changes nothing, so counting the request
+ * put "1 player marked out in this link" above a probability with nobody sat,
+ * directly above the server's own warning saying nobody was sat. The page is
+ * not allowed to claim a scenario the API declined to run.
+ *
+ * Falls back to the request when the response carries no `overrides` block, so
+ * a payload from a build before this field still renders as it used to.
+ */
+export function appliedOverrideCount(prediction, forcedOut) {
+  const applied = ((prediction || {}).overrides || {}).applied;
+  if (!applied) return overrideCount(forcedOut);
+  const n = (key) => (Array.isArray(applied[key]) ? applied[key].length : 0);
+  return n('homeUnavailable') + n('awayUnavailable');
+}
+
+/**
  * The standing notice shown above the verdict whenever an override is active.
  *
  * `fromLink` is true when the absences arrived in the query string rather than
