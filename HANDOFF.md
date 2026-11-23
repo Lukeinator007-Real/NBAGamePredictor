@@ -38,12 +38,19 @@ silently serves the OLD build, so check `/api/health` `build_id` first. After an
 `git archive HEAD` into a clean dir. `paired.py` needs `lower_is_better=False` for accuracy
 and AUC.
 
-**Next steps.** The two live defects in today's log, then the 16 ranked ideas in
+**Next steps.** The override-silence defect in the log, then the 16 ranked ideas in
 `docs/reviews/2026-11-19/SUMMARY.md` section 9. A schedule source would move the product most.
 
 ---
 
 ## Log
+
+### 2026-11-23 (mark-out error diagnosed, not a defect)
+The 13 home rows for OKC at home to LAL are 12 players plus the synthetic `minutes_not_listed`
+aggregate, whose `person_id` is null; the sweep sent that row as a player and the API refused it
+with a typed 400. The UI never offers it, both renderers gate the checkbox on `!c.unlisted`, and
+both sides are covered already (`PlayerImpactPanel.test.js:377`, `test_api_contract.py:235`).
+No code changed. GitHub already had `51fdced`, so there was nothing to push.
 
 ### 2026-11-23
 Restarted the app on the new build and verified the retrain in the running product: sitting
