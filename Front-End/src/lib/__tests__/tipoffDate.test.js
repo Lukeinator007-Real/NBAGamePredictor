@@ -93,6 +93,22 @@ describe('reading what the response says about the date', () => {
     expect(n.messages).toHaveLength(1);
     expect(n.messages[0].message).toMatch(/could not be measured/);
   });
+
+  test('an ignored override is carried through as a message like any other', () => {
+    // The reader is generic on purpose: the server owns the sentence, so a new
+    // warning code reaches the screen without a front-end change.
+    const n = readScheduleNotes({
+      matchup: { game_date_supplied: false, game_date_clamped: false },
+      schedule: { assumed: true },
+      warnings: [
+        { code: 'override_key_unknown', message: 'homeOut was ignored' },
+        { code: 'override_player_not_on_roster', message: 'nobody was sat for 99999999' },
+      ],
+    });
+    expect(n.messages.map((m) => m.code))
+      .toEqual(['override_key_unknown', 'override_player_not_on_roster']);
+    expect(n.messages[1].message).toBe('nobody was sat for 99999999');
+  });
 });
 
 describe('the earliest date worth offering', () => {

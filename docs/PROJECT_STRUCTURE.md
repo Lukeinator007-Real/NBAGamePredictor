@@ -26,7 +26,7 @@ quietly fall behind the tree again.
 <!-- docs-truth: lines Back-End/nba/evaluate = 2036 -->
 <!-- docs-truth: lines Back-End/nba/replay = 2149 -->
 <!-- docs-truth: lines Back-End/nba/experiments = 1631 -->
-<!-- docs-truth: lines Back-End/nba = 17161 -->
+<!-- docs-truth: lines Back-End/nba = 17249 -->
 <!-- docs-truth: testmodules 43 -->
 
 ## Root

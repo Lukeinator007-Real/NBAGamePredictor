@@ -78,6 +78,11 @@ def _player_rows(side, st, tid, totals):
             "effective_gs36": _num(s.effective_gs36, 2),
             "contribution": _num(contribution, 3),
             "status": "user_marked_out" if s.is_forced_out else "projected_in_rotation",
+            # A positive signal for "this row can be sat". Without it a caller
+            # has to know that the synthetic row below means "not a player",
+            # which the payload never advertised, and a sweep over this list
+            # sent the aggregate row as a player and got a 400 back.
+            "markable": True,
         })
 
     unlisted_share = sum(s.nominal_weight for s in unlisted) / sw
@@ -95,6 +100,7 @@ def _player_rows(side, st, tid, totals):
             "gs36": None, "pm36": None, "effective_gs36": None,
             "contribution": _num(unlisted_contribution, 3),
             "status": UNLISTED_STATUS,
+            "markable": False,
         })
 
     totals[side] = {

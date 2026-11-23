@@ -524,6 +524,61 @@ describe('the tipoff date reaches the API and is honest about what it bought', (
     await screen.findByText(HOME_PCT);
     expect(await screen.findByText(/built from season 2025/)).toBeInTheDocument();
   });
+
+  test('an override the server could not apply is shown, not hidden behind the number',
+    async () => {
+      // THE DEFECT. An unrecognised override key, or a player id on no roster
+      // here, returned 200 with the BASELINE probability. A hand-edited or
+      // shared what-if link therefore rendered a confident number as the
+      // answer to a question the server had declined to answer, and the page
+      // said nothing. The server now reports it and the page has to show it.
+      const body = clone(sample);
+      body.overrides = {
+        fully_applied: false,
+        applied: { homeUnavailable: [], awayUnavailable: [] },
+        ignored: {
+          unknown_keys: ['homeOut'],
+          unmatched_player_ids: { homeUnavailable: [], awayUnavailable: [] },
+        },
+        known_keys: ['homeUnavailable', 'awayUnavailable'],
+      };
+      body.warnings = [{
+        code: 'override_key_unknown',
+        message: 'the overrides object carries a key this build does not read, homeOut, '
+          + 'so it was ignored and the probability shown does not contain it.',
+        key: 'homeOut',
+      }];
+      mockFetchOnce(body);
+      render(<App />);
+      pickBosDen();
+      await screen.findByText(HOME_PCT);
+      expect(await screen.findByText(/does not contain it/)).toBeInTheDocument();
+    });
+
+  test('a player the server could not sit is named on screen', async () => {
+    const body = clone(sample);
+    body.overrides = {
+      fully_applied: false,
+      applied: { homeUnavailable: [], awayUnavailable: [] },
+      ignored: {
+        unknown_keys: [],
+        unmatched_player_ids: { homeUnavailable: [99999999], awayUnavailable: [] },
+      },
+      known_keys: ['homeUnavailable', 'awayUnavailable'],
+    };
+    body.warnings = [{
+      code: 'override_player_not_on_roster',
+      message: 'homeUnavailable asked to sit 99999999, which no player on the Boston '
+        + 'Celtics roster in this snapshot matches, so nobody was sat for it.',
+      side: 'home',
+      player_ids: [99999999],
+    }];
+    mockFetchOnce(body);
+    render(<App />);
+    pickBosDen();
+    await screen.findByText(HOME_PCT);
+    expect(await screen.findByText(/nobody was sat for it/)).toBeInTheDocument();
+  });
 });
 
 describe('a caught error does not follow the reader to a healthy tab', () => {

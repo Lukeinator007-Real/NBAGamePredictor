@@ -201,6 +201,34 @@ def _out_list(ov, key):
     return [_person_id(x) for x in v]
 
 
+#: The only keys `overrides` carries meaning for. A caller that sends anything
+#: else gets it back under `overrides.ignored.unknown_keys` rather than a
+#: silent 200, which is the defect this tuple exists to make impossible.
+KNOWN_OVERRIDE_KEYS = ("homeUnavailable", "awayUnavailable")
+
+
+def _split_on_roster(ids, team):
+    """Requested player ids split into those this side can sit and those it cannot.
+
+    An id that is on no roster in this snapshot never matched anything in
+    `state_from_dict`, which builds a set and tests membership, so it changed
+    nothing and said nothing. That is the honest half of the override defect:
+    the key was right, the id was a legitimate integer, and the prediction came
+    back as though the player were playing. Returning the unmatched ids lets
+    the response say so instead of the caller assuming it worked.
+    """
+    on_roster = set()
+    for q in team.get("roster", []):
+        try:
+            on_roster.add(int(q["person_id"]))
+        except (TypeError, ValueError, KeyError):
+            continue
+    applied, unmatched = [], []
+    for pid in ids:
+        (applied if pid in on_roster else unmatched).append(pid)
+    return applied, unmatched
+
+
 #: What `_game_date` hands back. `used` is the timestamp the state and the
 #: feature vector are built at; `requested` is what the caller asked for, which
 #: differs only when the request was clamped; `clamped` says so in one bool.
@@ -478,10 +506,19 @@ def _predict_payload(b, data):
     except RequestInvalid as e:
         raise ApiError("BadRequest", e.message, 400)
 
+    # An override this build cannot act on must not leave silently. Both of
+    # these used to return 200 with the baseline probability and no field a
+    # caller could check, so a hand-edited or shared what-if link showed a
+    # prediction that did not contain the override it was built to carry.
+    unknown_override_keys = sorted(k for k in ov if k not in KNOWN_OVERRIDE_KEYS)
+
     ht = b.teams[h_id]
     at = b.teams[a_id]
     hn = ht["team_city"] + " " + ht["team_name"]
     an = at["team_city"] + " " + at["team_name"]
+
+    applied_home, unmatched_home = _split_on_roster(out_home, ht)
+    applied_away, unmatched_away = _split_on_roster(out_away, at)
 
     try:
         h0 = state_from_dict(ht, forced_out=out_home)
@@ -577,6 +614,32 @@ def _predict_payload(b, data):
     # defect F2b silent: the body said 200 and nothing in it mentioned that the
     # date had moved. A client can render it without knowing what is in it.
     warnings = []
+    for k in unknown_override_keys:
+        warnings.append({
+            "code": "override_key_unknown",
+            "message": ("the overrides object carries a key this build does not "
+                        "read, " + str(k) + ", so it was ignored and the "
+                        "probability shown does not contain it. The keys this "
+                        "build reads are "
+                        + " and ".join(KNOWN_OVERRIDE_KEYS) + "."),
+            "key": str(k),
+            "known_keys": list(KNOWN_OVERRIDE_KEYS),
+        })
+    for side, key, name, miss in (("home", "homeUnavailable", hn, unmatched_home),
+                                  ("away", "awayUnavailable", an, unmatched_away)):
+        if not miss:
+            continue
+        warnings.append({
+            "code": "override_player_not_on_roster",
+            "message": (key + " asked to sit "
+                        + ", ".join(str(i) for i in miss)
+                        + ", which no player on the " + name + " roster in this "
+                        "snapshot matches, so nobody was sat for it and the "
+                        "probability shown is the one without that change."),
+            "side": side,
+            "key": key,
+            "player_ids": list(miss),
+        })
     if when.clamped:
         warnings.append({
             "code": "game_date_clamped",
@@ -805,6 +868,25 @@ def _predict_payload(b, data):
         # Always present, empty when there is nothing to say, so a client can
         # render it unconditionally and a contract test can require it.
         "warnings": warnings,
+        # What the overrides in the request actually did. `fully_applied` is the
+        # one field a caller needs: false means the probability beside it does
+        # NOT contain everything that was asked for. Always present, so a
+        # shared link can be checked rather than trusted.
+        "overrides": {
+            "fully_applied": not (unknown_override_keys or unmatched_home
+                                  or unmatched_away),
+            "applied": {"homeUnavailable": list(applied_home),
+                        "awayUnavailable": list(applied_away)},
+            "ignored": {
+                "unknown_keys": list(unknown_override_keys),
+                "unmatched_player_ids": {"homeUnavailable": list(unmatched_home),
+                                         "awayUnavailable": list(unmatched_away)},
+            },
+            "known_keys": list(KNOWN_OVERRIDE_KEYS),
+            "note": ("An ignored override leaves the probability at the value it "
+                     "would have had without it. Check fully_applied before "
+                     "presenting this number as the answer to a what-if."),
+        },
         "player_layer": {
             "stale_across_season_boundary": player_layer_stale,
             "reasons": stale_reasons,

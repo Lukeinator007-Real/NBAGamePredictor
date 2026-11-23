@@ -816,3 +816,152 @@ def test_many_matchups_all_parse_strictly_with_no_non_finite_number(client):
         body = strict_json(resp)
         assert_all_finite(body)
         assert_no_nan_prose(body)
+
+
+# --------------------------------------------------------------------------
+# An override this build cannot act on must say so.
+#
+# THE DEFECT THESE REPLACE. An unrecognised key, and a legitimate integer
+# player id that is on no roster here, both returned HTTP 200 carrying the
+# BASELINE probability with no field a caller could check. A hand-edited or
+# shared what-if link therefore showed a confident number and presented it as
+# the answer to a question the server had silently declined to answer. The
+# contract now is: still 200, because the number is a real prediction of
+# something, plus `overrides.fully_applied` false and a warning that says what
+# was dropped.
+# --------------------------------------------------------------------------
+
+def _roster_pair():
+    """(home_code, away_code, a real home person_id)."""
+    rows = [r for r in _codes_and_rosters() if r[2]]
+    assert len(rows) >= 2, "bundle resolves fewer than two teams with rosters"
+    return rows[0][0], rows[1][0], int(rows[0][2][0]["person_id"])
+
+
+def _baseline_probability(client, hc, ac):
+    resp = client.post("/api/predict", json={"homeTeam": hc, "awayTeam": ac})
+    assert resp.status_code == 200
+    return strict_json(resp)["probability"]["home"]
+
+
+@needs_app
+@needs_bundle
+def test_the_overrides_block_is_always_present_and_empty_by_default(client):
+    hc, ac = _two_codes()
+    resp = client.post("/api/predict", json={"homeTeam": hc, "awayTeam": ac})
+    assert resp.status_code == 200
+    ov = strict_json(resp)["overrides"]
+    assert ov["fully_applied"] is True
+    assert ov["applied"] == {"homeUnavailable": [], "awayUnavailable": []}
+    assert ov["ignored"]["unknown_keys"] == []
+    assert ov["ignored"]["unmatched_player_ids"] == {
+        "homeUnavailable": [], "awayUnavailable": []}
+    assert set(ov["known_keys"]) == {"homeUnavailable", "awayUnavailable"}
+
+
+@needs_app
+@needs_bundle
+def test_a_real_player_id_applies_and_moves_the_probability(client):
+    hc, ac, pid = _roster_pair()
+    base = _baseline_probability(client, hc, ac)
+    resp = client.post("/api/predict", json={
+        "homeTeam": hc, "awayTeam": ac,
+        "overrides": {"homeUnavailable": [pid]}})
+    assert resp.status_code == 200
+    body = strict_json(resp)
+    ov = body["overrides"]
+    assert ov["fully_applied"] is True
+    assert ov["applied"]["homeUnavailable"] == [pid]
+    assert ov["ignored"]["unknown_keys"] == []
+    # Sitting a rostered player has to change something, or "applied" is a lie.
+    assert body["probability"]["home"] != base
+    assert not [w for w in body["warnings"] if w["code"].startswith("override_")]
+
+
+@needs_app
+@needs_bundle
+@pytest.mark.parametrize("key", ["homeOut", "awayOut", "unavailable", "HomeUnavailable"])
+def test_an_unknown_override_key_is_reported_and_not_silently_dropped(client, key):
+    hc, ac, pid = _roster_pair()
+    base = _baseline_probability(client, hc, ac)
+    resp = client.post("/api/predict", json={
+        "homeTeam": hc, "awayTeam": ac, "overrides": {key: [pid]}})
+    # Still a 200: the probability is a real prediction, of the game with
+    # nobody sat. What changes is that the body now admits that.
+    assert resp.status_code == 200
+    body = strict_json(resp)
+    ov = body["overrides"]
+    assert ov["fully_applied"] is False, "an unread key must not report success"
+    assert key in ov["ignored"]["unknown_keys"]
+    assert ov["applied"] == {"homeUnavailable": [], "awayUnavailable": []}
+    # The number is the baseline, which is exactly why it needed saying.
+    assert body["probability"]["home"] == base
+    hit = [w for w in body["warnings"] if w["code"] == "override_key_unknown"]
+    assert len(hit) == 1
+    assert key in hit[0]["message"]
+    assert hit[0]["key"] == key
+
+
+@needs_app
+@needs_bundle
+def test_a_player_id_on_no_roster_is_reported_and_not_silently_dropped(client):
+    hc, ac = _two_codes()
+    base = _baseline_probability(client, hc, ac)
+    ghost = 99999999
+    resp = client.post("/api/predict", json={
+        "homeTeam": hc, "awayTeam": ac,
+        "overrides": {"homeUnavailable": [ghost]}})
+    assert resp.status_code == 200
+    body = strict_json(resp)
+    ov = body["overrides"]
+    assert ov["fully_applied"] is False
+    assert ov["ignored"]["unmatched_player_ids"]["homeUnavailable"] == [ghost]
+    assert ov["applied"]["homeUnavailable"] == []
+    assert body["probability"]["home"] == base
+    hit = [w for w in body["warnings"]
+           if w["code"] == "override_player_not_on_roster"]
+    assert len(hit) == 1
+    assert hit[0]["side"] == "home"
+    assert hit[0]["player_ids"] == [ghost]
+
+
+@needs_app
+@needs_bundle
+def test_one_sides_player_id_sent_to_the_other_side_is_reported_per_side(client):
+    """The case a shared link actually produces: a right id on the wrong side.
+
+    The home list sits him and says so; the away list cannot and says so. A
+    single global flag would have hidden half of this.
+    """
+    hc, ac, pid = _roster_pair()
+    resp = client.post("/api/predict", json={
+        "homeTeam": hc, "awayTeam": ac,
+        "overrides": {"homeUnavailable": [pid], "awayUnavailable": [pid]}})
+    assert resp.status_code == 200
+    ov = strict_json(resp)["overrides"]
+    assert ov["fully_applied"] is False
+    assert ov["applied"]["homeUnavailable"] == [pid]
+    assert ov["applied"]["awayUnavailable"] == []
+    assert ov["ignored"]["unmatched_player_ids"]["awayUnavailable"] == [pid]
+    assert ov["ignored"]["unmatched_player_ids"]["homeUnavailable"] == []
+
+
+@needs_app
+@needs_bundle
+def test_every_player_row_says_whether_it_can_be_marked_out(client):
+    """The aggregate row is not a player, and the payload now says so.
+
+    A sweep over `players` sent that row as a player and got a 400 back,
+    because the only signal was a status string whose meaning was undocumented.
+    """
+    hc, ac = _two_codes()
+    resp = client.post("/api/predict", json={"homeTeam": hc, "awayTeam": ac})
+    assert resp.status_code == 200
+    rows = strict_json(resp)["players"]
+    assert rows, "no player rows came back"
+    for r in rows:
+        assert "markable" in r, "a player row with no markable flag: " + repr(r["name"])
+        unlisted = r["status"] == "minutes_not_listed"
+        assert r["markable"] is (not unlisted)
+        # The flag has to agree with what the id can actually carry.
+        assert (r["person_id"] is None) is unlisted
