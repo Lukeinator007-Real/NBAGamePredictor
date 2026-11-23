@@ -18,7 +18,7 @@ this repo. Detail is in `docs/`, above all `HOLDOUT-LEDGER.md` and `DATA-PROVENA
 **Current state.** Nothing is deployed: private GitHub repo, runs only on this laptop on two
 localhost ports. Build `20261119T003555Z_specc08071dc`, holdout accuracy 0.6574 over 4,913
 games, log loss 0.6176, AUC 0.7082, pooled ECE 0.0129 (0.0159 to 0.0474 per season). The data
-snapshot ends 2025-12-07, about a year stale, and the app says so. 936 backend and 333
+snapshot ends 2025-12-07, about a year stale, and the app says so. 936 backend and 334
 front-end tests pass; 911 execute CI-shaped.
 
 **Standing rules.** No em dashes or double hyphens as punctuation. Never write to `data/raw`
@@ -49,8 +49,10 @@ closed. Request logging before the schedule source: unrecorded predictions are g
 An unrecognised overrides key and a player id on no roster both returned 200 with the baseline
 probability and no field to check. Now still 200, plus `overrides.fully_applied` with `applied`
 and `ignored` per side and a warning per dropped thing, which the front end already renders
-generically; player rows carry `markable`. 936 backend and 333 front-end tests, 911 CI-shaped.
-Not done: the running backend serves the old code until it is restarted.
+generically; player rows carry `markable`. Verified in the browser after a restart: an
+unmatched id shows the warning and no what-if notice, a real id still moves 0.81 to 0.729.
+The notice now counts `overrides.applied`, not the link's ids, which had it claiming a what-if
+that was never run. 936 backend and 334 front-end tests, 911 CI-shaped.
 
 ### 2026-11-23 (mark-out error diagnosed, not a defect)
 The 13 home rows for OKC at home to LAL are 12 players plus the synthetic `minutes_not_listed`
