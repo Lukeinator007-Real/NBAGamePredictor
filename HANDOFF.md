@@ -5,10 +5,9 @@
 NBA game-outcome predictor: a calibrated win probability with the reasoning shown. Python
 pipeline plus Flask API in `Back-End/`, React 19 and MUI front end in `Front-End/`.
 
-**Run it.** Two terminals, backend first. `scripts\start_backend.bat` binds 127.0.0.1:5000,
-`scripts\start_frontend.bat` opens localhost:3000. Backend tests:
-`Back-End\.venv\Scripts\python.exe -m pytest -q` from `Back-End`. Front end:
-`npx react-scripts test --watchAll=false` from `Front-End`.
+**Run it.** Two terminals, backend first: `scripts\start_backend.bat` binds 127.0.0.1:5000,
+`scripts\start_frontend.bat` opens localhost:3000. Tests: `.venv\Scripts\python.exe -m pytest -q`
+from `Back-End`, `npx react-scripts test --watchAll=false` from `Front-End`.
 
 **Where things live.** `Back-End/nba/` is the package (features, train, evaluate, replay,
 experiments, api); `api/app.py` and `nba/api/routes/` are the API; `Back-End/artifacts/<build>/`
@@ -22,15 +21,15 @@ games, log loss 0.6176, AUC 0.7082, pooled ECE 0.0129 (0.0159 to 0.0474 per seas
 snapshot ends 2025-12-07, about a year stale, and the app says so. 927 backend and 330
 front-end tests pass; 902 execute CI-shaped.
 
-**Standing rules.** No em dashes or double hyphens as punctuation, anywhere. Never write to
-`data/raw` or `data/processed` (`nba/paths.py` enforces it); read freely. Never move, rename
-or delete files without Luke's sign-off, and deletes go to the Recycle Bin. Opening the
-holdout requires a pre-registered entry in `docs/HOLDOUT-LEDGER.md` written before the code:
-change, falsifiable hypotheses, decision rule. It has already vetoed one change. Targets are
-never widened to fit a result. Git history is deliberately not rewritten. On credits: save by
-default, one topic per chat, route multi-file reading to one read-only Sonnet subagent, and
-spend properly on live bugs, real data, launches and security, naming the rough cost first if
-it is over a couple of dollars. No review panels unless asked.
+**Standing rules.** No em dashes or double hyphens as punctuation. Never write to `data/raw`
+or `data/processed` (`nba/paths.py` enforces it); read freely. Never move, rename or delete
+files without Luke's sign-off; deletes go to the Recycle Bin. Opening the holdout requires a
+pre-registered entry in `docs/HOLDOUT-LEDGER.md` written before the code: change, hypotheses,
+decision rule. It has already vetoed one change, and targets are never widened to fit a
+result. Git history is deliberately not rewritten. Credits: save by default, one topic per
+chat, route multi-file reading to one read-only Sonnet subagent, spend properly on live bugs,
+real data, launches and security, naming the rough cost first if it is over a couple of
+dollars, and no review panels unless asked.
 
 **Traps.** PowerShell 5.1 has no `&&`, use `;`. Use `Back-End\.venv\Scripts\python.exe` by
 absolute path; the global interpreter has no pytest. A stale API process keeps port 5000 and
