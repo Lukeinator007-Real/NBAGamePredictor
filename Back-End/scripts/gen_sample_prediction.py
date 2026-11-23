@@ -34,6 +34,7 @@ Run it with the repository's interpreter from anywhere:
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -75,6 +76,14 @@ FOOTER = "\nexport default samplePrediction;\n"
 
 def capture() -> dict:
     """One real body, through the same code the HTTP route runs."""
+    # The capture goes through the ROUTE, so the served-prediction ledger would
+    # record it. Measured: regenerating the fixture left one row in
+    # Back-End/logs/ claiming Boston at home to Denver had been served. The
+    # ledger is a record of what this machine answered for somebody, and a
+    # maintenance script regenerating a fixture is not that, so it is switched
+    # off here for the same reason tests/conftest.py switches it off for the
+    # suite. Set before the app is imported, since the flag is read per call.
+    os.environ["NBA_PREDICTION_LEDGER"] = "0"
     sys.path.insert(0, str(BACK_END))
     from api import app as app_module  # noqa: E402  (path set above)
 

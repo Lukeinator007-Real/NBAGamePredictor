@@ -54,8 +54,10 @@ to `Back-End/logs/predictions-<UTC date>.jsonl`: build id, both teams, the date 
 the date used, the overrides AS APPLIED, `state_as_of`, the raw and the served probability,
 and join keys. NDJSON so a crash costs at most the last line; the batch route logs per item,
 not per request; a failed write is counted on `/api/health` under `request_ledger` and never
-fails a prediction. No reader and no outcome join, which needs a data refresh. 959 backend
-tests, 934 CI-shaped.
+fails a prediction. No reader and no outcome join, which needs a data refresh. Verified on
+the restarted server over HTTP: 5 rows for 5 served predictions, none for the refused batch
+item, a marked-out Wiggins recorded as `what_if` at 0.4412 to 0.36. 959 backend and 334
+front-end tests, 934 CI-shaped.
 
 ### 2026-11-23 (the override defect, closed)
 An unrecognised overrides key and a player id on no roster both returned 200 with the baseline

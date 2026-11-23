@@ -743,6 +743,7 @@ const samplePrediction = {
     "favored_team": "Denver Nuggets",
     "frequency_phrase": "If these two played 10 times under these conditions, the model expects Denver Nuggets to win about 6.",
     "home": 0.4423,
+    "home_raw": 0.458454,
     "is_toss_up": false,
     "pick_strength": {
       "basis": "favoured_side_probability",
