@@ -25,6 +25,25 @@ REPORTS = BACKEND / "reports"
 #: reproducible from the repo, and nothing in the repo reads them yet.
 LOGS = BACKEND / "logs"
 
+#: Where the league schedule CSV is placed BY HAND, read by nba/ingest/schedule.py
+#: and never written by anything in this repository today. Declared here for the
+#: same reason LOGS is: one place says where a new kind of data lives, and
+#: assert_writable sees it like every other location rather than it being
+#: assembled inside a reader.
+#:
+#: It is NOT in _PROTECTED_DIRS, and that is deliberate rather than an oversight.
+#: data/raw holds files that cannot be re-obtained, so writing there destroys
+#: something; a schedule file can be downloaded again, and a later chunk is
+#: expected to fetch one into this directory. Protecting it now would have to be
+#: worked around then, which is the pattern paths.py exists to prevent. Nothing
+#: in this chunk writes here, and the reader has no write path at all.
+#:
+#: Gitignored: the contents are a third party's data, they are not reproducible
+#: from this repository, and their terms are the open question recorded in
+#: docs/DATA-PROVENANCE.md. See HOW_TO_PLACE_THE_SCHEDULE in nba/ingest/schedule.py
+#: for what goes here and where it comes from.
+SCHEDULE = DATA / "schedule"
+
 #: Legacy artifact that lives at data/ rather than under raw/. Also protected --
 #: it is the output of the old leaking pipeline and must not be silently rewritten.
 LEGACY_ENGINEERED = DATA / "engineered_features.csv"

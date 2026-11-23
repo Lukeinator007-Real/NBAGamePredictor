@@ -484,3 +484,57 @@ def test_health_reports_what_the_ledger_has_written_and_lost(served, on,
     assert block["write_failures"] == 0
     assert block["enabled"] is True
     assert block["last_file"] is not None
+
+
+def test_a_resolved_game_id_is_recorded_as_a_cross_check_not_a_new_join():
+    """One join convention in the repository, not two.
+
+    Rows written before a schedule existed carry the team id pair plus the
+    calendar date and nothing else. If a game id arriving later became the join
+    key, those earlier rows could never be joined to the later ones. So the
+    triple stays the join and the id is a cross-check on it, and the row says
+    so in its own note rather than leaving a reader to infer which it is.
+    """
+    body = payload()
+    body["schedule"] = {"game_id": "22600103"}
+    join = ledger.row_for(body, "/api/predict")["join"]
+    assert join["game_id"] == "22600103"
+    assert join["game_id_available"] is True
+    # The keys are untouched by the id being present.
+    assert join["keys"] == {"home_team_id": 1610612760,
+                            "away_team_id": 1610612747,
+                            "game_date": "2025-12-07"}
+    assert "CROSS-CHECK" in join["note"]
+    assert "not a replacement" in join["note"]
+
+
+def test_both_join_notes_keep_the_same_caveat_about_a_clean_row():
+    """The caveat is true with or without a game id and must not drift."""
+    without = ledger.row_for(payload(), "/api/predict")["join"]["note"]
+    body = payload()
+    body["schedule"] = {"game_id": "22600103"}
+    with_id = ledger.row_for(body, "/api/predict")["join"]["note"]
+    caveat = ("A row is a clean prediction of the real game only when what_if "
+              "is false")
+    assert caveat in without
+    assert caveat in with_id
+    # Both notes name the triple, so neither can be read as a second convention.
+    for note in (without, with_id):
+        assert "team id pair plus game_date" in note
+
+
+def test_an_empty_game_id_is_treated_as_no_game_id():
+    """A blank string is not an id, and must not be recorded as one."""
+    for blank in (None, "", "   "):
+        body = payload()
+        body["schedule"] = {"game_id": blank}
+        join = ledger.row_for(body, "/api/predict")["join"]
+        assert join["game_id"] is None
+        assert join["game_id_available"] is False
+
+
+def test_the_row_key_set_is_unchanged_by_the_schedule_block():
+    """A schedule in the payload must not add a key to a permanent record."""
+    body = payload()
+    body["schedule"] = {"game_id": "22600103", "source": "measured_from_schedule"}
+    assert set(ledger.row_for(body, "/api/predict")) == ROW_KEYS

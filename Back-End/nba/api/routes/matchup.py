@@ -49,6 +49,7 @@ from ...features.spec import (CONFIDENCE_TIER_EXTRAPOLATED,
                               REGULAR_SEASON_ONLY_LIMITATION,
                               STALE_PLAYER_LAYER_LIMITATION)
 from ...features.state import MatchupContext
+from ...features import schedule_store
 from ...features.state_store import (SCHEDULE_KNOWN_KEY, VINTAGE_KEY,
                                      state_from_dict)
 from .. import uncertainty
@@ -608,6 +609,32 @@ def _predict_payload(b, data):
 
     schedule_assumed = (_schedule_assumed(ht, home) or _schedule_assumed(at, away))
 
+    # --- the schedule -----------------------------------------------------
+    # GATED OFF by default. See features/schedule_store.py, THE GATE: a loaded
+    # schedule must not yet change what a reader sees, because the team state
+    # is still the 2025-12-07 snapshot and narrating tonight's real fixture off
+    # a year-old photograph is a worse honesty position than today's uniform,
+    # disclosed staleness. With the gate shut every name below stays None,
+    # resolve_rest_source returns exactly the two values this payload carried
+    # before this module existed, and the response is unchanged byte for byte.
+    sched_game_id = None
+    sched_prev = {"home": None, "away": None}
+    if schedule_store.serving_enabled():
+        store, _unavailable = schedule_store.try_load()
+        if store is not None:
+            found = store.lookup(h_id, a_id, gd)
+            sched_game_id = None if found is None else found["game_id"]
+            for side, tid in (("home", h_id), ("away", a_id)):
+                prev = store.previous_game(tid, gd)
+                sched_prev[side] = None if prev is None else prev["game_date"]
+
+    # One label for two sides, and the weaker claim wins: see combine_sources.
+    rest_source = schedule_store.combine_sources(
+        schedule_store.resolve_rest_source(
+            schedule_assumed, sched_prev["home"], ht.get("last_game_date")),
+        schedule_store.resolve_rest_source(
+            schedule_assumed, sched_prev["away"], at.get("last_game_date")))
+
     # --- warnings ---------------------------------------------------------
     # One array, always present, for every way this answer is not the answer to
     # the question literally asked. It was the absence of this key that made
@@ -852,8 +879,13 @@ def _predict_payload(b, data):
             # snapshot happens to hold, which is a derivation from a stale
             # photograph, and calling it a measurement is the claim defect F2a
             # was about.
-            "source": ("assumed_neutral" if schedule_assumed
-                       else "derived_from_last_played_game"),
+            "source": rest_source,
+            # The real fixture id, when a schedule was consulted AND it held
+            # this exact matchup on this date. Null otherwise, which is every
+            # request while the gate is shut. The ledger copies this rather
+            # than looking it up again, so the record and the answer cannot
+            # disagree about which game was served.
+            "game_id": sched_game_id,
             "rest_days_unit": "whole calendar days since the last played game",
             "rest_c_clip": [config.REST_CLIP_LO, config.REST_CLIP_HI],
             "note": ("Rest and back-to-backs were not measured for this game, "

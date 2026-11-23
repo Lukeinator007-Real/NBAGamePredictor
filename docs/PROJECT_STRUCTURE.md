@@ -26,8 +26,8 @@ quietly fall behind the tree again.
 <!-- docs-truth: lines Back-End/nba/evaluate = 2036 -->
 <!-- docs-truth: lines Back-End/nba/replay = 2149 -->
 <!-- docs-truth: lines Back-End/nba/experiments = 1631 -->
-<!-- docs-truth: lines Back-End/nba = 17643 -->
-<!-- docs-truth: testmodules 44 -->
+<!-- docs-truth: lines Back-End/nba = 18196 -->
+<!-- docs-truth: testmodules 45 -->
 
 ## Root
 
@@ -55,7 +55,9 @@ Back-End/
 │   │                              reader, and the scoring arithmetic itself
 │   │
 │   ├── ingest/
-│   │   └── readers.py             the ONLY module that reads data/raw or data/processed
+│   │   ├── readers.py             the ONLY module that reads data/raw or data/processed
+│   │   └── schedule.py            reads a league schedule CSV placed by hand in
+│   │                              data/schedule. No network, no writes
 │   │
 │   ├── features/
 │   │   ├── spine.py               team-game rows and four factors
@@ -67,6 +69,8 @@ Back-End/
 │   │   ├── spec.py                the feature specification
 │   │   ├── assemble.py            build_matchup_vector, the one builder
 │   │   ├── state_store.py         precomputed serving state
+│   │   ├── schedule_store.py      the schedule's join keys, and the four names
+│   │                              rest may go by. Serving use is gated off
 │   │   ├── state.py               serving-side team state object
 │   │   └── gameframe.py
 │   │
@@ -143,6 +147,8 @@ Back-End/
 │   ├── test_prediction_ledger.py  the ledger row, both routes, and the fail-soft path
 │   ├── test_replay.py             the replay harness and its holdout guard
 │   ├── test_roster_math.py        the rotation and talent arithmetic
+│   ├── test_schedule_store.py     the schedule reader, its join keys, and the
+│   │                              line between a measurement and a derivation
 │   ├── test_serving_parity_golden.py  served probabilities against a golden file
 │   ├── test_serving_state.py      the precomputed serving state
 │   ├── test_spine_math.py         four factors and possessions

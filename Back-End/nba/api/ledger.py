@@ -218,27 +218,54 @@ def _calendar_date(used):
     return found.group(1) if found else None
 
 
-def _join_block(home_id, away_id, used):
+#: The sentence both branches of _join_block end on, because the caveat about
+#: what makes a row a clean prediction is true whether or not a game id is
+#: present and must not drift between the two.
+_CLEAN_ROW_NOTE = (
+    "A row is a clean prediction of the real game only when what_if is false, "
+    "game_date.clamped is false and game_date.supplied is true; otherwise it "
+    "answers a question about a date or a roster that was not the real one.")
+
+
+def _join_block(home_id, away_id, used, game_id=None):
     """What this row can be joined to a real game by, stated plainly.
 
-    There is no game id anywhere on the serving path: a request is two team
-    codes and an optional date, and the bundle holds team state rather than a
-    schedule. Inventing an id here would put a fabricated key in a permanent
-    record, which is worse than having no key. So the row carries the keys it
-    genuinely has and says what is missing.
+    THE KEYS NEVER CHANGE, and that is the point of this function. The join is
+    the home team id, the away team id and the calendar date, whether or not a
+    game id happens to be available. When a schedule supplies a real gameId it
+    is recorded as a CROSS-CHECK beside that triple rather than replacing it,
+    because two join conventions in one repository means rows written before and
+    after a change cannot be joined to each other, and this is a permanent
+    record that is meant to be read years later.
+
+    A game id is written only when the serving path genuinely resolved the
+    fixture. Inventing one would put a fabricated key in that record, which is
+    worse than having no key.
     """
+    present = game_id is not None and str(game_id).strip() != ""
+    if present:
+        note = ("joined on the team id pair plus game_date, which is the "
+                "calendar date of the timestamp in this row's game_date.used. "
+                "game_id is a real scheduled fixture id resolved at serving "
+                "time and is a CROSS-CHECK on that triple, not a replacement "
+                "for it: rows written before a schedule existed carry the "
+                "triple alone, so the triple is what joins every row in this "
+                "ledger. A game_id that disagrees with the triple means the "
+                "fixture moved, and the triple is what the prediction was "
+                "actually computed for. " + _CLEAN_ROW_NOTE)
+    else:
+        note = ("no game id was resolved for this row, so join on the team id "
+                "pair plus game_date, which is the calendar date of the "
+                "timestamp in this row's game_date.used. That triple is the "
+                "join for every row in this ledger; where a later row also "
+                "carries game_id it is a cross-check on the triple rather than "
+                "a second convention. " + _CLEAN_ROW_NOTE)
     return {
-        "game_id": None,
-        "game_id_available": False,
+        "game_id": str(game_id) if present else None,
+        "game_id_available": bool(present),
         "keys": {"home_team_id": home_id, "away_team_id": away_id,
                  "game_date": _calendar_date(used)},
-        "note": ("no game id exists on the serving path, so join on the team id "
-                 "pair plus game_date, which is the calendar date of the "
-                 "timestamp in this row's game_date.used, once a schedule and "
-                 "results refresh exists. A row is a clean prediction of the real game only "
-                 "when what_if is false, game_date.clamped is false and "
-                 "game_date.supplied is true; otherwise it answers a question "
-                 "about a date or a roster that was not the real one."),
+        "note": note,
     }
 
 
@@ -317,7 +344,13 @@ def row_for(payload, route, index=None, now=None):
         # codes, and a row is a record rather than a copy of the response.
         "warning_codes": [w.get("code") for w in (payload.get("warnings") or [])
                           if isinstance(w, dict)],
-        "join": _join_block(home.get("team_id"), away.get("team_id"), used),
+        # The fixture id, when the serving path resolved one against a schedule.
+        # Absent today, because schedule consultation is gated off: see
+        # features/schedule_store.py. Read from the payload rather than looked
+        # up here, so the ledger keeps recording what the server actually
+        # answered instead of recomputing it and possibly disagreeing.
+        "join": _join_block(home.get("team_id"), away.get("team_id"), used,
+                            game_id=_obj(payload, "schedule").get("game_id")),
     }
 
 

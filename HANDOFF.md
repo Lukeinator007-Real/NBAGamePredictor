@@ -14,14 +14,17 @@ experiments, api); `api/app.py` and `nba/api/routes/` are the API; `Back-End/art
 are trained bundles as tracked JSON with `CURRENT` naming the live one; `Back-End/data/raw`
 and `data/processed` are the owner's input data, 366 MB, gitignored, NOT reproducible from
 this repo. `Back-End/logs/` is the one place the running API writes: the served-prediction
-ledger, one JSON row per answer, gitignored. Detail is in `docs/`, above all
+ledger, one JSON row per answer, gitignored. `Back-End/data/schedule/` is where the
+league schedule CSV is placed BY HAND, read only, gitignored, and empty today. Detail is in `docs/`, above all
 `HOLDOUT-LEDGER.md` and `DATA-PROVENANCE.md`.
 
 **Current state.** Nothing is deployed: private GitHub repo, runs only on this laptop on two
 localhost ports. Build `20261119T003555Z_specc08071dc`, holdout accuracy 0.6574 over 4,913
 games, log loss 0.6176, AUC 0.7082, pooled ECE 0.0129 (0.0159 to 0.0474 per season). The data
-snapshot ends 2025-12-07, about a year stale, and the app says so. 959 backend and 334
-front-end tests pass; 934 execute CI-shaped. Every prediction served is now recorded.
+snapshot ends 2025-12-07, about a year stale, and the app says so. 989 backend and 334
+front-end tests pass; 964 execute CI-shaped. Every prediction served is now recorded.
+A league schedule can now be read and joined, but the serving path does not consult it:
+`NBA_SCHEDULE_SERVING` is off, so no answer has changed.
 
 **Standing rules.** No em dashes or double hyphens as punctuation. Never write to `data/raw`
 or `data/processed` (`nba/paths.py` enforces it); read freely. Never move, rename or delete
@@ -41,12 +44,28 @@ silently serves the OLD build, so check `/api/health` `build_id` first. After an
 and AUC.
 
 **Next steps.** Section 9 of `docs/reviews/2026-11-19/SUMMARY.md`, items 1, 2 and 4 now
-closed. Item 3, a schedule source, is next and is also what the ledger needs: the rows carry
-join keys and there is nothing to join them to until a refresh brings real results.
+closed. Item 3 is half done: the schedule store, its join keys and the honest rest taxonomy
+landed, gated off. What is left, in order: a reader for a fetched source; then the data
+refresh, which is its OWN chunk and needs a pre-registered `docs/HOLDOUT-LEDGER.md` entry
+written before the code, because it changes a training input and a retrain moves figures
+published outside this repo; then the slate screen over the finished batch route. Q6 of the
+review, whether the player layer carries forward in training as well as in serving, is still
+latent and the refresh is what wakes it. Read it before starting that chunk.
 
 ---
 
 ## Log
+
+### 2026-11-23 (a schedule source: the licence gate, the store, the honest taxonomy)
+Read the terms before writing any ingest. NBA.com's Section 9(vii) prohibits a database of
+comprehensive, regularly updated statistics without consent, so NBA.com is out as a feed; that
+reading is in `docs/DATA-PROVENANCE.md` and closes the hope behind Q8 option 1. The source is
+the Kaggle dataset the repo already identified, whose `LeagueSchedule26_27.csv` carries real
+gameIds and NBA 1610612xxx team ids, so the ledger join gains an id and needs no mapping table.
+`schedule.source` now has four values: `derived_from_scheduled_game` is NEW and deliberately
+NOT `measured_from_schedule`, because a scheduled game is not a played one. Measured is
+unreachable until a refresh lands and a test says so. Serving is GATED OFF
+(`NBA_SCHEDULE_SERVING`), so no answer moved. 989 backend and 334 front-end, 964 CI-shaped.
 
 ### 2026-11-23 (request logging, the served-prediction ledger)
 Every prediction that leaves `/api/predict` or `/api/predict/batch` now appends one JSON row

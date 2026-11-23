@@ -970,3 +970,44 @@ def test_every_player_row_says_whether_it_can_be_marked_out(client):
         assert r["markable"] is (not unlisted)
         # The flag has to agree with what the id can actually carry.
         assert (r["person_id"] is None) is unlisted
+
+
+@needs_app
+@needs_bundle
+def test_schedule_source_is_always_one_of_the_four_declared_names(client):
+    """A route must not invent a fifth name for how rest was obtained.
+
+    The label is what a reader uses to decide whether to believe the number, so
+    the set of things it may say is closed and declared in one place.
+    """
+    from nba.features import schedule_store as ss
+    hc, ac = _two_codes()
+    body = strict_json(client.post("/api/predict",
+                                   json={"homeTeam": hc, "awayTeam": ac}))
+    assert body["schedule"]["source"] in ss.ALL_SOURCES
+
+
+@needs_app
+@needs_bundle
+def test_the_schedule_is_not_consulted_while_the_gate_is_shut(client):
+    """The shipped default changes no answer, which is what makes 1a safe.
+
+    A real schedule on disk must not yet move what a reader sees, because the
+    team state is still the 2025-12-07 snapshot: narrating tonight's real
+    fixture off a year-old photograph is a worse honesty position than the
+    uniform, disclosed staleness the app has today. With the gate shut the
+    source may only be one of the two values that existed before a schedule
+    did, and no fixture id is resolved.
+    """
+    from nba.features import schedule_store as ss
+    assert ss.serving_enabled() is False, (
+        "the suite must run with schedule consultation off, or this test is "
+        "asserting the wrong branch")
+    hc, ac = _two_codes()
+    body = strict_json(client.post("/api/predict",
+                                   json={"homeTeam": hc, "awayTeam": ac,
+                                         "gameDate": "2026-11-07"}))
+    sched = body["schedule"]
+    assert sched["source"] in (ss.SOURCE_ASSUMED, ss.SOURCE_LAST_PLAYED)
+    assert sched["game_id"] is None
+    assert not ss.rest_is_measured(sched["source"])

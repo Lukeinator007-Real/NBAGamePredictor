@@ -47,6 +47,13 @@ Back-End/reports/
 # deliberately tracked.
 Back-End/logs/
 
+# The league schedule, placed by hand (see nba/ingest/schedule.py). A third
+# party's data, not reproducible from this repo, and its terms are the open
+# question in docs/DATA-PROVENANCE.md, so it is treated like data/raw: read
+# freely, never committed. The *.csv rule above already catches the file; this
+# names the directory so the intent survives a change to that rule.
+Back-End/data/schedule/
+
 # Node
 node_modules/
 npm-debug.log*
