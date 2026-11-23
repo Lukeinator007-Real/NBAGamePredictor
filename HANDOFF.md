@@ -1,0 +1,91 @@
+# HANDOFF
+
+## Start here
+
+NBA game-outcome predictor: a calibrated win probability with the reasoning shown. Python
+pipeline plus Flask API in `Back-End/`, React 19 and MUI front end in `Front-End/`.
+
+**Run it.** Two terminals, backend first. `scripts\start_backend.bat` binds 127.0.0.1:5000,
+`scripts\start_frontend.bat` opens localhost:3000. Backend tests:
+`Back-End\.venv\Scripts\python.exe -m pytest -q` from `Back-End`. Front end:
+`npx react-scripts test --watchAll=false` from `Front-End`.
+
+**Where things live.** `Back-End/nba/` is the package (features, train, evaluate, replay,
+experiments, api); `api/app.py` and `nba/api/routes/` are the API; `Back-End/artifacts/<build>/`
+are trained bundles as tracked JSON with `CURRENT` naming the live one; `Back-End/data/raw`
+and `data/processed` are the owner's input data, 366 MB, gitignored, NOT reproducible from
+this repo. Detail is in `docs/`, above all `HOLDOUT-LEDGER.md` and `DATA-PROVENANCE.md`.
+
+**Current state.** Nothing is deployed: private GitHub repo, runs only on this laptop on two
+localhost ports. Build `20261119T003555Z_specc08071dc`, holdout accuracy 0.6574 over 4,913
+games, log loss 0.6176, AUC 0.7082, pooled ECE 0.0129 (0.0159 to 0.0474 per season). The data
+snapshot ends 2025-12-07, about a year stale, and the app says so. 927 backend and 330
+front-end tests pass; 902 execute CI-shaped.
+
+**Standing rules.** No em dashes or double hyphens as punctuation, anywhere. Never write to
+`data/raw` or `data/processed` (`nba/paths.py` enforces it); read freely. Never move, rename
+or delete files without Luke's sign-off, and deletes go to the Recycle Bin. Opening the
+holdout requires a pre-registered entry in `docs/HOLDOUT-LEDGER.md` written before the code:
+change, falsifiable hypotheses, decision rule. It has already vetoed one change. Targets are
+never widened to fit a result. Git history is deliberately not rewritten. On credits: save by
+default, one topic per chat, route multi-file reading to one read-only Sonnet subagent, and
+spend properly on live bugs, real data, launches and security, naming the rough cost first if
+it is over a couple of dollars. No review panels unless asked.
+
+**Traps.** PowerShell 5.1 has no `&&`, use `;`. Use `Back-End\.venv\Scripts\python.exe` by
+absolute path; the global interpreter has no pytest. A stale API process keeps port 5000 and
+silently serves the OLD build, so check `/api/health` `build_id` first. After any retrain run
+`Back-End/scripts/gen_sample_prediction.py`. Test counts differ local vs CI; measure with
+`git archive HEAD` into a clean dir. `paired.py` needs `lower_is_better=False` for accuracy
+and AUC.
+
+**Next steps.** The two live defects in today's log, then the 16 ranked ideas in
+`docs/reviews/2026-11-19/SUMMARY.md` section 9. A schedule source would move the product most.
+
+---
+
+## Log
+
+### 2026-11-23
+Restarted the app on the new build and verified the retrain in the running product: sitting
+Gilgeous-Alexander now costs 8.10 points against Holmgren 7.56 and Jalen Williams 7.37, so he
+ranks first where he was third. Wrote this handoff and `CLAUDE.md`.
+Not done: two live defects found while poking at it. Unknown override keys return HTTP 200
+with the baseline probability and nothing marking them ignored, so a hand-edited or shared
+URL silently lies; and 1 of 13 mark-out requests returned an error I did not chase.
+
+### 2026-11-19 (holdout opening 6, the retrain)
+Made player plus-minus team-relative, made availability quality-weighted, re-derived
+`REPLACEMENT_PM36` to -0.5 from measurement. Accuracy fell 0.6609 to 0.6574, which is NOT
+noise (all four seasons, paired t -5.50, about 17 games); every probability-quality measure
+is inside the noise. Shipped anyway on the pre-registered correctness argument: contamination
+between the plus-minus channel and Elo fell 0.8442 to 0.3151 and the mark-out ordering came
+right. Per-game holdout predictions are now persisted, which closed the backtest finding and
+removes any future need to reopen the holdout.
+Not done: `REPLACEMENT_GS36` is still 7.5 against a measured band mean of 9.946, so the two
+replacement constants are now derived on different principles. Serving-side only, so it needs
+no holdout opening.
+
+### 2026-11-19 (opening 5, rejected)
+First attempt at the same change. Validation was neutral and contamination fell, but the
+acceptance test failed, so the decision rule vetoed it and the holdout was never opened. It
+also exposed two errors in my own pre-registration: a zero-sum property that was false by a
+measured 2 percent, and an acceptance test confounded by one missed game. Both are recorded
+in the ledger rather than quietly fixed.
+
+### 2026-11-18 to 19 (fix batches)
+Twelve agents across two waves closed round 2's seven fix-now items and most of the
+should-fix list. Suite went 537 to 927 backend tests and got 13x faster. Highlights: the
+honesty panel stopped claiming the holdout was unseen, rest now reports the real calendar gap,
+the front-end fixture is generated from a live capture so it cannot drift, promotion is gated
+on verification with a rollback ledger, and the ingress `rmtree` that could delete a staged
+build is gone.
+Not done: the 16 ranked reviewer ideas in `docs/reviews/2026-11-19/SUMMARY.md` section 9, and
+a round 3 panel.
+
+### 2026-11-17 to 19 (review rounds 1 and 2)
+Two 21-reviewer panels, graded in `docs/reviews/SCORECARD.md`. Mean 5.57 then 6.71. Round 2's
+read: the engineering improved and the product did not, with 20 cases of something built and
+nothing wired to consume it.
+Not done: the product is still two terminals on localhost with a year-old snapshot and no
+schedule source. That is the single largest thing holding the grade down.
