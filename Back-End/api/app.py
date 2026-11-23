@@ -99,6 +99,7 @@ from flask_cors import CORS
 from werkzeug.exceptions import HTTPException
 
 from nba import config
+from nba.api import ledger
 from nba.api import uncertainty
 from nba import release
 from nba.api.bundle import (COVERAGE_FILES, COVERAGE_KEYS,
@@ -168,6 +169,12 @@ api = Blueprint("api", __name__)
 #: per-side cap in _out_list() bounds the arrays INSIDE a legal body, which the
 #: content length alone cannot do (40 ids fit in well under a kilobyte).
 MAX_CONTENT_BYTES = 64 * 1024
+
+#: The two route names the served-prediction ledger records under. Named here
+#: rather than written as literals at the call sites so that the value in a
+#: permanent record and the value in the route decorator cannot drift apart.
+ROUTE_PREDICT = "/api/predict"
+ROUTE_PREDICT_BATCH = "/api/predict/batch"
 
 #: CORS allowlist. This is a LOCAL app: the API binds 127.0.0.1 and holds no
 #: credential, cookie or private datum, so the old bare CORS(app) was not a
@@ -674,6 +681,12 @@ def health():
         # that recorded it and one that predates the key, so an absent record
         # reads as absent rather than as a blank field somebody has to squint
         # at. Both figures are null on every bundle on disk today.
+        # What the served-prediction ledger has done in THIS process: rows
+        # written, rows lost to a failed write, and the last reason. A failed
+        # write never reaches the reader of a prediction, so without this
+        # block a ledger that stopped recording would look identical to one
+        # that was recording nothing because nobody asked for a prediction.
+        "request_ledger": ledger.stats(),
         "code_identity": release.describe_code_identity(b.meta),
         "git_commit": release.describe_code_identity(b.meta).get("git_commit"),
         "git_dirty": release.describe_code_identity(b.meta).get("git_dirty"),
@@ -752,7 +765,7 @@ def teams():
     return _emit({"teams": out, "as_of": b.meta["state_as_of"]})
 
 
-@api.route("/api/predict", methods=["POST"])
+@api.route(ROUTE_PREDICT, methods=["POST"])
 def predict():
     try:
         b = get_bundle()
@@ -766,9 +779,15 @@ def predict():
         return _err("BadRequest", "the request body must be a JSON object", 400)
 
     try:
-        return _emit(_predict_payload(b, data))
+        payload = _predict_payload(b, data)
     except ApiError as e:
         return _err(e.code, e.message, e.status)
+    # The ledger write is the LAST thing before the response and it cannot
+    # fail the request: see nba/api/ledger.py. Refusals are deliberately not
+    # recorded, because a refusal served no probability and so there is
+    # nothing about it to score later.
+    ledger.record(payload, ROUTE_PREDICT)
+    return _emit(payload)
 
 
 # ---------------------------------------------------------------------------
@@ -914,7 +933,7 @@ def _batch_items(data):
     return items
 
 
-@api.route("/api/predict/batch", methods=["POST"])
+@api.route(ROUTE_PREDICT_BATCH, methods=["POST"])
 def predict_batch():
     try:
         b = get_bundle()
@@ -968,6 +987,10 @@ def predict_batch():
         entry["prediction"] = payload
         ok_count += 1
         results.append(entry)
+        # ONE ROW PER ITEM, inside the loop, carrying the item's index. A
+        # single row per request would under-count the ledger exactly when
+        # the app is used most, which is the whole failure this guards.
+        ledger.record(payload, ROUTE_PREDICT_BATCH, index=i)
 
     return _emit({
         "count": len(results),

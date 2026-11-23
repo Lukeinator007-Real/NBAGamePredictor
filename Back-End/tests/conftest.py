@@ -65,6 +65,19 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 # end to end, and tests/test_api_hardening.py sets the value both ways directly.
 os.environ.setdefault("NBA_API_EAGER_BUNDLE", "0")
 
+# The served-prediction ledger is OFF for the suite, and this is the suite
+# saying so in one visible line.
+#
+# Every API test that posts a matchup serves a real prediction, so with the
+# ledger on a full run would append a few hundred rows of test traffic to
+# Back-End/logs/ and create that directory in a clone that has no business
+# having one. The ledger is a record of what this machine actually answered
+# for somebody, and a test run is not that. setdefault, not an assignment, so
+# NBA_PREDICTION_LEDGER=1 python -m pytest still exercises the writing branch
+# end to end, and tests/test_prediction_ledger.py turns it on deliberately,
+# per test, pointed at a tmp_path.
+os.environ.setdefault("NBA_PREDICTION_LEDGER", "0")
+
 
 # --------------------------------------------------------------------------
 # The tally.

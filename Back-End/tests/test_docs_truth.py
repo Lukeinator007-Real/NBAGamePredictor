@@ -391,6 +391,10 @@ PATH_EXEMPT_PREFIXES = (
     "data/", "Back-End/data/",
     # Generated reports and analysis outputs are gitignored.
     "reports/", "Back-End/reports",
+    # The served-prediction ledger. Written by the RUNNING API and gitignored
+    # for the same reason reports/ is, so a clone that has never served a
+    # prediction correctly has no such directory. See nba/api/ledger.py.
+    "logs/", "Back-End/logs",
     # The virtual environment is per machine.
     "Back-End/.venv", ".venv/",
     # Git refs are not filesystem paths, and they contain a slash.

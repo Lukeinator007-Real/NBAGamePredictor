@@ -896,6 +896,13 @@ def _predict_payload(b, data):
         },
         "probability": {
             "home": _num(p, 4), "away": _num(1 - p, 4),
+            # The model's own output for the home side, BEFORE the Platt step.
+            # Equal to `home` when no calibrator is bundled. It is served
+            # because the served-prediction ledger records both halves of the
+            # number and has to read them off this payload: logging lives at
+            # the route boundary, which sees the payload and not the locals in
+            # here. Six decimals, because the Platt move is often in the third.
+            "home_raw": _num(p_raw, 6),
             # FALSE when the inputs left the fitted range, even though a
             # calibrator was applied: the claim "calibrated" is about whether
             # the calibration covers THIS input, not about which code ran.

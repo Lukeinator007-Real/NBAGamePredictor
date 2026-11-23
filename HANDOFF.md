@@ -13,13 +13,15 @@ from `Back-End`, `npx react-scripts test --watchAll=false` from `Front-End`.
 experiments, api); `api/app.py` and `nba/api/routes/` are the API; `Back-End/artifacts/<build>/`
 are trained bundles as tracked JSON with `CURRENT` naming the live one; `Back-End/data/raw`
 and `data/processed` are the owner's input data, 366 MB, gitignored, NOT reproducible from
-this repo. Detail is in `docs/`, above all `HOLDOUT-LEDGER.md` and `DATA-PROVENANCE.md`.
+this repo. `Back-End/logs/` is the one place the running API writes: the served-prediction
+ledger, one JSON row per answer, gitignored. Detail is in `docs/`, above all
+`HOLDOUT-LEDGER.md` and `DATA-PROVENANCE.md`.
 
 **Current state.** Nothing is deployed: private GitHub repo, runs only on this laptop on two
 localhost ports. Build `20261119T003555Z_specc08071dc`, holdout accuracy 0.6574 over 4,913
 games, log loss 0.6176, AUC 0.7082, pooled ECE 0.0129 (0.0159 to 0.0474 per season). The data
-snapshot ends 2025-12-07, about a year stale, and the app says so. 936 backend and 334
-front-end tests pass; 911 execute CI-shaped.
+snapshot ends 2025-12-07, about a year stale, and the app says so. 959 backend and 334
+front-end tests pass; 934 execute CI-shaped. Every prediction served is now recorded.
 
 **Standing rules.** No em dashes or double hyphens as punctuation. Never write to `data/raw`
 or `data/processed` (`nba/paths.py` enforces it); read freely. Never move, rename or delete
@@ -38,12 +40,22 @@ silently serves the OLD build, so check `/api/health` `build_id` first. After an
 `git archive HEAD` into a clean dir. `paired.py` needs `lower_is_better=False` for accuracy
 and AUC.
 
-**Next steps.** Section 9 of `docs/reviews/2026-11-19/SUMMARY.md`, items 1 and 2 already
-closed. Request logging before the schedule source: unrecorded predictions are gone forever.
+**Next steps.** Section 9 of `docs/reviews/2026-11-19/SUMMARY.md`, items 1, 2 and 4 now
+closed. Item 3, a schedule source, is next and is also what the ledger needs: the rows carry
+join keys and there is nothing to join them to until a refresh brings real results.
 
 ---
 
 ## Log
+
+### 2026-11-23 (request logging, the served-prediction ledger)
+Every prediction that leaves `/api/predict` or `/api/predict/batch` now appends one JSON row
+to `Back-End/logs/predictions-<UTC date>.jsonl`: build id, both teams, the date asked for and
+the date used, the overrides AS APPLIED, `state_as_of`, the raw and the served probability,
+and join keys. NDJSON so a crash costs at most the last line; the batch route logs per item,
+not per request; a failed write is counted on `/api/health` under `request_ledger` and never
+fails a prediction. No reader and no outcome join, which needs a data refresh. 959 backend
+tests, 934 CI-shaped.
 
 ### 2026-11-23 (the override defect, closed)
 An unrecognised overrides key and a player id on no roster both returned 200 with the baseline

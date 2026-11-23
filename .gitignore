@@ -38,6 +38,15 @@ Back-End/data/engineered_features.csv
 # Generated reports and analysis outputs
 Back-End/reports/
 
+# The served-prediction ledger, written by the running API: one JSON row per
+# prediction that left /api/predict or /api/predict/batch, one file per UTC
+# day. See nba/api/ledger.py. Ignored because these rows are a record of what
+# THIS machine answered, they are not reproducible from the repo and they would
+# dirty the working tree on every run of the app. Not the same thing as
+# Back-End/artifacts/promotions.jsonl, which is the release history and is
+# deliberately tracked.
+Back-End/logs/
+
 # Node
 node_modules/
 npm-debug.log*

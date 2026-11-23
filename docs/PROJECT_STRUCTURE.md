@@ -7,12 +7,12 @@ versions of this document described `models/`, `data_pipeline/`, `saved_models/`
 `config/` as the backend. Two of those directories still exist but are superseded, and
 `saved_models/` is gone. See "Legacy tree" at the end.
 
-The `Back-End/nba` package is 17,161 lines of Python. Three subpackages added after the
+The `Back-End/nba` package is 17,643 lines of Python. Three subpackages added after the
 rebuild account for 5,781 of them, and they were missing from this document until
 2026-11-18: `nba/evaluate/` (2,036), `nba/replay/` (2,149) and `nba/experiments/` (1,631).
 They were slightly over half the package when that sentence was written; the measurement and
 decomposition work of 2026-11-19 added about six thousand lines elsewhere, so they are now
-about a third of it. The test suite is 43 modules. Those counts and the three
+about a third of it. The test suite is 44 modules. Those counts and the three
 listings below are asserted by `Back-End/tests/test_docs_truth.py`, so this document cannot
 quietly fall behind the tree again.
 
@@ -26,8 +26,8 @@ quietly fall behind the tree again.
 <!-- docs-truth: lines Back-End/nba/evaluate = 2036 -->
 <!-- docs-truth: lines Back-End/nba/replay = 2149 -->
 <!-- docs-truth: lines Back-End/nba/experiments = 1631 -->
-<!-- docs-truth: lines Back-End/nba = 17249 -->
-<!-- docs-truth: testmodules 43 -->
+<!-- docs-truth: lines Back-End/nba = 17643 -->
+<!-- docs-truth: testmodules 44 -->
 
 ## Root
 
@@ -109,12 +109,22 @@ Back-End/
 │   │
 │   └── api/
 │       ├── bundle.py              artifact bundle loading
-│       └── teams.py               team code to name lookup
+│       ├── teams.py               team code to name lookup
+│       ├── uncertainty.py         holdout standard errors and the per-season spread
+│       ├── ledger.py              the served-prediction ledger: one NDJSON row per
+│       │                          answer, written at the route boundary, fail soft
+│       └── routes/                the serving layer: matchup.py is the whole
+│                                  single-matchup path, plus errors, shaping,
+│                                  staleness, roster, model_meta and support
 │
 ├── api/
 │   └── app.py                     Flask API, binds 127.0.0.1:5000
 │
-├── tests/                         22 modules
+├── logs/                          written by the RUNNING API, gitignored, never read
+│   └── predictions-<date>.jsonl   one served-prediction row per line, one file per
+│                                  UTC day, appended and never rewritten
+│
+├── tests/                         44 modules, the load-bearing ones below
 │   ├── conftest.py
 │   ├── fixtures/
 │   ├── test_api_batch.py          the batch route, and the two artifact routes
@@ -130,6 +140,7 @@ Back-End/
 │   ├── test_ids.py                gameId decoding and date parsing
 │   ├── test_intervals.py          the interval construction and its refusal
 │   ├── test_no_leakage.py         the leak detectors, against a known-bad fixture
+│   ├── test_prediction_ledger.py  the ledger row, both routes, and the fail-soft path
 │   ├── test_replay.py             the replay harness and its holdout guard
 │   ├── test_roster_math.py        the rotation and talent arithmetic
 │   ├── test_serving_parity_golden.py  served probabilities against a golden file
@@ -181,6 +192,17 @@ Back-End/
 `data/raw` and `data/processed` are never written to by the maintained code.
 `nba/paths.py::assert_writable` raises on any attempt and a test enforces it. `paths.py` also
 protects `data/engineered_features.csv`, the legacy pipeline's output.
+
+`Back-End/logs/` is the one place the running API writes. It holds the served-prediction
+ledger: `nba/api/ledger.py` appends one newline-delimited JSON row for every prediction that
+left `/api/predict` or `/api/predict/batch`, in one file per UTC day, so that the project can
+later say how it did on the games somebody actually looked at. The directory is declared as
+`paths.LOGS` and goes through the same `assert_writable` guard as everything else, it is
+gitignored because the rows are a record of this machine and are not reproducible from the
+repo, and nothing in the repo reads it yet: the outcome join needs a data refresh that does
+not exist. A row carries no personal data by construction, a write that fails is counted on
+`GET /api/health` under `request_ledger` and never fails the prediction, and nothing ever
+renames or deletes a file there. `NBA_PREDICTION_LEDGER=0` switches the writing off.
 
 ## Front-End
 

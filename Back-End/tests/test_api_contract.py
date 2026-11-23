@@ -454,6 +454,11 @@ def test_well_formed_prediction_has_the_documented_shape(client):
     assert prob["confidence_tier"] == prob["pick_strength"]["tier"]
     assert isinstance(prob["is_toss_up"], bool)
     assert "signed_points" in prob["baseline_distance"]
+    # The model's own output, before the Platt step. Served so the
+    # served-prediction ledger can record both halves of the number off this
+    # payload instead of re-running the model at the route boundary.
+    assert isinstance(prob["home_raw"], float)
+    assert 0.0 < prob["home_raw"] < 1.0
 
     # The adjective must agree with the number shown, and "shown" is a whole
     # percentage: the UI rounds the pair together, so the band is cut on the

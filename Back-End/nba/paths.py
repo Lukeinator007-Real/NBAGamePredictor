@@ -16,6 +16,15 @@ DELTA = UPDATES / "delta"
 ARTIFACTS = BACKEND / "artifacts"
 REPORTS = BACKEND / "reports"
 
+#: Operational records written by the running process, not by the pipeline:
+#: today the served-prediction ledger (nba/api/ledger.py), one newline-delimited
+#: JSON file per UTC day. Declared here rather than assembled inside the writer
+#: so that there is exactly one place that says where the API may write, and so
+#: that assert_writable sees it like every other derived location. Gitignored:
+#: these rows are a record of what this machine answered, they are not
+#: reproducible from the repo, and nothing in the repo reads them yet.
+LOGS = BACKEND / "logs"
+
 #: Legacy artifact that lives at data/ rather than under raw/. Also protected --
 #: it is the output of the old leaking pipeline and must not be silently rewritten.
 LEGACY_ENGINEERED = DATA / "engineered_features.csv"
