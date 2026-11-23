@@ -108,6 +108,60 @@ here says the data is CC0 and therefore free for commercial use. That split is
 carried into U2 and U6 below, and it is the part that would need a lawyer before
 money is involved.
 
+### The underlying layer's terms, read 2026-11-23
+
+The subsection above left one thing unread: NBA.com's own terms, which govern
+the data underneath the redistribution. They were retrieved and read in full on
+2026-11-23, at <https://www.nba.com/termsofuse>, a page carrying
+"LAST UPDATED: July 13, 2026". Three clauses bear on this project, quoted as
+they appear there.
+
+- Section 1, OWNERSHIP AND USE RESTRICTIONS, limits the permission it grants to
+  "your personal, noncommercial use", and to "any single computer". The same
+  section lists "statistics, updated scores" inside Basketball Content, which it
+  says may not be "reproduced, republished, uploaded, posted, modified, reused,
+  transmitted" without written permission.
+- Section 9, NBA STATISTICS, grants a narrow permission only: the statistics
+  "may only be used, displayed, or published for legitimate news reporting or
+  private, non-commercial purposes", and require "prominent attribution to
+  NBA.com".
+- Section 9(vii) prohibits anything that "features a database (in any medium or
+  format) of comprehensive, regularly updated statistics" without "the
+  Operator's express prior consent".
+
+The document carries no clause naming automated access, scraping or bulk
+extraction, and names no developer, API or data-licensing page anywhere in it,
+so there is no published route by which the consent Section 9(vii) requires
+could be asked for.
+
+**What this settles.** The layer underneath the redistribution is not
+permissive. That was the open possibility behind Q8 option 1 in
+`docs/reviews/2026-11-19/SUMMARY.md`, and it is now closed on evidence rather
+than left to caution: no further reading of a dataset page can make it come out
+free. The review's Q8 option 2, that the project stays free and unlisted, is
+the answer the evidence supports.
+
+**What this does not settle.** Three things, and none should be compressed away.
+
+- Whether those terms reach a model fitted on box scores, as opposed to the rows
+  themselves, is a legal question and still needs a lawyer. Coefficients are not
+  the data. See U5.
+- The twelve Basketball-Reference style files in section 2 are untouched by
+  this. Their licence remains entirely unknown.
+- The redistributor problem is unchanged. A reader of the Kaggle page still
+  cannot tell what rights the uploader held, and that is U2's split rather than
+  something this reading repairs.
+
+**What it means for the project as it stands today.** Nothing that needs
+changing. The project is private, unlisted and non-commercial, it redistributes
+no rows, and that is the use Section 9 permits, with its attribution condition
+met by this document and by the dataset credit recorded above. The clause that
+would bite, Section 9(vii), bites on building a database of comprehensive,
+regularly updated statistics, which is why a schedule or results feed taken
+directly from NBA.com is not an option this project may take. Any move toward a
+paid product, a public deployment, or a refreshing feed from that source changes
+this paragraph, and has to be decided before the code rather than after.
+
 ---
 
 ## 2. The Basketball-Reference style files alongside them
@@ -184,7 +238,12 @@ the answer rather than a hedge.
   uploader's declaration over their own compilation of the data.
 - The underlying data: NBA.com's, as that same page says. An uploader cannot
   place a third party's data in the public domain, so CC0 on the page does not
-  reach it, and NBA.com's own terms were not read as part of this.
+  reach it. NBA.com's own terms WERE read on 2026-11-23, which is new since this
+  entry was first written, and they are restrictive: personal and noncommercial
+  use, with a specific prohibition on databases of comprehensive, regularly
+  updated statistics. They are quoted in the subsection at the end of section 1.
+  What stays open is whether they reach a model fitted on the rows, not whether
+  the layer is permissive. It is not.
 - The Basketball-Reference style twelve: still unknown, and the absence of a
   licence file beside them is still not permission.
 
@@ -218,13 +277,18 @@ to carry a share alike or non commercial condition, that position may need
 revisiting. It is a much weaker exposure than redistributing the rows, because
 coefficients are not the data, but it is not automatically clear either.
 
-**U6. Whether any term restricts commercial use.** SPLIT, exactly as U2 splits.
-CC0 imposes no restriction on commercial use of the uploader's compilation.
-NBA.com's terms over the underlying data were not read and are not known, and
-they are what would bear on a paid product. So this is not settled, and the
-Kaggle licence line must not be used as though it settled it. It is the item
-that has to be answered before money is involved, not after, and it is the one
-that needs a lawyer rather than another reading of a dataset page.
+**U6. Whether any term restricts commercial use.** ANSWERED for the underlying
+layer, still SPLIT overall, and the answer is the unwelcome one. CC0 imposes no
+restriction on commercial use of the uploader's compilation. NBA.com's terms
+over the underlying data were read on 2026-11-23 and they do restrict it:
+Section 1 limits use to "personal, noncommercial use" and Section 9 to
+"legitimate news reporting or private, non-commercial purposes" with
+attribution. So the Kaggle licence line still must not be used as though it
+settled this, and the answer it was hoped to supply is not the answer that came
+back. What is left for a lawyer is narrower than before: no longer what
+NBA.com's terms say, which is now on the record above, but whether they reach a
+model's coefficients and a project that redistributes no rows. It remains the
+item that has to be answered before money is involved, not after.
 
 **U7. The origin of the thirty team logo SVGs and the league wordmark.** CLOSED
 BY REMOVAL on 2026-11-18, not by an answer. Nobody ever established where the
@@ -293,6 +357,21 @@ or rules one out.
    whoever produced it. That is the conservative reading, it costs nothing today
    because the files are already not in git, and it means the only thing that
    needs a decision later is U5.
+
+**Progress on this list, 2026-11-23.** Step 4's instruction, read the operator's
+terms directly rather than inferring them, was carried out against NBA.com, the
+layer section 1 identifies beneath the redistribution. The result is recorded at
+the end of section 1 with the clauses quoted. It was the step most likely to
+change the answer and it did, in the direction the list warned about: terms for a
+statistics service are frequently more restrictive than people assume, and these
+are. It rules out taking a schedule or a results feed directly from NBA.com, and
+it moves step 6 from the conservative fallback to the position the evidence
+actually supports. Step 3's remaining half, signing in to look at an account's
+own download history, is still the only route to a dated acquisition record for
+U3. A search of the Downloads folder on 2026-11-23 for archive-shaped files,
+which the 2026-11-18 search would have missed because it looked for the CSV names
+and for `*nba*` rather than for a downloaded archive, found no NBA or Kaggle
+archive either.
 
 ---
 
