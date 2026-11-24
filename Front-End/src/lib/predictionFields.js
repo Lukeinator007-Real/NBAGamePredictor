@@ -140,6 +140,27 @@ export function teamRecord(team) {
 }
 
 /**
+ * A team's win rate from the record the payload carries, or null.
+ *
+ * Only for comparing the two sides. It is NOT a model input: the nine features
+ * are Elo, rotation talent, plus-minus, availability, rotation depth, minutes
+ * concentration, rest, back-to-back and season-to-date net rating, and no
+ * win-loss record is among them. The one caller uses this to notice when the
+ * records and the probabilities point opposite ways, which is the moment a
+ * reader decides the page is broken.
+ */
+export function recordWinRate(team) {
+  const text = teamRecord(team);
+  if (text == null) return null;
+  const parts = /^(\d+)-(\d+)$/.exec(text);
+  if (!parts) return null;
+  const w = Number(parts[1]);
+  const l = Number(parts[2]);
+  if (!Number.isFinite(w) || !Number.isFinite(l) || w + l === 0) return null;
+  return w / (w + l);
+}
+
+/**
  * The verdict, as two independent signals.
  *
  * word + favouredName is a statement about the probability. baselineGap is a

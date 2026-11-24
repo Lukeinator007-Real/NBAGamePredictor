@@ -21,7 +21,7 @@ quietly fall behind the tree again.
 <!-- docs-truth: dir Back-End/nba/experiments = __init__.py, features.py, guard.py, harness.py, inputs.py, paired.py, sweeps.py -->
 <!-- docs-truth: dir Back-End/config = data_schema.json, requirements-dev.txt, requirements-train.txt, requirements.txt, schema_config.json -->
 <!-- docs-truth: dir Front-End/public/assets = app-mark.svg -->
-<!-- docs-truth: dir Front-End/src/hooks = useModelInfo.js, usePrediction.js -->
+<!-- docs-truth: dir Front-End/src/hooks = useModelInfo.js, usePrediction.js, useTeams.js -->
 <!-- docs-truth: dir scripts = fix_npm_errors.bat, install_dependencies.bat, install_frontend_dependencies.bat, install_nodejs.bat, install_nodejs.ps1, refresh_path.bat, start_backend.bat, start_frontend.bat -->
 <!-- docs-truth: lines Back-End/nba/evaluate = 2036 -->
 <!-- docs-truth: lines Back-End/nba/replay = 2149 -->
@@ -226,13 +226,16 @@ Front-End/
 │   │   ├── ModelHonestyPanel.js   the How reliable tab: accuracy, calibration, limits
 │   │   ├── ReliabilityCurve.js    predicted against observed, over the holdout
 │   │   ├── TrackRecordPanel.js    the backtest record, by strength label
+│   │   ├── EvidenceSummary.js     the calibration result and the worst misses, in two lines
 │   │   ├── CopySummaryButton.js   the prediction as text, caveats attached
+│   │   ├── ServiceErrorAlert.js   one banner and one Try again, for every failed request
 │   │   ├── WhatThisIs.js          what this is, what it is not, where to get help
 │   │   ├── Explain.js             a word with its meaning one click away
 │   │   └── ErrorBoundary.js       one bad field must not blank the page
 │   ├── hooks/
 │   │   ├── usePrediction.js       fetch, abort, ordering, retry
-│   │   └── useModelInfo.js        the model card, the record and the coverage artifact
+│   │   ├── useModelInfo.js        the model card, the record and the coverage artifact
+│   │   └── useTeams.js            the 30 teams with record and rating rank, from the API
 │   ├── lib/                       defensive payload readers, colour and contrast maths
 │   └── data/team_info.json        team codes, names and colours
 ├── public/

@@ -45,14 +45,24 @@ export default function TipoffDatePicker({ value, min, onChange, disabled }) {
           ? 'Days of rest and back-to-backs are read from this date.'
           : 'Optional. Without it, rest and back-to-backs are assumed neutral.'}
       />
-      <Button
-        size="small"
-        variant="text"
-        onClick={() => onChange('')}
-        disabled={Boolean(disabled) || chosen === ''}
-      >
-        Clear date
-      </Button>
+      {/* Only when there is a date to clear, and bordered so it reads as a
+          control while it is there. Disabled, in small caps, with no border,
+          it composited at 2.71:1 against the card and was taken for a caption
+          on first look: a label saying "clear date" sitting under a date
+          field, which is worse than no control at all. Disabled controls are
+          exempt from WCAG 1.4.3 so this was not a failure, but it was still
+          read wrongly by the first person to look at it. The tab order is
+          unchanged either way: a disabled button is out of it too. */}
+      {chosen !== '' && (
+        <Button
+          size="small"
+          variant="outlined"
+          onClick={() => onChange('')}
+          disabled={Boolean(disabled)}
+        >
+          Clear date
+        </Button>
+      )}
       {/* A control whose effect is invisible until you read a panel three taps
           away is a control nobody uses. One line, next to it. */}
       <Typography variant="caption" sx={{ color: 'text.secondary', maxWidth: 240,

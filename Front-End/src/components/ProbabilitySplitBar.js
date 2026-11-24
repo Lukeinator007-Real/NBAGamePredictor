@@ -7,8 +7,8 @@ import {
   HALO_UNDER, HALO_OVER, onFillLabel,
 } from '../lib/teamColors';
 import {
-  readVerdict, readExtrapolation, formatDay, daysSince, teamRecord, wholePercentPair,
-  STALE_AFTER_DAYS,
+  readVerdict, readExtrapolation, formatDay, daysSince, recordWinRate, teamRecord,
+  wholePercentPair, STALE_AFTER_DAYS,
 } from '../lib/predictionFields';
 import { useChartInk } from '../theme';
 
@@ -130,6 +130,26 @@ export default function ProbabilitySplitBar({ prediction, colors }) {
   // and so printed the line for nobody on any of the 870 ordered pairs.
   const recordOf = (side) => teamRecord(matchup[side]);
 
+  // WHEN THE RECORD AND THE PROBABILITY POINT OPPOSITE WAYS, SAY WHY.
+  //
+  // The headline can show the home team at 59 percent with "15-9 this season"
+  // directly beside the away team at 41 percent with "17-6 this season": the
+  // better record given the lower probability, two numbers side by side above
+  // the fold, with the reason a tab away. A casual reader meets a
+  // contradiction before they meet an explanation and concludes the page is
+  // broken. The reason is sound, and the honest fix is to put it where the
+  // contradiction is rather than to drop the record, which is the first thing
+  // a fan asks for after the percentage.
+  //
+  // Shown ONLY when the two really do disagree, so it is an explanation of
+  // something on screen rather than a standing caveat a reader learns to skip.
+  // A toss-up is excluded: at 50.4 against 49.6 the model is not claiming an
+  // order for the records to contradict.
+  const homeRate = recordWinRate(matchup.home);
+  const awayRate = recordWinRate(matchup.away);
+  const recordsDisagree = !off && !v.tossUp && homeRate != null && awayRate != null
+    && homeRate !== awayRate && (homeRate > awayRate) !== (pHome > pAway);
+
   return (
     <Box sx={{ width: '100%' }}>
       <Box sx={{ display: 'flex', justifyContent: 'space-between',
@@ -177,6 +197,18 @@ export default function ProbabilitySplitBar({ prediction, colors }) {
           </Box>
         </Box>
       </Box>
+
+      {recordsDisagree && (
+        <Typography variant="body2" sx={{ mb: 1.5, color: 'text.secondary' }}>
+          The better record is on the lower probability here, which is not a mistake:{' '}
+          <Box component="span" sx={{ fontWeight: 600 }}>
+            win-loss record is not one of the model&apos;s nine inputs.
+          </Box>
+          {' '}It reads team rating, rotation strength and availability, and rest, and a
+          record carries none of who a team played or who was fit when. The Why tab shows
+          which factors moved this one.
+        </Typography>
+      )}
 
       {/* The date belongs here, next to the number it applies to. */}
       {(gameDay || stateDay) && (

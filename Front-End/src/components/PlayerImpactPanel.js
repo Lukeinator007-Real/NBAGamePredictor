@@ -86,6 +86,31 @@ function formatShare(value) {
 function useFocusRescue(forcedOut, rows) {
   const pending = useRef(null);
   const chips = useRef({});
+  // The same problem one control along. "Reset <team> availability" is inside
+  // the block that only exists while something is marked out, so a successful
+  // reset removes the button that did it, focus falls to the body, and a
+  // keyboard reader is returned to the top of the page by the control whose
+  // whole job was to put things back. Armed only by a real reset, and it moves
+  // focus to the first Out box on that side, which is the control that
+  // replaces the one that vanished and starts the same action again.
+  const resetting = useRef(false);
+  const region = useRef(null);
+
+  useEffect(() => {
+    if (!resetting.current) return;
+    // The reset has not landed yet, so the button is still on screen.
+    if (forcedOut.length > 0) return;
+    resetting.current = false;
+    const active = document.activeElement;
+    const lost = !active || active === document.body
+      || !document.body.contains(active);
+    if (!lost) return;
+    const root = region.current;
+    if (!root || typeof root.querySelector !== 'function') return;
+    const box = root.querySelector('input[type="checkbox"]:not([disabled])');
+    const target = box || root.querySelector('[data-focus-fallback]');
+    if (target && typeof target.focus === 'function') target.focus();
+  });
 
   useEffect(() => {
     const id = pending.current;
@@ -105,7 +130,9 @@ function useFocusRescue(forcedOut, rows) {
 
   return {
     chips,
+    region,
     arm: (personId) => { pending.current = personId; },
+    armReset: () => { resetting.current = true; },
   };
 }
 
@@ -117,7 +144,7 @@ function Side({
   // The synthetic row is not a player: it carries the minutes the table does
   // not list, so it is counted in the column total and not in "N players".
   const named = rows.filter((p) => p.status !== UNLISTED_STATUS);
-  const { chips, arm } = useFocusRescue(forcedOut, named);
+  const { chips, region, arm, armReset } = useFocusRescue(forcedOut, named);
   if (rows.length === 0 && forcedOut.length === 0) {
     return (
       <Box sx={{ flexBasis: { xs: '100%', lg: 'calc(50% - 16px)' }, flexGrow: 1, minWidth: 0 }}>
@@ -188,11 +215,17 @@ function Side({
   );
 
   return (
-    <Box sx={{ flexBasis: { xs: '100%', lg: 'calc(50% - 16px)' }, flexGrow: 1, minWidth: 0 }}>
+    <Box ref={region}
+         sx={{ flexBasis: { xs: '100%', lg: 'calc(50% - 16px)' }, flexGrow: 1, minWidth: 0 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1, flexWrap: 'wrap' }}>
         <Box sx={{ width: 12, height: 12, borderRadius: '2px', bgcolor: color,
                    border: '1px solid', borderColor: 'divider' }} />
-        <Typography variant="subtitle1" component="h3">{teamName}</Typography>
+        {/* tabIndex -1 and the marker are the landing place of last resort for
+            the reset rescue above: not in the tab order, focusable only when
+            something moves focus there deliberately, and it announces the team
+            whose rotation just changed. */}
+        <Typography variant="subtitle1" component="h3" tabIndex={-1}
+                    data-focus-fallback="">{teamName}</Typography>
         {/* A bare "rating 12.34" has no units and no scale, so the opponent's
             figure is shown beside it: the comparison is the only thing that
             makes the number mean anything to a reader. */}
@@ -234,7 +267,8 @@ function Side({
               aria-label={`put ${nameOf(id)} back in the ${teamName} rotation`}
             />
           ))}
-          <Button size="small" variant="outlined" onClick={() => onResetSide(side)}>
+          <Button size="small" variant="outlined"
+                  onClick={() => { armReset(); onResetSide(side); }}>
             Reset {teamName} availability
           </Button>
         </Box>

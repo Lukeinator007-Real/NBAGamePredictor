@@ -124,12 +124,49 @@ afterEach(() => { delete global.fetch; });
 // previous test's matchup and marked-out players through the query string.
 beforeEach(() => { window.history.replaceState(null, '', '/'); });
 
-test('the empty state asks for two teams and fires no request', () => {
+test('the page lands on a worked example rather than an empty form', async () => {
+  // THE CHANGE. The first screen was a heading, a block of caution text, two
+  // empty dropdowns and "Pick a home and an away team", so nothing had
+  // happened and nothing would until the reader made two choices. It also
+  // meant a visitor who never picked a team never saw the staleness
+  // disclosure, which lives on the result.
   mockFetchOnce(sample);
   render(<App />);
-  expect(screen.getByRole('heading', { name: 'Game Predictor' })).toBeInTheDocument();
-  expect(screen.getByText(/Pick a home and an away team/)).toBeInTheDocument();
-  expect(predictCalls()).toHaveLength(0);
+  expect(screen.getByRole('heading', { name: 'NBA Game Predictor' })).toBeInTheDocument();
+  // One request, for the example matchup, down the ordinary serving path.
+  await waitFor(() => expect(predictCalls().length).toBe(1));
+  const body = firstPredictBody();
+  expect(body.homeTeam).toBe('bos');
+  expect(body.awayTeam).toBe('den');
+  // A real probability from that response, not a number this page could have
+  // invented, and the staleness sentence beside it.
+  expect(await screen.findByText(HOME_PCT)).toBeInTheDocument();
+  expect(screen.getByText(/Team and roster data/)).toBeInTheDocument();
+  // And it says what it is, above the number, so the reader does not take it
+  // for an answer to a question they asked.
+  expect(screen.getByText('Example matchup.')).toBeInTheDocument();
+  expect(screen.getByText(/Change either team above/)).toBeInTheDocument();
+  expect(screen.queryByText(/Pick a home and an away team/)).toBeNull();
+});
+
+test('the example is not written into the address bar', async () => {
+  // The URL means "what the reader chose". Writing the example into it would
+  // make a reload land on a matchup the reader appears to have picked, and
+  // would put a matchup nobody asked for into every copied link.
+  mockFetchOnce(sample);
+  render(<App />);
+  await screen.findByText(HOME_PCT);
+  expect(window.location.search).toBe('');
+});
+
+test('changing a team makes the page the reader\'s own question', async () => {
+  mockFetchOnce(sample);
+  render(<App />);
+  await screen.findByText(HOME_PCT);
+  fireEvent.mouseDown(screen.getByRole('combobox', { name: /home team/i }));
+  fireEvent.click(screen.getByRole('option', { name: new RegExp('^Atlanta Hawks') }));
+  await waitFor(() => expect(window.location.search).toBe('?home=atl&away=den'));
+  expect(screen.queryByText('Example matchup.')).toBeNull();
 });
 
 test('picking both teams renders the verdict with its date', async () => {
@@ -385,9 +422,13 @@ describe('the matchup and the overrides live in the URL', () => {
   test('picking two teams writes them into the address bar', async () => {
     mockFetchOnce(sample);
     render(<App />);
-    pickBosDen();
-    await screen.findByText(HOME_PCT);
-    expect(window.location.search).toBe('?home=bos&away=den');
+    // Away first, so neither choice is the example's own team and both halves
+    // of the address are written by a real pick.
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: /away team/i }));
+    fireEvent.click(screen.getByRole('option', { name: new RegExp('^Atlanta Hawks') }));
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: /home team/i }));
+    fireEvent.click(screen.getByRole('option', { name: new RegExp('^Denver Nuggets') }));
+    await waitFor(() => expect(window.location.search).toBe('?home=den&away=atl'));
   });
 
   test('a marked-out player reaches the address bar too', async () => {
@@ -418,6 +459,44 @@ describe('what the product is, said before any number appears', () => {
     expect(screen.getByText(/Nothing here is betting advice/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /ncpgambling.org/ }))
       .toHaveAttribute('href', 'https://ncpgambling.org/help-treatment/');
+  });
+
+  /**
+   * THE CONSTRAINT ON COLLAPSING THAT BLOCK.
+   *
+   * The 2026-11-23 report records that the gambling disclaimers and the
+   * helpline being unconditional and above the fold is most of the mitigation
+   * this product has for gambling-adjacent exposure, and that the exposure
+   * grows the moment the thing is reachable from outside this laptop. The
+   * block is now collapsible, because on a phone it cost the entire first
+   * screen. So what may and may not be behind the control is pinned here
+   * rather than left to the next person's judgement: the two lines below must
+   * be VISIBLE with nothing opened, which is a stronger claim than being in
+   * the document.
+   */
+  test('collapsing the block does not take the helpline or the advice line with it', () => {
+    mockFetchOnce(sample);
+    render(<App />);
+    expect(screen.getByText(/Nothing here is betting advice/)).toBeVisible();
+    expect(screen.getByText(/National Council on Problem/)).toBeVisible();
+    expect(screen.getByText(/1-800-697-3738/)).toBeVisible();
+    expect(screen.getByRole('link', { name: /ncpgambling.org/ })).toBeVisible();
+  });
+
+  test('every word of the longer caveat is kept, one control away', () => {
+    mockFetchOnce(sample);
+    render(<App />);
+    const opener = screen.getByRole('button', { name: /more about what this is/i });
+    expect(opener).toHaveAttribute('aria-expanded', 'false');
+    // Present but not shown, which is what collapsed means. Nothing was cut.
+    const longer = screen.getByText(/It is not a forecast of what will happen\./);
+    expect(longer).toHaveTextContent('never been scored against a betting line');
+    expect(longer).toHaveTextContent('even its strongest calls lose often');
+    expect(longer).not.toBeVisible();
+
+    fireEvent.click(opener);
+    expect(opener).toHaveAttribute('aria-expanded', 'true');
+    expect(longer).toBeVisible();
   });
 
   test('the helpline number itself is pinned, both the word and the digits', () => {
@@ -459,9 +538,11 @@ describe('the missing-news caveat sits with the number it qualifies', () => {
 
 describe('swapping home and away', () => {
   test('the teams change places and the swap is announced', async () => {
+    // From a link, so the matchup is the reader's own and is in the address
+    // bar from the first paint rather than being the page's example.
+    window.history.replaceState(null, '', '/?home=bos&away=den');
     mockFetchOnce(sample);
     render(<App />);
-    pickBosDen();
     await screen.findByText(HOME_PCT);
     expect(window.location.search).toBe('?home=bos&away=den');
 
@@ -473,6 +554,10 @@ describe('swapping home and away', () => {
   });
 
   test('there is nothing to swap until both teams are chosen', () => {
+    // A link carrying one usable code is the state with half a matchup: the
+    // example deliberately does not fill the other side in, because that
+    // would answer a question the sender did not ask.
+    window.history.replaceState(null, '', '/?home=bos');
     mockFetchOnce(sample);
     render(<App />);
     expect(screen.getByRole('button', { name: /swap sides/i })).toBeDisabled();
@@ -507,9 +592,9 @@ describe('a failed request can be retried from the page', () => {
 
 describe('the tipoff date reaches the API and is honest about what it bought', () => {
   test('no date chosen sends no gameDate, which is the shipped behaviour', async () => {
+    window.history.replaceState(null, '', '/?home=bos&away=den');
     mockFetchOnce(sample);
     render(<App />);
-    pickBosDen();
     await screen.findByText(HOME_PCT);
     expect(firstPredictBody()).not.toHaveProperty('gameDate');
     expect(window.location.search).toBe('?home=bos&away=den');

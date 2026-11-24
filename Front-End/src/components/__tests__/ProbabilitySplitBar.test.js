@@ -338,3 +338,62 @@ describe('both teams are identified by a code, not only by a fill', () => {
     expect(style.borderColor.toUpperCase()).toBe(CHART_INK.light.outline);
   });
 });
+
+describe('when the record and the probability point opposite ways', () => {
+  /**
+   * F11 of the 2026-11-23 report. The headline showed Boston at 59 percent
+   * with "15-9 this season" directly beside the Lakers at 41 percent with
+   * "17-6 this season": the better record given the lower probability, two
+   * numbers side by side above the fold with the reason a tab away. A casual
+   * reader meets a contradiction before an explanation and concludes the page
+   * is broken. The record stays, because it is the first thing a fan asks for
+   * after the percentage; what was missing was the one sentence that resolves
+   * it, next to the thing it resolves.
+   */
+  const withRecords = (homeW, homeL, awayW, awayL) => (p) => {
+    p.matchup.home.record = { w: homeW, l: homeL };
+    p.matchup.away.record = { w: awayW, l: awayL };
+  };
+
+  const both = (pHome, records) => (p) => {
+    withProbability(pHome)(p);
+    records(p);
+  };
+
+  test('the sentence appears, and names what the model does not read', () => {
+    renderBar(both(0.59, withRecords(15, 9, 17, 6)));
+    expect(screen.getByText(/The better record is on the lower probability here/))
+      .toBeInTheDocument();
+    expect(screen.getByText(/win-loss record is not one of the model's nine inputs/))
+      .toBeInTheDocument();
+    // Both records are still on screen. The fix is the framing, not removal.
+    expect(screen.getByText('15-9 this season')).toBeInTheDocument();
+    expect(screen.getByText('17-6 this season')).toBeInTheDocument();
+  });
+
+  test('it stays away when the records and the probability agree', () => {
+    renderBar(both(0.59, withRecords(17, 6, 15, 9)));
+    expect(screen.queryByText(/The better record is on the lower probability/)).toBeNull();
+  });
+
+  test('a toss-up gets no such sentence, because it claims no order', () => {
+    // At 50.4 against 49.6 the model is not putting one team above the other,
+    // so there is nothing for a record to contradict.
+    renderBar(both(0.504, withRecords(15, 9, 17, 6)));
+    expect(screen.queryByText(/The better record is on the lower probability/)).toBeNull();
+  });
+
+  test('equal records produce no sentence either', () => {
+    renderBar(both(0.59, withRecords(12, 12, 12, 12)));
+    expect(screen.queryByText(/The better record is on the lower probability/)).toBeNull();
+  });
+
+  test('a build that sends no record says nothing about records', () => {
+    renderBar((p) => {
+      withProbability(0.59)(p);
+      delete p.matchup.home.record;
+      delete p.matchup.away.record;
+    });
+    expect(screen.queryByText(/The better record is on the lower probability/)).toBeNull();
+  });
+});

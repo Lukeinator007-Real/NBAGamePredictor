@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Alert, Box, Button, Container, CssBaseline, Divider, Fade,
   LinearProgress, Paper, Skeleton, Tab, Tabs, Typography, useMediaQuery,
@@ -14,6 +14,7 @@ import ErrorBoundary from './components/ErrorBoundary';
 import CopySummaryButton from './components/CopySummaryButton';
 import WhatThisIs from './components/WhatThisIs';
 import ServiceErrorAlert from './components/ServiceErrorAlert';
+import EvidenceSummary from './components/EvidenceSummary';
 import usePrediction from './hooks/usePrediction';
 import useModelInfo from './hooks/useModelInfo';
 import useTeams from './hooks/useTeams';
@@ -43,6 +44,34 @@ const TAB_LABELS = ['Why', 'Players', 'How reliable?'];
 const OVERRIDES_CLEARED = 'Team changed, so the players you had marked out for that side '
   + 'are back in the rotation.';
 
+/**
+ * The matchup the page opens on when the reader has not asked for one.
+ *
+ * WHY THE PAGE LANDS ON A RESULT. The first screen was a heading, a block of
+ * caution text, two empty dropdowns, two empty grey circles and the sentence
+ * "Pick a home and an away team". Nothing had happened and nothing would until
+ * the reader made two choices, so the reflex read was "this is a form", and
+ * everything that makes the project unusual sat behind those two choices. It
+ * also meant a visitor who never picked a team never saw the staleness
+ * disclosure at all, because that sentence lives on the result.
+ *
+ * THE NUMBER IS NOT CANNED. This constant is two team codes and nothing else.
+ * The probability, the factor bars, the staleness note and the calibration
+ * sentence on first paint all come from a real POST /api/predict against the
+ * shipped bundle, down the same path a chosen matchup takes, and the page shows
+ * the service's error instead if that request fails. There is no fixture, no
+ * stored probability and no fallback number anywhere in this path: a figure
+ * typed here would be a figure nothing could check, which is the one thing
+ * this product must not put on its own landing screen.
+ *
+ * Boston at home to Denver, because it is the matchup the API fixture, the
+ * share-text tests and every example in the documents already use, so one
+ * capture covers the example and the tests both. It is deliberately not a
+ * blowout: a toss-up or a slight lean shows the strength wording and the
+ * close-split caution doing their job.
+ */
+const EXAMPLE_MATCHUP = { home: 'bos', away: 'den' };
+
 /** True when the reader has asked the system for less movement. */
 function prefersReducedMotion() {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
@@ -69,8 +98,19 @@ export default function App() {
   const initial = useMemo(() => readUrlState(
     typeof window !== 'undefined' && window.location ? window.location.search : '',
   ), []);
-  const [homeCode, setHomeCode] = useState(initial.homeCode);
-  const [awayCode, setAwayCode] = useState(initial.awayCode);
+  // The example applies only when the URL named NO usable team at all. A link
+  // carrying one good code and one bad one keeps the good one and lands on the
+  // picker, because filling the other side from an example would answer a
+  // question the sender did not ask and label it as theirs.
+  const onExample = !initial.homeCode && !initial.awayCode;
+  const [homeCode, setHomeCode] = useState(
+    onExample ? EXAMPLE_MATCHUP.home : initial.homeCode);
+  const [awayCode, setAwayCode] = useState(
+    onExample ? EXAMPLE_MATCHUP.away : initial.awayCode);
+  // True while the matchup on screen is the one this page chose rather than one
+  // the reader did. Cleared by the first action that makes the page describe
+  // the reader's own question.
+  const [isExample, setIsExample] = useState(onExample);
   // The tipoff, YYYY-MM-DD, or '' for "not chosen". '' is the shipped default:
   // see TipoffDatePicker for why this control does not start on today.
   const [gameDate, setGameDate] = useState(initial.gameDate || '');
@@ -93,8 +133,14 @@ export default function App() {
   // replaceState, not pushState: ticking four players should not bury the page
   // under four back-button presses.
   useEffect(() => {
+    // The example is NOT written to the address bar. The URL means "what the
+    // reader chose", so an untouched landing page stays at the bare address: a
+    // reload then lands on the example again rather than on a matchup the
+    // reader appears to have picked, and a link copied from it reproduces the
+    // same page for whoever opens it.
+    if (isExample) return;
     writeUrlState(homeCode, awayCode, forcedOut, gameDate);
-  }, [homeCode, awayCode, forcedOut, gameDate]);
+  }, [homeCode, awayCode, forcedOut, gameDate, isExample]);
 
   const overrides = useMemo(() => ({
     homeUnavailable: forcedOut.home,
@@ -144,6 +190,7 @@ export default function App() {
 
   const toggleOut = useCallback((side, personId, name) => {
     setFromLink(false);
+    setIsExample(false);
     const list = forcedOut[side] || [];
     if (list.includes(personId)) {
       setForcedOut({ ...forcedOut, [side]: list.filter((p) => p !== personId) });
@@ -164,6 +211,7 @@ export default function App() {
 
   const resetSide = useCallback((side) => {
     setFromLink(false);
+    setIsExample(false);
     setForcedOut((prev) => ({ ...prev, [side]: [] }));
     setNotice('');
   }, []);
@@ -174,6 +222,7 @@ export default function App() {
   // the user did not ask for, so it is announced rather than silent.
   const pick = (side, setter) => (code) => {
     setFromLink(false);
+    setIsExample(false);
     const had = (forcedOut[side] || []).length > 0;
     setter(code);
     setForcedOut((prev) => ({ ...prev, [side]: [] }));
@@ -187,6 +236,7 @@ export default function App() {
   // out-lists on the way. The out-lists travel with their teams.
   const swapSides = useCallback(() => {
     setFromLink(false);
+    setIsExample(false);
     setHomeCode(awayCode);
     setAwayCode(homeCode);
     setForcedOut((prev) => ({ home: prev.away || [], away: prev.home || [] }));
@@ -205,7 +255,21 @@ export default function App() {
   const scheduleNotes = useMemo(() => readScheduleNotes(data), [data]);
   const earliestDate = useMemo(() => earliestUsefulDate(data), [data]);
 
+  // Where the evidence actually lives. The summary on the result card links
+  // here rather than repeating the plot and the tables, and the scroll is
+  // guarded because jsdom and older browsers have no scrollIntoView.
+  const evidenceRef = useRef(null);
+  const showEvidence = useCallback(() => {
+    setTab(2);
+    const node = evidenceRef.current;
+    if (node && typeof node.scrollIntoView === 'function') {
+      node.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+                            block: 'start' });
+    }
+  }, []);
+
   const pickDate = useCallback((raw) => {
+    setIsExample(false);
     setGameDate(cleanTipoffDate(raw));
     setNotice('');
   }, []);
@@ -247,8 +311,11 @@ export default function App() {
           <Box component="header" sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 3 }}>
             <img src="/assets/app-mark.svg" alt="" width={54} height={54} />
             <Box>
+              {/* The sport is in the heading. `<title>` and every meta tag
+                  read "NBA Game Predictor" and this read "Game Predictor", so
+                  a screenshot of the app did not say which sport it was. */}
               <Typography variant="h5" component="h1" sx={{ fontWeight: 700, lineHeight: 1.1 }}>
-                Game Predictor
+                NBA Game Predictor
               </Typography>
               <Typography variant="body2" sx={{ color: 'text.secondary' }}>
                 Calibrated win probability with the reasoning shown
@@ -359,13 +426,26 @@ export default function App() {
                     </Alert>
                   )}
 
+                  {/* Said above the result, not under it: the reader has to
+                      know this matchup is an example BEFORE they read a number
+                      as an answer to a question they did not ask. */}
+                  {isExample && (
+                    <Typography variant="body2" sx={{ mb: 1, color: 'text.secondary' }}>
+                      <Box component="span" sx={{ fontWeight: 700 }}>Example matchup.</Box>
+                      {' '}The page opens on a worked prediction rather than an empty form.
+                      Change either team above to ask about another game.
+                    </Typography>
+                  )}
+
                   <Paper variant="outlined" sx={{ p: 3, mb: 3 }}>
                     <ProbabilitySplitBar prediction={data} colors={colors} />
                     <BucketCheck prediction={data} coveragePayload={coverage} />
+                    <EvidenceSummary prediction={data} payloads={payloads}
+                                     onShowDetail={showEvidence} />
                     <CopySummaryButton prediction={data} forcedOut={forcedOut} />
                   </Paper>
 
-                  <Paper variant="outlined">
+                  <Paper variant="outlined" ref={evidenceRef}>
                     <Tabs value={tab} onChange={(_, value) => setTab(value)} variant="scrollable"
                           allowScrollButtonsMobile sx={{ borderBottom: 1, borderColor: 'divider' }}>
                       {TAB_LABELS.map((text, i) => (

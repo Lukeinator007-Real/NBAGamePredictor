@@ -140,6 +140,73 @@ describe('the keyboard is not dropped when the control unmounts', () => {
     expect(document.activeElement).toBe(chip);
   });
 
+  /**
+   * F16 of the 2026-11-23 report, which is the same defect one control along.
+   * "Reset <team> availability" lives inside the block that only exists while
+   * something is marked out, so a successful reset removes the button that did
+   * it, focus falls to the body, and the control whose whole job was to put
+   * things back returns a keyboard reader to the top of the page.
+   */
+  test('a successful reset does not drop the keyboard on the floor', () => {
+    const player = firstOf('home');
+    const base = {
+      colors,
+      outNames: { [player.person_id]: player.name },
+      onToggleOut: jest.fn(),
+      onResetSide: jest.fn(),
+    };
+    const dropped = clone(sample);
+    dropped.players = dropped.players.filter((p) => p.person_id !== player.person_id);
+    const { rerender } = render(
+      <PlayerImpactPanel prediction={dropped}
+                         forcedOut={{ home: [player.person_id], away: [] }} {...base} />,
+    );
+    const reset = screen.getByRole('button', { name: /Reset .* availability/ });
+    reset.focus();
+    expect(document.activeElement).toBe(reset);
+    fireEvent.click(reset);
+    expect(base.onResetSide).toHaveBeenCalledWith('home');
+
+    // What the app does next: the side's overrides are cleared and the API
+    // answers with the full rotation again, which unmounts the button.
+    rerender(
+      <PlayerImpactPanel prediction={clone(sample)}
+                         forcedOut={{ home: [], away: [] }} {...base} />,
+    );
+
+    expect(screen.queryByRole('button', { name: /Reset .* availability/ })).toBeNull();
+    expect(document.activeElement).not.toBe(document.body);
+    // On the control that replaces it: the first Out box on that side, which
+    // starts the same action again.
+    expect(document.activeElement).toHaveAttribute('type', 'checkbox');
+  });
+
+  test('a reset while focus is elsewhere leaves focus where the reader put it', () => {
+    const player = firstOf('home');
+    const base = {
+      colors,
+      outNames: { [player.person_id]: player.name },
+      onToggleOut: jest.fn(),
+      onResetSide: jest.fn(),
+    };
+    const dropped = clone(sample);
+    dropped.players = dropped.players.filter((p) => p.person_id !== player.person_id);
+    const { rerender } = render(
+      <PlayerImpactPanel prediction={dropped}
+                         forcedOut={{ home: [player.person_id], away: [] }} {...base} />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Reset .* availability/ }));
+    // Something else takes focus before the answer lands, which is a thing a
+    // reader can do. The rescue must not steal it back.
+    const away = screen.getAllByRole('checkbox')[screen.getAllByRole('checkbox').length - 1];
+    away.focus();
+    rerender(
+      <PlayerImpactPanel prediction={clone(sample)}
+                         forcedOut={{ home: [], away: [] }} {...base} />,
+    );
+    expect(document.activeElement).toBe(away);
+  });
+
   test('focus is left alone when the row is still there', () => {
     const player = firstOf('home');
     const base = {

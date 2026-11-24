@@ -1,5 +1,5 @@
-import React from 'react';
-import { Alert, AlertTitle, Box, Link, Typography } from '@mui/material';
+import React, { useState } from 'react';
+import { Alert, AlertTitle, Box, Button, Collapse, Link, Typography } from '@mui/material';
 
 /**
  * What the product is, what it is not, and where to get help.
@@ -23,12 +23,31 @@ import { Alert, AlertTitle, Box, Link, Typography } from '@mui/material';
  * ncpgambling.org on 2026-11-18. It is a US service, which is said out loud
  * rather than implied. NCPG changed the number it publishes during 2025, so if
  * this block is ever more than a year old, check it again before trusting it.
+ *
+ * WHAT IS COLLAPSED HERE, AND WHAT IS NOT, AND WHY
+ *
+ * On a phone this block occupied roughly 230px to 790px of an 812px screen, so
+ * the entire first screen was caution text and the probability a reader had
+ * been sent a link to sat at y=1135. Every word is kept; the longer
+ * explanatory text now opens from a control.
+ *
+ * TWO LINES ARE DELIBERATELY NOT COLLAPSED, and this is the constraint, not a
+ * layout preference. The 2026-11-23 report records that the gambling
+ * disclaimers and the helpline being unconditional and above the fold is most
+ * of the mitigation this product has for gambling-adjacent exposure, and that
+ * the exposure grows the moment the thing is reachable. So "nothing here is
+ * betting advice" and the whole helpline paragraph, the number and the link
+ * included, render unconditionally and outside the collapse. What opens is the
+ * description of what the estimate is, which is context a reader can choose to
+ * read, not a warning they need before they read a number.
  */
 // role="note", not MUI's default role="alert". This block is on screen from the
 // first paint and never changes, and an alert is an assertive live region: left
 // as MUI ships it, every page load would interrupt a screen reader to read a
 // paragraph that is not news.
 export default function WhatThisIs() {
+  const [open, setOpen] = useState(false);
+
   return (
     <Alert severity="info" icon={false} role="note" sx={{ mb: 3 }}>
       <AlertTitle sx={{ fontWeight: 700 }}>What this is</AlertTitle>
@@ -40,10 +59,23 @@ export default function WhatThisIs() {
           job: saying what the product is. */}
       <Typography variant="body2">
         A statistical estimate of who wins a basketball game, with the reasoning and the
-        limits shown. It is not a forecast of what will happen. It has never been scored
-        against a betting line, and even its strongest calls lose often. Nothing here is
-        betting advice.
+        limits shown.{' '}
+        <Box component="span" sx={{ fontWeight: 700 }}>Nothing here is betting advice.</Box>
       </Typography>
+      <Button size="small" variant="text" sx={{ mt: 0.25, px: 0.5 }}
+              aria-expanded={open} onClick={() => setOpen((on) => !on)}>
+        More about what this is, and is not
+      </Button>
+      <Collapse in={open}>
+        {/* The original wording, not a paraphrase of it. Both sentences were
+            argued over and both are load bearing; collapsing them is a
+            decision about where they sit, not a licence to rewrite them. */}
+        <Typography variant="body2">
+          It is not a forecast of what will happen. It has never been scored against a
+          betting line, and even its strongest calls lose often.
+        </Typography>
+      </Collapse>
+      {/* OUTSIDE the collapse, on purpose. See the note above the component. */}
       <Box sx={{ mt: 1 }}>
         <Typography variant="body2">
           If gambling is harming you or someone close to you, the National Council on Problem
