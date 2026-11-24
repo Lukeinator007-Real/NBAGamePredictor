@@ -21,8 +21,8 @@ league schedule CSV is placed BY HAND, read only, gitignored, and empty today. D
 **Current state.** Nothing is deployed: private GitHub repo, runs only on this laptop on two
 localhost ports. Build `20261119T003555Z_specc08071dc`, holdout accuracy 0.6574 over 4,913
 games, log loss 0.6176, AUC 0.7082, pooled ECE 0.0129 (0.0159 to 0.0474 per season). The data
-snapshot ends 2025-12-07, about a year stale, and the app says so. 992 backend and 334
-front-end tests pass; 967 execute CI-shaped. Every prediction served is now recorded.
+snapshot ends 2025-12-07, about a year stale, and the app says so. 995 backend and 334
+front-end tests pass; 970 execute CI-shaped. Every prediction served is now recorded.
 A league schedule can now be read and joined, but the serving path does not consult it:
 `NBA_SCHEDULE_SERVING` is off, so no answer has changed.
 
@@ -59,16 +59,21 @@ latent and the refresh is what wakes it. Read it before starting that chunk.
 ## Log
 
 ### 2026-11-23 (stress test and playtest: the app does not break, and does not show its work)
-One adversarial pass over the running app, no source file edited. 168 malformed API requests
+One adversarial pass over the running app, reporting rather than fixing. 168 malformed API requests
 produced NO HTML error page, no 5xx and no untyped refusal; 12 concurrent threads wrote 336
 ledger rows with none interleaved or truncated; the rebuilt override surface does exactly what
 its response claims. Four findings ranked broken: with the backend down the landing page looks
-normal and the team picker opens EMPTY; a tz-aware ISO date returns 422 `StateUnavailable`
+normal and the team picker opens EMPTY; a tz-aware ISO date returned 422 `StateUnavailable`
 leaking a raw pandas message; the share link says `localhost`; a port 3000 clash breaks the app
 with only a console error. The real finding is Q2: the interval this project refused to ship,
 the holdout ledger, the parity sweep and `test_docs_truth.py` reach a visitor nowhere at all.
-992 backend and 334 front-end, before and after. Full report:
-`docs/reviews/2026-11-23/STRESS-TEST.md`. That pass added 1,587 rows to
+Then ONE fix on instruction: a zoned `gameDate` is now refused as `BadRequest` at the parse
+boundary in `_game_date`, with three tests, instead of raising past the parse guard and being
+served as that 422. Request validation only; no accepted input changed meaning. Full report:
+`docs/reviews/2026-11-23/STRESS-TEST.md`. 995 backend and 334 front-end, 970 CI-shaped;
+the ratchet, `NBA_MIN_EXECUTED` in ci.yml and the declared line count in
+`docs/PROJECT_STRUCTURE.md` all moved with the three new tests, and `test_docs_truth.py` is
+what caught the last of them. That pass added 1,587 rows to
 `Back-End/logs/predictions-2026-11-23.jsonl`, which is gitignored and safe to truncate.
 
 ### 2026-11-23 (a schedule source: the licence gate, the store, the honest taxonomy)

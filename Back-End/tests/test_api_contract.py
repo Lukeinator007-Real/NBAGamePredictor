@@ -744,6 +744,74 @@ def test_garbage_game_date_is_a_400(client):
     assert strict_json(resp)["error"]["code"] == "BadRequest"
 
 
+#: Spellings of a tz-aware tipoff that a real client sends. The first is what
+#: JavaScript's Date.toISOString() emits, which is why this shape matters.
+TZ_AWARE_GAME_DATES = ("2026-11-23T12:00:00Z",
+                       "2026-11-23T12:00:00+00:00",
+                       "2026-11-23T12:00:00-05:00")
+
+
+@needs_app
+@needs_bundle
+def test_a_zoned_game_date_is_a_400_and_leaks_no_library_message(client):
+    """A tz-aware tipoff is a bad request, not a broken state.
+
+    Every timestamp in the snapshot is naive, so comparing an aware tipoff with
+    the state floor raises inside pandas. That comparison sits outside the parse
+    guard, so the exception used to escape `_game_date` and be served as a 422
+    `StateUnavailable` whose message was the raw pandas string "Cannot compare
+    tz-naive and tz-aware timestamps". Two separate defects: the wrong code, and
+    an internal library message reaching the caller. Both are pinned here.
+    """
+    hc, ac = _two_codes()
+    for raw in TZ_AWARE_GAME_DATES:
+        resp = client.post("/api/predict", json={"homeTeam": hc, "awayTeam": ac,
+                                                 "gameDate": raw})
+        assert resp.status_code == 400, (raw, resp.status_code)
+        err = strict_json(resp)["error"]
+        assert err["code"] == "BadRequest", (raw, err)
+        # The point of the fix: no pandas internals on the wire, and the caller
+        # is told what to send instead.
+        assert "tz-naive" not in err["message"], (raw, err["message"])
+        assert "tz-aware" not in err["message"], (raw, err["message"])
+        assert "time zone" in err["message"], (raw, err["message"])
+        assert "2026-11-23T19:30:00" in err["message"], (raw, err["message"])
+
+
+@needs_app
+@needs_bundle
+def test_the_naive_form_of_the_same_tipoff_still_serves(client):
+    """The refusal must cost nothing to a caller sending a naive timestamp."""
+    hc, ac = _two_codes()
+    for raw in ("2026-11-23", "2026-11-23T12:00:00", "2026-11-23 12:00:00"):
+        resp = client.post("/api/predict", json={"homeTeam": hc, "awayTeam": ac,
+                                                 "gameDate": raw})
+        assert resp.status_code == 200, (raw, resp.status_code)
+        body = strict_json(resp)
+        assert body["matchup"]["game_date_supplied"] is True, raw
+        assert str(body["matchup"]["game_date"]).startswith("2026-11-23"), raw
+
+
+@needs_app
+@needs_bundle
+def test_a_zoned_game_date_is_a_per_item_400_in_a_batch(client):
+    """The batch route refuses the item, not the request, with the same code."""
+    hc, ac = _two_codes()
+    resp = client.post("/api/predict/batch", json={"matchups": [
+        {"homeTeam": hc, "awayTeam": ac},
+        {"homeTeam": hc, "awayTeam": ac, "gameDate": TZ_AWARE_GAME_DATES[0]},
+    ]})
+    assert resp.status_code == 200
+    body = strict_json(resp)
+    assert body["ok_count"] == 1 and body["error_count"] == 1
+    good, bad = body["results"]
+    assert good["ok"] is True
+    assert bad["ok"] is False
+    assert bad["error"]["code"] == "BadRequest", bad["error"]
+    assert bad["error"]["status"] == 400, bad["error"]
+    assert "tz-naive" not in bad["error"]["message"]
+
+
 @needs_app
 @needs_bundle
 def test_single_mark_out_still_parses_strictly(client):

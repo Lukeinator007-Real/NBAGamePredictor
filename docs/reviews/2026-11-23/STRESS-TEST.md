@@ -11,16 +11,23 @@ not apply here.
 | Commit reviewed | `b500afc`, tree clean at start and at finish |
 | Build serving | `20261119T003555Z_specc08071dc` |
 | State as of | 2025-12-07, 351 days stale (declared, and out of scope for this pass) |
-| Backend suite | 992 passed before, 992 passed after |
+| Backend suite | 992 passed before, **995** passed after (3 added by the F2 fix) |
 | Front-end suite | 334 passed before, 334 passed after |
 | API requests fired | 168 adversarial plus 1,429 under load |
 | Ledger rows added by this pass | **1,587** (file went from 10 to 1,597 rows) |
 
 ## What I changed
 
-Nothing in the model, no retrain, no data refresh, the holdout was not opened, and **no source
-file was edited**. Every finding below is a report, not a fix. Two environment deviations were
-needed to run the app at all and both are recorded here because one of them is itself a finding:
+Nothing in the model, no retrain, no data refresh, and the holdout was not opened.
+
+The stress test itself edited no source file. **One fix was then made on Luke's instruction,
+after the findings were ranked**: [F2](#f2-a-valid-iso-8601-timestamp-with-a-timezone-returns-the-wrong-error-code-and-leaks-an-internal-exception),
+the zoned `gameDate`, now refused as `BadRequest` at the parse boundary, with three tests. That
+is the only behaviour change in this commit, it is confined to request validation, and no
+accepted input changed meaning. Every other finding below is a report, not a fix.
+
+Two environment deviations were needed to run the app at all, and both are recorded here
+because one of them is itself a finding:
 
 1. Port 3000 was held by a different project on this laptop, so the front end was started on
    3001 with `PORT=3001`. See [F4](#f4-a-port-3000-clash-breaks-the-app-with-only-a-console-error).
@@ -103,9 +110,23 @@ message reaches the caller, which is the one place in the whole API surface wher
 And `Z` is the single most common way a JavaScript client serialises a date, so any caller doing
 `new Date().toISOString()` hits this immediately.
 
-**Fix.** This is deliberately left unfixed because it is a product decision, not a typo: either
-normalise a tz-aware tipoff to naive at the parse boundary, or refuse it as `BadRequest` with a
-message naming the accepted formats. Both are small. Choosing between them is yours.
+**FIXED**, on Luke's instruction, after this report was first written. The choice between
+normalising a zoned tipoff and refusing it was his to make and he chose refusal. `_game_date` in
+`Back-End/nba/api/routes/matchup.py` now rejects any tz-aware timestamp at the parse boundary,
+before the comparison that used to raise:
+
+```
+400 {"error":{"code":"BadRequest",
+     "message":"gameDate carries a time zone ('2026-11-23T12:00:00Z'), and this build's team
+      state is recorded without one, so a zoned tipoff cannot be placed against it. Send the
+      date with no zone and no trailing Z, for example '2026-11-23' or '2026-11-23T19:30:00'."}}
+```
+
+Three tests pin it in `tests/test_api_contract.py`: the three zoned spellings return 400
+`BadRequest` and the message carries neither `tz-naive` nor `tz-aware`; the three naive
+spellings of the same tipoff still return 200 with the right `matchup.game_date`; and the batch
+route refuses the item rather than the request, with the same code and status. Verified live
+over HTTP against a restarted process.
 
 ### F3. The shareable link points at a machine nobody else can reach
 
@@ -514,11 +535,26 @@ licensing question before removing the password.
 
 ```
 Back-End   .venv\Scripts\python.exe -m pytest -q
-           992 passed   before and after
+           992 passed before, 995 passed after
 Front-End  npx react-scripts test --watchAll=false
-           334 passed   before and after   (21 suites)
+           334 passed before and after   (21 suites)
 ```
 
-The tree was clean at `b500afc` at the start of this pass and no source file was edited, so the
-only change committed with this report is the report itself. `Back-End/logs/` is gitignored and
-its 1,587 new rows are not part of the commit.
+The three added tests are the ones pinning [F2](#f2-a-valid-iso-8601-timestamp-with-a-timezone-returns-the-wrong-error-code-and-leaks-an-internal-exception).
+Two documents moved with them and both were corrected rather than silenced:
+`Back-End/tests/suite_ratchet.json` went from 992 to 995 collected, which moved the executed
+floor it implies, so `NBA_MIN_EXECUTED` in `.github/workflows/ci.yml` went from 967 to 970 and
+the "Start here" counts in `HANDOFF.md` with it; and `docs/PROJECT_STRUCTURE.md:29` went from
+18,196 to 18,215 declared lines of Python under `Back-End/nba`, because the guard and its
+comment are 19 lines.
+
+Neither number was found by hand. `test_docs_truth.py` failed the run over the line count and
+`test_suite_ratchet.py` failed it over the CI floor, each naming the right value, and the run
+only went green once both documents were corrected. Three tests were added and four declared
+numbers had to move with them, which is the honesty machinery in this repository doing exactly
+what it was built to do.
+
+The tree was clean at `b500afc` at the start of this pass. The stress test itself edited no
+source file; the one behaviour change in this commit is the [F2](#f2-a-valid-iso-8601-timestamp-with-a-timezone-returns-the-wrong-error-code-and-leaks-an-internal-exception)
+refusal, made afterwards on instruction and confined to request validation.
+`Back-End/logs/` is gitignored and its 1,587 new rows are not part of the commit.

@@ -249,6 +249,19 @@ def _game_date(raw, floor_ts):
 
     So the clamp is now reported rather than hidden: the caller gets both dates,
     a flag, a warning, and a rest block that says it was not measured.
+
+    A tipoff carrying a time zone is REFUSED here, deliberately and early. Every
+    timestamp in this snapshot, `floor_ts` included, is naive: the training rows
+    carry no zone and nothing in the pipeline ever attached one. Comparing an
+    aware timestamp with a naive one raises inside pandas, and because the
+    comparison below sits outside the parse guard that exception used to escape
+    this function and surface as a 422 `StateUnavailable` quoting "Cannot
+    compare tz-naive and tz-aware timestamps". That is wrong twice: the state
+    was fine and the INPUT was the problem, and an internal library message
+    reached the caller. A zoned tipoff is a bad request, so it is answered as
+    one, with the accepted spellings named. `2026-11-23T12:00:00Z` is the
+    ordinary output of JavaScript's `toISOString()`, so this is a shape real
+    callers send rather than a hypothetical.
     """
     if raw is None or raw == "":
         return GameDate(used=floor_ts, requested=None, supplied=False, clamped=False)
@@ -258,6 +271,12 @@ def _game_date(raw, floor_ts):
         raise RequestInvalid("gameDate is not a date: " + repr(raw))
     if gd is pd.NaT or pd.isna(gd):
         raise RequestInvalid("gameDate is not a date: " + repr(raw))
+    if gd.tzinfo is not None:
+        raise RequestInvalid(
+            "gameDate carries a time zone (" + repr(raw) + "), and this build's "
+            "team state is recorded without one, so a zoned tipoff cannot be "
+            "placed against it. Send the date with no zone and no trailing Z, "
+            "for example '2026-11-23' or '2026-11-23T19:30:00'.")
     if gd < floor_ts:
         return GameDate(used=floor_ts, requested=gd, supplied=True, clamped=True)
     return GameDate(used=gd, requested=gd, supplied=True, clamped=False)
