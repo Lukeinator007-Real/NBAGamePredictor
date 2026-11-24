@@ -21,7 +21,36 @@ own, and the app prints that reason where the table would be rather than renderi
 The matchup and any what-if line-up live in the URL, so a prediction can be linked or
 bookmarked, and there is a one-click plain-text summary that carries the caveats with it.
 
+![The app as it opens: a worked prediction, the factors behind it, and how old the data is](docs/images/landing.jpg)
+
+The page opens on a real prediction rather than an empty form, and the orange line is the app
+saying how stale its own data is before anyone asks.
+
 Single entry point for setup and usage: **[START_HERE.md](START_HERE.md)**.
+
+## What is unusual about this project
+
+Most of the work here went into not overclaiming, and the evidence of that is in the
+repository rather than in the app.
+
+- **A feature that had to earn its place, and failed once first.**
+  `Back-End/nba/evaluate/intervals.py` builds three probability-interval constructions and
+  measures leave-one-season-out coverage against a floor set before the measurement. The naive
+  construction covered 0.55 against a nominal 0.95 and was rejected. An earlier build reached
+  0.8571, missed the 0.90 floor, recorded `decision: "neither"` and shipped no interval at all.
+  The current build measures 0.9250 over 40 pairs, clears the floor and ships. The artifact
+  then argues against over-reading its own number, because that estimate rests on 2 degrees of
+  freedom.
+- **The holdout is opened against a pre-registration, not a hunch.** Every opening needs its
+  change, its falsifiable hypotheses and its decision rule written in `docs/HOLDOUT-LEDGER.md`
+  BEFORE the code exists. That rule has already vetoed one change whose result looked good.
+- **The documentation fails the build when it drifts.** `Back-End/tests/test_docs_truth.py`
+  reads the tables in these documents and asserts every figure, path and line count against the
+  shipped artifact, so a stale number here breaks CI rather than quietly misleading a reader.
+- **The app is adversarially tested, and the report is in the repository.**
+  `docs/reviews/2026-11-23/STRESS-TEST.md` records 168 deliberately malformed requests with no
+  HTML error page and no 5xx, the behaviour under concurrency, and a ranked list of what a
+  first-time visitor actually hits.
 
 ## Measured performance
 

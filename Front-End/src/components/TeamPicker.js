@@ -107,7 +107,10 @@ export default function TeamPicker({ label, value, exclude, onChange, fill, info
       </Box>
       {/* Full width on a phone, where two 240px pickers plus the swap control
           do not fit on one row and a fixed width forced the page sideways. */}
-      <FormControl sx={{ width: { xs: '100%', sm: 240 } }} size="small">
+      {/* 264 and not 240: at 240 a longer orientation line, "17-6 rated 2nd"
+          beside "Denver Nuggets", overflowed the control and the last glyph
+          rendered under the dropdown arrow on the closed field. */}
+      <FormControl sx={{ width: { xs: '100%', sm: 264 } }} size="small">
         <InputLabel id={labelId}>{label}</InputLabel>
         <Select
           labelId={labelId}
