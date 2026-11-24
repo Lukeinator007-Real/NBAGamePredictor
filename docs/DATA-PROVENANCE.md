@@ -466,7 +466,79 @@ section that a file listing can settle.
 
 ---
 
-## 6. Keeping this honest
+## 6. Publishing this repository, decided 2026-11-24
+
+**The decision was taken to make this repository public as a portfolio piece.**
+It was private until this date. Recorded here with its date and its reasoning,
+in the same way 5.1 records the artwork decision, because a decision nobody
+wrote down is the one thing this document exists to prevent.
+
+### 6.1 What publication puts in the open
+
+The tracked artifacts, which this project deliberately keeps in git so that a
+clone can serve a prediction and so that `test_docs_truth.py` can assert every
+published figure against them. Concretely:
+
+- Eight tracked `team_state.json` snapshots, each carrying 30 teams and 410
+  named player rows, 3,280 rows across the eight. Each row is a player's name,
+  their person id, and four DERIVED figures: career Game Score per 36,
+  plus-minus per 36, expected minutes, and a participation rate. No box score,
+  no play-by-play and no raw source row appears anywhere in the repository.
+- `track_record.json`, holding all 4,913 holdout predictions with their game
+  id, date, team codes, served probability and realised outcome.
+- Nine build directories of coefficients, metrics and feature specifications.
+
+What publication does NOT put in the open: `Back-End/data/raw` at 366 MB,
+`Back-End/data/processed` at 252 MB and `Back-End/data/interim` at 161 MB are
+gitignored and stay on the owner's machine, as does the served-prediction
+ledger under `Back-End/logs/`.
+
+### 6.2 The reasoning relied on
+
+Section 1 records that the underlying layer is NBA.com's and that its terms
+were read on 2026-11-23. Those terms permit use for "legitimate news reporting
+or private, non-commercial purposes", and 9(vii) prohibits anything that
+"features a database (in any medium or format) of comprehensive, regularly
+updated statistics".
+
+The position taken, stated plainly so that it can be argued with:
+
+- **It is not regularly updated.** What is published is a frozen snapshot. The
+  data ends 2025-12-07, the owner has decided not to refresh it, and no feed,
+  job or schedule updates it. 9(vii) names a regularly updated database, and
+  this is the opposite of one by construction.
+- **It is not commercial.** It is a portfolio artifact. Nothing is sold, no
+  advertising runs against it and no payment is taken.
+- **It is derived rather than reproduced.** What ships is per-player ratings
+  computed from the source, not the source rows.
+
+### 6.3 What this does NOT settle
+
+Nothing in section 3 changes. U2 and U6 stay open on the point that matters
+most here: whether terms written about statistics reach figures DERIVED from
+them, and whether a redistributor can grant what it does not hold. That is a
+legal question, and this decision does not answer it. It records which way the
+owner went while it is open, and why.
+
+### 6.4 What would change this position
+
+Each of these makes the argument above no longer the argument that was made,
+and each should be decided before the code rather than after:
+
+- Charging for it, advertising on it, or otherwise making it commercial.
+- Adding a feed, job or manual process that refreshes the data, which is
+  precisely the shape 9(vii) describes.
+- Serving it at a public URL without the password gate in `docs/DEPLOYMENT.md`.
+
+### 6.5 Publication is not fully reversible
+
+A public repository is cloned, indexed and archived by parties outside the
+owner's control. Making it private again removes the original, not the copies.
+That was understood when the decision was taken.
+
+---
+
+## 7. Keeping this honest
 
 The data is outside git, so this document is the only record in the repository
 of what the inputs were. Two habits keep it true:
