@@ -1,5 +1,5 @@
 import React, { useId } from 'react';
-import { Box, FormControl, InputLabel, MenuItem, Select, Typography } from '@mui/material';
+import { Box, FormControl, InputLabel, MenuItem, Select } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import { chartInk } from '../theme';
 import { allTeams, getTeam, onFillLabel, teamFill } from '../lib/teamColors';
@@ -145,13 +145,10 @@ export default function TeamPicker({ label, value, exclude, onChange, fill, info
           })}
         </Select>
       </FormControl>
-      {/* The same line for the team already chosen, so the orientation does not
-          vanish the moment the menu closes. */}
-      {value && teamContextLine((info || {})[String(value).toLowerCase()]) && (
-        <Typography variant="body2" sx={{ color: 'text.secondary' }}>
-          {teamContextLine((info || {})[String(value).toLowerCase()])}
-        </Typography>
-      )}
+      {/* No repeat of the record under the control. MUI renders the SELECTED
+          option's own children as the field's value, so the chosen team's line
+          is already on screen with the menu closed, and a second copy two
+          lines below it read as two different facts about the same team. */}
     </Box>
   );
 }

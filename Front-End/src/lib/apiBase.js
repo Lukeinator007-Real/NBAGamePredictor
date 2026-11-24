@@ -7,10 +7,26 @@
  * nobody else can reach, and two copies of that decision are two places for it
  * to be half changed.
  *
+ * THE DEFAULT IS THE PAGE'S OWN ORIGIN, which is what an empty string means
+ * to `fetch`. It used to be `http://localhost:5000`, so a built bundle carried
+ * that address to whatever machine it was opened on: every call went to the
+ * reader's own laptop, and the deep link the share button produces, which the
+ * summary builds from `window.location`, named a host nobody else could reach.
+ * Relative, the same bundle works at any address it is served from, and the
+ * API is served from that same address by Flask.
+ *
+ * In local development the react-scripts dev server is on another port from
+ * the API, which a relative URL would send to the dev server. `"proxy"` in
+ * `Front-End/package.json` is what closes that: the dev server forwards
+ * anything it cannot serve itself to the API, server side, so the browser only
+ * ever talks to one origin in development too. That also means a port clash
+ * costs nothing any more, because there is no longer a second origin for the
+ * browser to block.
+ *
  * `REACT_APP_API_URL` is still the override, and it is what a split deployment
- * sets when the front end and the API are not the same host.
+ * sets when the front end and the API really are on different hosts.
  */
-export const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000';
+export const API_URL = process.env.REACT_APP_API_URL || '';
 
 /**
  * The address to name in an error message a reader has to act on.

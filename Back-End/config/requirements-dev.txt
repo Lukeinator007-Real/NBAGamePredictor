@@ -12,3 +12,10 @@
 # the whole stack is a separate piece of work, tracked in the review as
 # "Nothing is pinned on the Python side".
 pytest>=8.0
+
+# Pillow draws Front-End/public/assets/og-card.png, the link preview card, via
+# Back-End/scripts/make_og_card.py. Development only: nothing in the serving
+# path imports it, the card is a tracked PNG, and a machine without Pillow can
+# still run, test and deploy everything. It is here so that redrawing the card
+# when its words change is one command and not an investigation.
+Pillow>=10.0

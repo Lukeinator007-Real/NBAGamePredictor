@@ -62,3 +62,17 @@ test('a malformed base cannot throw out of a message path', () => {
   // not a URL must cost the sentence, never the page.
   expect(() => crossOriginNote()).not.toThrow();
 });
+
+test('the shipped default is the page\'s own origin', () => {
+  // THE CHANGE THIS FILE EXISTS FOR. The fallback was http://localhost:5000,
+  // so a built bundle carried that address to whatever machine it was opened
+  // on: every call went to the reader's own laptop, and the deep link the
+  // share button produces, built from window.location, named a host nobody
+  // else could reach. An empty base is "my own origin" to fetch, which is
+  // where Flask serves the API from.
+  //
+  // In development the react-scripts dev server is on another port, and the
+  // "proxy" field in package.json is what forwards /api there, server side,
+  // so the browser still only talks to one origin.
+  expect(API_URL).toBe('');
+});

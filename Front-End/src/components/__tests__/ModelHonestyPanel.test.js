@@ -69,13 +69,17 @@ const BACKTEST = {
 
 /**
  * A fetch that answers by path, the way the service does, so the discovery
- * sequence (GET /api/model, then GET / for the route list, then the route it
- * advertises) is exercised rather than assumed. This is the part that cannot be
- * checked without either the backend running or a mock of it.
+ * sequence (GET /api/model, then GET /api/routes for the route list, then the
+ * route it advertises) is exercised rather than assumed. This is the part that
+ * cannot be checked without either the backend running or a mock of it.
+ *
+ * The route list moved off "/" when Flask started serving the built front end
+ * there: "/" is the application now and answers with HTML, so discovery needed
+ * a name under /api that a static file cannot take.
  */
 function mockApi(routes) {
   global.fetch = jest.fn((url) => {
-    const path = String(url).replace('http://localhost:5000', '');
+    const path = String(url).replace(/^https?:\/\/[^/]+/, '');
     if (!Object.prototype.hasOwnProperty.call(routes, path)) {
       return Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) });
     }
@@ -91,7 +95,7 @@ describe('the model panel against the service as it is today', () => {
     render(<Panel prediction={sample} />);
     expect(screen.getByRole('heading', { name: /how good is this model/i })).toBeInTheDocument();
     expect(screen.getByText(atSePercent(H.accuracy, SE.accuracy))).toBeInTheDocument();
-    // One try at /api/model, one at /api/coverage, one at / for the route
+    // One try at /api/model, one at /api/coverage, one at /api/routes for the route
     // list, then the two conventional record paths. All five refused, and the
     // panel is unaffected.
     await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(5));
@@ -100,7 +104,7 @@ describe('the model panel against the service as it is today', () => {
   });
 
   test('the calibration table on /api/model is drawn', async () => {
-    mockApi({ '/api/model': { reliability: RELIABILITY }, '/': { routes: [] } });
+    mockApi({ '/api/model': { reliability: RELIABILITY }, '/api/routes': { routes: [] } });
     render(<Panel prediction={sample} />);
     expect(await screen.findByRole('img')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /did it happen 60 percent of the time/i }))
@@ -112,7 +116,7 @@ describe('the model panel against the service as it is today', () => {
   test('a backtest record is found through the route the service advertises', async () => {
     mockApi({
       '/api/model': { reliability: RELIABILITY },
-      '/': { routes: [{ path: '/api/backtest', methods: ['GET'] }] },
+      '/api/routes': { routes: [{ path: '/api/backtest', methods: ['GET'] }] },
       '/api/backtest': BACKTEST,
     });
     render(<Panel prediction={sample} />);
@@ -131,7 +135,7 @@ describe('the model panel against the service as it is today', () => {
   });
 
   test('a record on an unadvertised but conventional path is still found', async () => {
-    mockApi({ '/api/model': {}, '/': {}, '/api/backtest': BACKTEST });
+    mockApi({ '/api/model': {}, '/api/routes': {}, '/api/backtest': BACKTEST });
     render(<Panel prediction={sample} />);
     expect(await screen.findByRole('heading', { name: 'Backtest record' })).toBeInTheDocument();
   });

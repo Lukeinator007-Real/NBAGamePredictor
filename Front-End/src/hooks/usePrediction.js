@@ -117,7 +117,23 @@ export default function usePrediction(homeCode, awayCode, overrides, gameDate) {
           unreadable = true;
         }
         if (id !== seq.current) return; // a newer request has superseded this one
-        if (!res.ok) {
+        if (!res.ok && unreadable) {
+          // A FAILURE THAT DID NOT COME FROM THIS API AT ALL.
+          //
+          // Every refusal this API makes carries a typed JSON body; the
+          // stress test fired 168 malformed requests across every route and
+          // not one came back as anything else. So a non-JSON failure was
+          // produced by something in between: a dev server proxying to a
+          // backend that is not running, a reverse proxy with nothing behind
+          // it, or an address that is not this service. Calling that "the
+          // prediction service refused the request" sends the reader to debug
+          // a request that was never refused, and in the commonest case, the
+          // backend simply not started, it names the wrong fault entirely.
+          setError(`Nothing answered for the prediction service (status ${res.status}), `
+            + 'and the reply was not this API\'s own JSON, so it did not come from the '
+            + 'API at all. The usual cause is that the backend is not running.');
+          dropStale();
+        } else if (!res.ok) {
           setError((body && body.error && body.error.message)
             || `The prediction service refused the request (status ${res.status}).`);
           dropStale();

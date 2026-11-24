@@ -94,7 +94,7 @@ jobs:
       # 27 against the ceiling of 25 and failed, correctly. Regenerating the
       # fixture against the promoted build un-gated them and the count returned
       # to 25. Nothing went behind a data gate, so nothing was raised.
-      NBA_MIN_EXECUTED: "970"
+      NBA_MIN_EXECUTED: "1010"
     steps:
       - uses: actions/checkout@v4
 

@@ -263,8 +263,14 @@ export default function App() {
     setTab(2);
     const node = evidenceRef.current;
     if (node && typeof node.scrollIntoView === 'function') {
-      node.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth',
-                            block: 'start' });
+      // 'auto', not 'smooth'. Measured in the browser: with 'smooth' this call
+      // did nothing at all in the embedded engine it was checked in, so the
+      // tab changed 1,500 pixels below the reader and the page did not move.
+      // A control whose entire job is to take somebody somewhere must not have
+      // a silent no-op as one of its outcomes. An instant jump is also what a
+      // reader who has asked for reduced motion should get, so this is one
+      // behaviour rather than two.
+      node.scrollIntoView({ behavior: 'auto', block: 'start' });
     }
   }, []);
 

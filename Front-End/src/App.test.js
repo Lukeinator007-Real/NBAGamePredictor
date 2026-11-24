@@ -917,3 +917,50 @@ describe('the picker gives a reader something to choose on', () => {
     expect(options.map((o) => o.textContent).join(' ')).not.toMatch(/rated \d/);
   });
 });
+
+describe('a failure that did not come from this API', () => {
+  /**
+   * The case the browser check found. With the backend stopped, the dev
+   * server's proxy answers the prediction request itself with a 500 and a
+   * non-JSON body, and the page said "The prediction service refused the
+   * request (status 500)". Nothing refused anything: the service was not
+   * running. Every refusal this API makes carries a typed JSON body, which
+   * the stress test confirmed across 168 malformed requests on every route,
+   * so a non-JSON failure provably came from something in between.
+   */
+  test('a non-JSON failure is not reported as a refusal', async () => {
+    global.fetch = jest.fn((url) => {
+      if (String(url).includes('/api/teams')) {
+        return Promise.resolve({ ok: true, status: 200,
+                                 json: () => Promise.resolve(TEAMS_BODY) });
+      }
+      return Promise.resolve({
+        ok: false,
+        status: 500,
+        json: () => Promise.reject(new SyntaxError('Unexpected token < in JSON')),
+      });
+    });
+    render(<App />);
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/did not come from the API at all/);
+    expect(alert).toHaveTextContent(/the backend is not running/);
+    expect(alert).not.toHaveTextContent(/refused the request/);
+  });
+
+  test('a typed refusal is still reported in the service\'s own words', async () => {
+    global.fetch = jest.fn((url) => {
+      if (String(url).includes('/api/teams')) {
+        return Promise.resolve({ ok: true, status: 200,
+                                 json: () => Promise.resolve(TEAMS_BODY) });
+      }
+      return Promise.resolve({
+        ok: false,
+        status: 400,
+        json: () => Promise.resolve({ error: { code: 'BadRequest',
+                                               message: 'gameDate carries a time zone' } }),
+      });
+    });
+    render(<App />);
+    expect(await screen.findByText(/gameDate carries a time zone/)).toBeInTheDocument();
+  });
+});

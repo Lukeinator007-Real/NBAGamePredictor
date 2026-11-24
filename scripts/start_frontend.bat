@@ -87,42 +87,39 @@ if not exist "node_modules" (
     )
 )
 
-REM FAIL LOUDLY ON A PORT CLASH, rather than quietly on CORS.
+REM SAY SO WHEN PORT 3000 IS TAKEN, instead of printing a URL that is wrong.
 REM
 REM react-scripts assumes port 3000, and when something else holds 3000 it
-REM moves to the next free port without being asked. The API's CORS allowlist
-REM does not contain that port, so every request from the page is then blocked
-REM by the browser and the app looks like a backend that is not running. That
-REM happened for real on this laptop, twice in one day, and both times the
-REM first guess was that the API was down.
+REM moves to the next free port without being asked. That used to break the app
+REM outright: the API allowed localhost:3000 and localhost:5000 by name, so
+REM every request from the moved page was blocked by the browser and the whole
+REM thing looked like a backend that was not running. It happened for real on
+REM this laptop, twice in one day, and both times the first guess was wrong.
 REM
-REM So this stops here instead. One extra check at start costs a second and
-REM replaces a failure that is invisible in the interface.
+REM The API calls are relative now and the dev server proxies them, server
+REM side, so a moved port no longer breaks anything. What it still does is make
+REM every URL printed below wrong, which is its own small waste of somebody's
+REM afternoon. So this says what it found and lets the reader choose.
 netstat -ano | findstr /R /C:"LISTENING" | findstr /C:":3000 " >nul 2>&1
 if %errorlevel% equ 0 (
     echo.
-    echo ERROR: something is already listening on port 3000.
+    echo NOTE: something is already listening on port 3000.
     echo.
-    echo react-scripts would start on a DIFFERENT port, and the API only allows
-    echo localhost:3000 and localhost:5000 by name, so every request from the page
-    echo would be blocked by the browser and the app would look like a backend
-    echo that is not running.
+    echo react-scripts will offer to start on a different port. The app will
+    echo still work there, because its API calls are relative and the dev server
+    echo proxies them to localhost:5000 from its own process, so the browser
+    echo never makes a cross-origin request and there is no CORS to get wrong.
+    echo The only thing that will be wrong is the address printed below.
     echo.
     echo Find what holds the port:
     echo   netstat -ano ^| findstr :3000
     echo   tasklist /fi "pid eq THE_PID_FROM_ABOVE"
     echo.
-    echo Then either stop it, or start both halves on other ports, naming the
-    echo page's origin to the API so the browser allows it:
-    echo   set PORT=3001
-    echo   set NBA_API_CORS_ORIGINS=http://localhost:3001
-    echo   (restart the backend with that variable set, then run this again)
+    echo Or choose the port yourself:  set PORT=3001
     echo.
-    echo A built bundle served by Flask itself has one origin, so it has neither
-    echo a port clash nor any CORS to get wrong.
+    echo A built bundle served by Flask itself has one origin and no dev server
+    echo at all: see docs\DEPLOYMENT.md.
     echo.
-    pause
-    exit /b 1
 )
 
 echo.

@@ -4,7 +4,18 @@ import { readCoverage } from '../lib/coverage';
 import { API_URL } from '../lib/apiBase';
 
 /** Routes already known to serve something else. Never probed for a record. */
-const KNOWN = ['/', '/api/health', '/api/model', '/api/teams', '/api/predict'];
+const KNOWN = ['/', '/api/routes', '/api/health', '/api/model', '/api/teams',
+  '/api/predict'];
+
+/**
+ * Where the service lists what it serves.
+ *
+ * This was '/'. Once Flask serves the built front end, '/' is the application
+ * itself and answers with HTML, so discovery needs a name under /api where a
+ * static file cannot take it. The API serves the identical body at both while
+ * no build is present, so this works against a bare-API deployment too.
+ */
+const ROUTES_PATH = '/api/routes';
 
 /**
  * Where the bucket-coverage artifact lives. One name, not a search: unlike the
@@ -100,7 +111,7 @@ export default function useModelInfo() {
           finish(found, true);
           return;
         }
-        const root = await getJson('/', controller.signal);
+        const root = await getJson(ROUTES_PATH, controller.signal);
         const candidates = advertisedPaths(root)
           .concat(FALLBACK_PATHS)
           .filter((p, i, all) => all.indexOf(p) === i)

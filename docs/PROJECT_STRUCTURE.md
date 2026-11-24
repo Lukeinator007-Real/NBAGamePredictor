@@ -20,14 +20,14 @@ quietly fall behind the tree again.
 <!-- docs-truth: dir Back-End/nba/replay = __init__.py, __main__.py, compare.py, defects.py, harness.py, leakguard.py, reconstruct.py, sampling.py -->
 <!-- docs-truth: dir Back-End/nba/experiments = __init__.py, features.py, guard.py, harness.py, inputs.py, paired.py, sweeps.py -->
 <!-- docs-truth: dir Back-End/config = data_schema.json, requirements-dev.txt, requirements-train.txt, requirements.txt, schema_config.json -->
-<!-- docs-truth: dir Front-End/public/assets = app-mark.svg -->
+<!-- docs-truth: dir Front-End/public/assets = app-mark.svg, og-card.png -->
 <!-- docs-truth: dir Front-End/src/hooks = useModelInfo.js, usePrediction.js, useTeams.js -->
 <!-- docs-truth: dir scripts = fix_npm_errors.bat, install_dependencies.bat, install_frontend_dependencies.bat, install_nodejs.bat, install_nodejs.ps1, refresh_path.bat, start_backend.bat, start_frontend.bat -->
 <!-- docs-truth: lines Back-End/nba/evaluate = 2036 -->
 <!-- docs-truth: lines Back-End/nba/replay = 2149 -->
 <!-- docs-truth: lines Back-End/nba/experiments = 1631 -->
-<!-- docs-truth: lines Back-End/nba = 18215 -->
-<!-- docs-truth: testmodules 45 -->
+<!-- docs-truth: lines Back-End/nba = 18431 -->
+<!-- docs-truth: testmodules 47 -->
 
 ## Root
 
@@ -241,15 +241,18 @@ Front-End/
 ├── public/
 │   ├── index.html
 │   ├── assets/app-mark.svg        the app icon. No league or club artwork ships here
+│   ├── assets/og-card.png         the link preview card, drawn by make_og_card.py
 │   └── manifest.json
 ├── package.json
 └── README.md                      the app's structure and the rules it is held to
 ```
 
 Started with `npm start` (create-react-app dev server, port 3000). `npm run build` produces a
-static bundle; nothing in the repository serves it, so the dev server is still the exercised
-path. `CI=true npx react-scripts build` is the gate the front end is held to, because `CI`
-turns ESLint warnings into failures.
+static bundle, and `Back-End/api/app.py` serves it at `/` when `Front-End/build/index.html`
+exists, so one process on one origin is the deployable shape and the dev server is the
+development one. `"proxy"` in `package.json` points the dev server's unmatched requests at
+the API, so the browser talks to one origin in both. `CI=true npx react-scripts build` is the
+gate the front end is held to, because `CI` turns ESLint warnings into failures.
 
 ## scripts/
 
@@ -303,6 +306,8 @@ Front-End/src/
 - `Back-End/api/app.py`: Flask API.
 - `Back-End/nba/train/run_training.py`: training and promotion.
 - `Back-End/scripts/refresh_state.py`: rebuild feature stages, optionally retrain.
+- `Back-End/scripts/make_og_card.py`: redraw the link preview card. Needs Pillow,
+  which is in `config/requirements-dev.txt` and in nothing the API imports.
 - `python -m nba.evaluate`: rebuild `track_record.json` and `probability_intervals.json` for
   the `CURRENT` build. It writes unconditionally, so running it over a build that already
   carries a per-game record replaces that record with an aggregate reconstruction.

@@ -94,11 +94,13 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import numpy as np
 import pandas as pd
-from flask import Blueprint, Flask, jsonify, request
+from flask import (Blueprint, Flask, abort, jsonify, request,
+                   send_from_directory)
 from flask_cors import CORS
 from werkzeug.exceptions import HTTPException
 
 from nba import config
+from nba.api import gate
 from nba.api import ledger
 from nba.api import uncertainty
 from nba import release
@@ -175,6 +177,50 @@ MAX_CONTENT_BYTES = 64 * 1024
 #: permanent record and the value in the route decorator cannot drift apart.
 ROUTE_PREDICT = "/api/predict"
 ROUTE_PREDICT_BATCH = "/api/predict/batch"
+
+#: SERVING THE BUILT FRONT END FROM THIS PROCESS.
+#:
+#: The project ran on two origins: react-scripts on 3000 and this API on 5000.
+#: That costs a CORS allowlist, makes the app depend on a port being free on
+#: whatever machine it runs on (a clash moves the dev server and every request
+#: then fails on CORS, looking identical to a dead backend), and means the one
+#: shareable thing the product produces, a deep link, names a host nobody else
+#: can reach. One process on one origin removes all three at once, and the
+#: comment at DEFAULT_CORS_ORIGINS already anticipated it: port 5000 is in the
+#: allowlist because that "is where a built static bundle would be served
+#: from".
+#:
+#: Deep links are query strings, not paths, so `index.html` at "/" is the whole
+#: of it: there is no SPA path rewriting here and none is needed. A request for
+#: a path that is not a file in the build is a 404 in the ordinary typed JSON
+#: shape, NOT index.html, because answering every unknown path with the app
+#: would turn a mistyped API call into a 200 full of HTML, which is the exact
+#: failure the front end's "answered, but not readable JSON" message exists for.
+#:
+#: Nothing is served until a build exists. With no `index.html` on disk this
+#: process is the JSON API it has always been, "/" included, so a bare-API
+#: deployment and the whole test suite are unaffected by the presence of this
+#: code. NBA_STATIC_DIR overrides the location.
+STATIC_DIR_ENV = "NBA_STATIC_DIR"
+DEFAULT_STATIC_DIR = Path(__file__).resolve().parent.parent.parent / "Front-End" / "build"
+
+#: Files a browser asks for by name at the root of a CRA build. Everything else
+#: it needs lives under /static/ or /assets/ and is covered by the path rule.
+ROOT_ASSET_NAMES = ("favicon.ico", "manifest.json", "robots.txt", "asset-manifest.json")
+
+
+def _static_root():
+    """The directory holding a built front end, or None when there is none.
+
+    Resolved per request rather than at import so that a test, or a restart
+    after `npm run build`, does not need a new process to see it.
+    """
+    raw = os.environ.get(STATIC_DIR_ENV, "").strip()
+    try:
+        root = Path(raw) if raw else DEFAULT_STATIC_DIR
+        return root if (root / "index.html").is_file() else None
+    except OSError:
+        return None
 
 #: CORS allowlist. This is a LOCAL app: the API binds 127.0.0.1 and holds no
 #: credential, cookie or private datum, so the old bare CORS(app) was not a
@@ -417,7 +463,7 @@ def validate_bundle_at_startup(strict=None):
 def _handle_404(e):
     return _err("NotFound",
                 "no such endpoint: " + request.method + " " + request.path
-                + ". See / for the route list.", 404)
+                + ". See /api/routes for the route list.", 404)
 
 
 @api.app_errorhandler(405)
@@ -1214,12 +1260,11 @@ def coverage():
                                     _artifact_include()))
 
 
-@api.route("/", methods=["GET"])
-def root():
+def _route_list():
     # Methods are listed, not just paths: a client discovering the API here had
     # no way to learn that /api/predict is POST-only except by receiving an
     # HTML 405. This is the cheapest API documentation there is.
-    return _emit({"service": "NBA Game Predictor API",
+    return {"service": "NBA Game Predictor API",
                     "endpoints": ["/api/health", "/api/model", "/api/teams",
                                   "/api/predict", "/api/predict/batch",
                                   "/api/track-record", "/api/coverage"],
@@ -1247,7 +1292,146 @@ def root():
                                   "available=false when it does not")},
                     ],
                     "max_content_bytes": MAX_CONTENT_BYTES,
-                    "max_batch_matchups": MAX_BATCH_MATCHUPS})
+                    "max_batch_matchups": MAX_BATCH_MATCHUPS}
+
+
+@api.route("/api/routes", methods=["GET"])
+def route_list():
+    """The route list, at a name that cannot be taken by a static file.
+
+    "/" served this and the front end read it to discover optional endpoints.
+    Once "/" can be the application itself, discovery needs a home of its own,
+    and under /api is the only place it cannot collide with a built asset. "/"
+    still answers with exactly this body when no build is present, so the two
+    can never describe different services: both call this function.
+    """
+    return _emit(_route_list())
+
+
+@api.route("/", methods=["GET"])
+def root():
+    root_dir = _static_root()
+    if root_dir is None:
+        return _emit(_route_list())
+    return send_from_directory(str(root_dir), "index.html")
+
+
+#: The ONE rate limiter for this process. Module level, not per application,
+#: because the thing being bounded is this process's own work and a second
+#: application object built by a test must not quietly get a second allowance.
+RATE_LIMITER = gate.RateLimiter()
+
+
+def _request_cost():
+    """What this request costs the rate limit.
+
+    A batch is charged for the matchups it asks for rather than counted as one
+    request. 32 matchups is 625 KB and about 116 ms of work, and a limit on
+    request COUNT that prices that the same as a 19.8 KB single prediction
+    bounds the wrong quantity, which is the amplification the report named.
+    Read from the body WITHOUT parsing it as JSON here, because parsing before
+    the limiter has spoken is work an unfriendly caller gets for free: the
+    content length is a sound upper bound on item count and costs nothing.
+    """
+    if request.path != ROUTE_PREDICT_BATCH:
+        return 1
+    # Roughly 60 bytes is the smallest an item can be. The cap is the ceiling.
+    length = request.content_length or 0
+    return max(1, min(MAX_BATCH_MATCHUPS, int(length // 60) or 1))
+
+
+def _install_gate(flask_app):
+    """The password and the rate limit, both no-ops unless configured.
+
+    One before_request, so there is one place that decides whether a request
+    is answered at all, and it runs before any route, any bundle load and any
+    body parse.
+    """
+
+    @flask_app.before_request
+    def _gate():                       # noqa: ANN202  (Flask hook)
+        if request.method == "OPTIONS":
+            # The browser's preflight carries no credentials by definition, so
+            # refusing it would make the password break CORS rather than
+            # protect anything. It reveals nothing: the response is a header
+            # set, and the request it precedes is still gated.
+            return None
+        if not gate.check_password(request.headers.get("Authorization")):
+            response, status = _err(
+                "Unauthorized",
+                "this instance is password protected. Send HTTP Basic "
+                "credentials, or open it in a browser and enter them when "
+                "prompted.", 401)
+            response.headers["WWW-Authenticate"] = (
+                'Basic realm="' + gate.REALM + '", charset="UTF-8"')
+            return response, status
+        allowed, retry_after = RATE_LIMITER.check(
+            gate.client_key(request.remote_addr,
+                            request.headers.get("X-Forwarded-For")),
+            _request_cost())
+        if not allowed:
+            response, status = _err(
+                "RateLimited",
+                "too many requests from this address. The limit is "
+                + str(RATE_LIMITER.limit()) + " per minute, and a batch counts "
+                "for the matchups it carries. Try again in "
+                + str(retry_after) + " seconds.", 429)
+            response.headers["Retry-After"] = str(retry_after)
+            return response, status
+        return None
+
+
+def _serve_asset(relative):
+    """One file out of the built front end, or an ordinary typed 404.
+
+    Deliberately NOT a catch-all that returns index.html. A path that is not a
+    file in the build is a 404, so a mistyped API call stays a typed JSON
+    refusal instead of becoming 200 with a page of HTML in it, which is exactly
+    the failure the front end's "answered, but the answer was not readable
+    JSON" message had to be written for.
+    """
+    root_dir = _static_root()
+    if root_dir is None:
+        abort(404)
+    try:
+        # send_from_directory refuses to escape the directory; this is the
+        # existence check, so a miss is OUR typed 404 and not Werkzeug's page.
+        if not (root_dir / relative).is_file():
+            abort(404)
+    except (OSError, ValueError):
+        abort(404)
+    return send_from_directory(str(root_dir), relative)
+
+
+#: THE RULES ARE EXPLICIT, AND THERE IS NO "/<path:anything>".
+#:
+#: A catch-all rule matches the PATH before the method is considered, so
+#: registering one took GET /api/predict away from the 405 handler and answered
+#: it with a 404 instead. The API's contract is that a wrong method on a real
+#: route says so and lists the methods that work, and a static handler must not
+#: be able to quietly cost it that. Naming the three shapes a CRA build
+#: actually serves also means a file dropped into the build directory cannot
+#: shadow a route or be fetched by guessing its name.
+@api.route("/static/<path:asset>", methods=["GET"])
+def static_bundle(asset):
+    return _serve_asset("static/" + asset)
+
+
+@api.route("/assets/<path:asset>", methods=["GET"])
+def static_assets(asset):
+    return _serve_asset("assets/" + asset)
+
+
+def _root_asset_view(name):
+    def view():
+        return _serve_asset(name)
+    return view
+
+
+for _asset_name in ROOT_ASSET_NAMES:
+    api.add_url_rule("/" + _asset_name,
+                     "root_asset_" + _asset_name.replace(".", "_"),
+                     _root_asset_view(_asset_name), methods=["GET"])
 
 
 def create_app(validate=True, strict_startup=None, max_content_bytes=None):
@@ -1264,7 +1448,17 @@ def create_app(validate=True, strict_startup=None, max_content_bytes=None):
     a broken bundle, report itself healthy to a supervisor, and surface the
     mismatch as a 503 on some user first click.
     """
-    flask_app = Flask("api.app")
+    # static_folder=None, so Flask registers NO rule of its own.
+    #
+    # Flask's default is a `/static/<path:filename>` rule serving `api/static`,
+    # a directory that does not exist in this project and never has. It is
+    # registered on the application before any blueprint, so it won. A built
+    # front end puts its JavaScript and CSS under /static/, every request for
+    # them reached Flask's rule, and every one of them 404ed against an empty
+    # directory: the page loaded and the application never started. Turning the
+    # default off leaves exactly one owner of that prefix, which is the
+    # blueprint rule above that serves the build.
+    flask_app = Flask("api.app", static_folder=None)
     flask_app.config["MAX_CONTENT_LENGTH"] = (
         MAX_CONTENT_BYTES if max_content_bytes is None else int(max_content_bytes))
 
@@ -1279,6 +1473,7 @@ def create_app(validate=True, strict_startup=None, max_content_bytes=None):
     flask_app.json.allow_nan = False
 
     _install_cors(flask_app)
+    _install_gate(flask_app)
     flask_app.register_blueprint(api)
     if validate:
         validate_bundle_at_startup(strict=strict_startup)

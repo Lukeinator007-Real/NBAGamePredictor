@@ -18,13 +18,36 @@
       name="description"
       content="NBA win probabilities with the reasoning shown: the factors behind each pick, the rotation it assumes, and how well the model scores on games it never saw. It has no injury or lineup news in it, and nothing here is betting advice."
     />
+    <!--
+      og:url and og:image, driven by configuration rather than a hardcoded
+      host. PUBLIC_URL is create-react-app's own build-time setting and is
+      always defined, so there is no half-substituted token left in the markup
+      when nobody has set it; a deployment sets it to the real origin:
+
+        PUBLIC_URL=https://example.invalid npm run build
+
+      Unset, which is every build made so far, these resolve to "/" and
+      "/assets/og-card.png". A previewer that will not take a relative og:image
+      falls back to a text card, which is what this page had before, so the
+      unconfigured case is no worse than the old one and the configured case
+      previews properly. docs/DEPLOYMENT.md names the variable.
+
+      The card itself carries the caveat, because a preview is read by people
+      who never open the page: Back-End/scripts/make_og_card.py draws it from
+      the app's own mark and redraws it if the words change. No league or club
+      artwork is in it, for the same reason none is in the application.
+    -->
+    <meta property="og:url" content="%PUBLIC_URL%/" />
+    <meta property="og:image" content="%PUBLIC_URL%/assets/og-card.png" />
+    <meta property="og:image:alt" content="NBA Game Predictor: calibrated win probability with the reasoning shown. Nothing here is betting advice." />
+    <meta name="twitter:image" content="%PUBLIC_URL%/assets/og-card.png" />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="NBA Game Predictor" />
     <meta
       property="og:description"
       content="NBA win probabilities with the reasoning shown. It has no injury or lineup news in it, and nothing here is betting advice."
     />
-    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="NBA Game Predictor" />
     <meta
       name="twitter:description"

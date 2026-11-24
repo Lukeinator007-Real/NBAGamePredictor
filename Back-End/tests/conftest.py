@@ -78,6 +78,22 @@ os.environ.setdefault("NBA_API_EAGER_BUNDLE", "0")
 # per test, pointed at a tmp_path.
 os.environ.setdefault("NBA_PREDICTION_LEDGER", "0")
 
+# The built front end is NOT served to the suite, and this is the suite saying
+# so in one visible line.
+#
+# `api/app.py` serves `Front-End/build` at "/" when that directory holds an
+# `index.html`, and falls back to the JSON route list when it does not. Both
+# branches are real and both are tested, but which one a given machine takes
+# must not depend on whether somebody has run `npm run build` in this checkout:
+# `Front-End/build` is gitignored, so it exists on a developer's laptop and not
+# on a CI runner, and without this line the same suite would assert two
+# different things in the two places. Pointed at a directory inside the test
+# tree that holds no index.html, so _static_root() returns None. The static
+# tests in tests/test_api_static.py set the variable themselves, per test,
+# pointed at a tmp_path they build.
+os.environ.setdefault("NBA_STATIC_DIR",
+                      str(Path(__file__).resolve().parent / "fixtures" / "no_static_build"))
+
 
 # --------------------------------------------------------------------------
 # The tally.
