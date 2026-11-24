@@ -6,8 +6,11 @@ NBA game-outcome predictor: a calibrated win probability with the reasoning show
 pipeline plus Flask API in `Back-End/`, React 19 and MUI front end in `Front-End/`.
 
 **Run it.** Two terminals, backend first: `scripts\start_backend.bat` binds 127.0.0.1:5000,
-`scripts\start_frontend.bat` opens localhost:3000. Tests: `.venv\Scripts\python.exe -m pytest -q`
-from `Back-End`, `npx react-scripts test --watchAll=false` from `Front-End`.
+`scripts\start_frontend.bat` opens localhost:3000. Or ONE terminal: `npm run build` in
+`Front-End`, then the backend alone, and the whole app is at 127.0.0.1:5000. The dev server
+proxies `/api` to 5000, so the front end works on any port and there is no CORS to configure
+either way. Tests: `.venv\Scripts\python.exe -m pytest -q` from `Back-End`,
+`npx react-scripts test --watchAll=false` from `Front-End`.
 
 **Where things live.** `Back-End/nba/` is the package (features, train, evaluate, replay,
 experiments, api); `api/app.py` and `nba/api/routes/` are the API; `Back-End/artifacts/<build>/`
@@ -18,13 +21,19 @@ ledger, one JSON row per answer, gitignored. `Back-End/data/schedule/` is where 
 league schedule CSV is placed BY HAND, read only, gitignored, and empty today. Detail is in `docs/`, above all
 `HOLDOUT-LEDGER.md` and `DATA-PROVENANCE.md`.
 
-**Current state.** Nothing is deployed: private GitHub repo, runs only on this laptop on two
-localhost ports. Build `20261119T003555Z_specc08071dc`, holdout accuracy 0.6574 over 4,913
+**Current state.** Nothing is deployed, and nothing has been put on the public internet:
+private GitHub repo, runs on this laptop. It is now DEPLOYABLE, which is a different claim
+and the one `docs/DEPLOYMENT.md` makes: Flask serves `Front-End/build` at `/` when a build
+exists, so one process on one origin is the shape, and an optional password and rate limit
+(`NBA_API_PASSWORD`, `NBA_API_RATE_LIMIT`, both OFF unless set) are there for when it is.
+The page opens on a worked example, Boston at home to Denver, fetched live rather than
+canned. Build `20261119T003555Z_specc08071dc`, holdout accuracy 0.6574 over 4,913
 games, log loss 0.6176, AUC 0.7082, pooled ECE 0.0129 (0.0159 to 0.0474 per season). The data
-snapshot ends 2025-12-07, about a year stale, and the app says so. 995 backend and 334
-front-end tests pass; 970 execute CI-shaped. Every prediction served is now recorded.
-A league schedule can now be read and joined, but the serving path does not consult it:
-`NBA_SCHEDULE_SERVING` is off, so no answer has changed.
+snapshot ends 2025-12-07, about a year stale, and the app says so on the first screen now
+rather than only after two choices. 1,035 backend and 371 front-end tests pass; 1,010 execute
+CI-shaped. Every prediction served is recorded. A league schedule can be read and joined, but
+the serving path does not consult it: `NBA_SCHEDULE_SERVING` is off, so no answer has
+changed.
 
 **Standing rules.** No em dashes or double hyphens as punctuation. Never write to `data/raw`
 or `data/processed` (`nba/paths.py` enforces it); read freely. Never move, rename or delete
@@ -38,15 +47,21 @@ dollars, and no review panels unless asked.
 
 **Traps.** PowerShell 5.1 has no `&&`, use `;`. Use `Back-End\.venv\Scripts\python.exe` by
 absolute path; the global interpreter has no pytest. A stale API process keeps port 5000 and
-silently serves the OLD build, so check `/api/health` `build_id` first. After any retrain run
+silently serves the OLD build, so check `/api/health` `build_id` first. Flask is built with
+`static_folder=None`: its default `/static` rule serves `api/static`, which does not exist,
+and it beats the blueprint, so putting it back 404s every file in the built bundle while the
+page still loads. `Front-End/build` is gitignored, so the suite pins `NBA_STATIC_DIR` at an
+empty directory in `conftest.py` and the same assertions hold with or without a local build. After any retrain run
 `Back-End/scripts/gen_sample_prediction.py`. Test counts differ local vs CI; measure with
 `git archive HEAD` into a clean dir. `paired.py` needs `lower_is_better=False` for accuracy
 and AUC.
 
-**Next steps.** Read `docs/reviews/2026-11-23/STRESS-TEST.md` first: it ranks what a
-stranger hits, and its Q3 is the smallest honest path to one reachable URL.
-Section 9 of `docs/reviews/2026-11-19/SUMMARY.md`, items 1, 2 and 4 now
-closed. Item 3 is half done: the schedule store, its join keys and the honest rest taxonomy
+**Next steps.** Groups A, B and C of `docs/reviews/2026-11-23/STRESS-TEST.md` are done, so
+what is left of that report is group D, the page recording what the project refused to ship
+(its Q2, and item 12 of the round 2 review), which is a piece of writing rather than code and
+is the strongest argument in the repository. Before any public URL, answer the licensing
+question in `docs/DEPLOYMENT.md`. Section 9 of `docs/reviews/2026-11-19/SUMMARY.md`,
+items 1, 2, 4, 5 and 7 now closed. Item 3 is half done: the schedule store, its join keys and the honest rest taxonomy
 landed, gated off. What is left, in order: a reader for a fetched source; then the data
 refresh, which is its OWN chunk and needs a pre-registered `docs/HOLDOUT-LEDGER.md` entry
 written before the code, because it changes a training input and a retrain moves figures
@@ -57,6 +72,24 @@ latent and the refresh is what wakes it. Read it before starting that chunk.
 ---
 
 ## Log
+
+### 2026-11-24 (groups A, B and C of the stress test: it opens on a result, at one origin)
+Three commits. A: the landing page could not notice the API was down, because the pickers
+fill themselves from a static import, so it now asks `/api/teams` for the same 30 teams,
+shows the prediction path's own banner and Try again when that fails, and puts the record and
+the rating rank in the picker. The report's F1 says the dropdown opens empty; it does not,
+and a test now pins 30 options with the service down, so the measurement was taken before the
+menu opened and the real fault is worse: a page that looks healthy. B: the page opens on
+Boston at home to Denver, fetched live down the ordinary serving path with no canned number
+anywhere, so the first paint is a probability, the factor bars, the staleness note and the
+calibration sentence; the disclaimer collapses with every word kept while "nothing here is
+betting advice" and the whole NCPG helpline stay unconditional and are now asserted VISIBLE
+rather than merely present; the calibration result and the worst misses are summarised on the
+result card, every figure read from the payload. C: the API base is relative, the dev server
+proxies `/api`, Flask serves the build at `/` with the route list moved to `/api/routes`, and
+an optional password and rate limit exist and are off. Verified in a browser at 5000 and at
+3001: F4's exact broken setup now works with no CORS at all. Backend 995 to 1,035, front end
+334 to 371. Nothing deployed, nothing pushed.
 
 ### 2026-11-23 (stress test and playtest: the app does not break, and does not show its work)
 One adversarial pass over the running app, reporting rather than fixing. 168 malformed API requests
