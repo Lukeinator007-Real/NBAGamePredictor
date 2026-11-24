@@ -308,6 +308,8 @@ Front-End/src/
 - `Back-End/scripts/refresh_state.py`: rebuild feature stages, optionally retrain.
 - `Back-End/scripts/make_og_card.py`: redraw the link preview card. Needs Pillow,
   which is in `config/requirements-dev.txt` and in nothing the API imports.
+- `Back-End/scripts/make_favicon.py`: redraw `Front-End/public/favicon.ico` from the
+  same mark as `Front-End/public/assets/app-mark.svg`, at six sizes. Needs Pillow too.
 - `python -m nba.evaluate`: rebuild `track_record.json` and `probability_intervals.json` for
   the `CURRENT` build. It writes unconditionally, so running it over a build that already
   carries a per-game record replaces that record with an aggregate reconstruction.

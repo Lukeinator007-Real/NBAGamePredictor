@@ -2,7 +2,17 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <!--
+      The SVG first, the .ico as the fallback, and BOTH are declared.
+      Only the SVG was linked, so a browser without SVG-favicon support,
+      Safari before 16.4 among them, ignored it and fetched /favicon.ico
+      by name instead. That worked, and until 2026-11-24 what it got was
+      the Create React App default: another project's logo, in the tab,
+      on exactly the browsers that could not read the real one. The .ico
+      is drawn from the same mark by Back-End/scripts/make_favicon.py.
+    -->
     <link rel="icon" href="%PUBLIC_URL%/assets/app-mark.svg" type="image/svg+xml" />
+    <link rel="icon" href="%PUBLIC_URL%/favicon.ico" sizes="16x16 32x32 48x48" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <!-- One per theme, so the browser chrome matches the page the reader gets. -->
     <meta name="theme-color" content="#F3F4F6" media="(prefers-color-scheme: light)" />
