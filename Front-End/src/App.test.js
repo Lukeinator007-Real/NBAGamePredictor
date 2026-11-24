@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import App from './App';
 import sample from './lib/samplePrediction';
 import { wholePercentPair } from './lib/predictionFields';
+import { allTeams } from './lib/teamColors';
 
 /**
  * The probability on screen, derived from the fixture instead of typed here.
@@ -22,16 +23,43 @@ const WHOLE = wholePercentPair(sample.probability.home, sample.probability.away)
 const HOME_PCT = `${WHOLE.home}%`;
 
 /**
+ * The team list as GET /api/teams answers it, for all 30 teams.
+ *
+ * Built from the same static table the pickers draw their names from, so this
+ * cannot fall behind the set of teams the app knows. The records and the ranks
+ * are made up, and that is the point: the app must print what the SERVICE
+ * said, so a figure a test can recognise has to come from here rather than
+ * from anything the front end could have invented on its own.
+ */
+const TEAMS_BODY = {
+  teams: allTeams().map((t, i) => ({
+    code: t.team,
+    team_id: 1610612737 + i,
+    full_name: t.full_name,
+    record: { w: 30 - i, l: i + 1 },
+    elo: 1600 - i,
+    elo_rank: i + 1,
+    talent: 1.5,
+  })),
+  as_of: '2025-12-07',
+};
+
+/**
  * A fetch that answers by path.
  *
- * The app asks the service for its model card and its coverage artifact on
- * mount, independently of any matchup, so a mock that answers everything with a
- * prediction payload no longer resembles the server. Only /api/predict gets the
- * body here; everything else 404s, which is the normal answer from a bundle
- * that predates those artifacts.
+ * The app asks the service for its model card, its coverage artifact and its
+ * team list on mount, independently of any matchup, so a mock that answers
+ * everything with a prediction payload no longer resembles the server.
+ * /api/predict gets the body here and /api/teams gets the list the real route
+ * always serves; everything else 404s, which is the normal answer from a
+ * bundle that predates those artifacts.
  */
 function mockFetchOnce(body, ok = true) {
   global.fetch = jest.fn((url, init) => {
+    if (String(url).includes('/api/teams')) {
+      return Promise.resolve({ ok: true, status: 200,
+                               json: () => Promise.resolve(TEAMS_BODY) });
+    }
     if (!String(url).includes('/api/predict')) {
       return Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) });
     }
@@ -109,9 +137,9 @@ test('picking both teams renders the verdict with its date', async () => {
   render(<App />);
 
   fireEvent.mouseDown(screen.getByRole('combobox', { name: /home team/i }));
-  fireEvent.click(screen.getByRole('option', { name: 'Boston Celtics' }));
+  fireEvent.click(screen.getByRole('option', { name: new RegExp('^Boston Celtics') }));
   fireEvent.mouseDown(screen.getByRole('combobox', { name: /away team/i }));
-  fireEvent.click(screen.getByRole('option', { name: 'Denver Nuggets' }));
+  fireEvent.click(screen.getByRole('option', { name: new RegExp('^Denver Nuggets') }));
 
   await waitFor(() => expect(predictCalls().length).toBeGreaterThan(0));
   expect(await screen.findByText(HOME_PCT)).toBeInTheDocument();
@@ -126,9 +154,9 @@ test('the tabs are wired to a panel', async () => {
   mockFetchOnce(sample);
   render(<App />);
   fireEvent.mouseDown(screen.getByRole('combobox', { name: /home team/i }));
-  fireEvent.click(screen.getByRole('option', { name: 'Boston Celtics' }));
+  fireEvent.click(screen.getByRole('option', { name: new RegExp('^Boston Celtics') }));
   fireEvent.mouseDown(screen.getByRole('combobox', { name: /away team/i }));
-  fireEvent.click(screen.getByRole('option', { name: 'Denver Nuggets' }));
+  fireEvent.click(screen.getByRole('option', { name: new RegExp('^Denver Nuggets') }));
 
   const why = await screen.findByRole('tab', { name: 'Why' });
   expect(why).toHaveAttribute('aria-controls', 'panel-0');
@@ -146,9 +174,9 @@ test('a fast response never shows the progress bar', async () => {
   mockFetchOnce(sample);
   render(<App />);
   fireEvent.mouseDown(screen.getByRole('combobox', { name: /home team/i }));
-  fireEvent.click(screen.getByRole('option', { name: 'Boston Celtics' }));
+  fireEvent.click(screen.getByRole('option', { name: new RegExp('^Boston Celtics') }));
   fireEvent.mouseDown(screen.getByRole('combobox', { name: /away team/i }));
-  fireEvent.click(screen.getByRole('option', { name: 'Denver Nuggets' }));
+  fireEvent.click(screen.getByRole('option', { name: new RegExp('^Denver Nuggets') }));
   await waitFor(() => expect(predictCalls().length).toBeGreaterThan(0));
   expect(screen.queryByRole('progressbar')).toBeNull();
 });
@@ -158,6 +186,10 @@ const clone = (x) => JSON.parse(JSON.stringify(x));
 /** A fetch whose behaviour the test can change between calls. */
 function mockFetchControlled(state) {
   global.fetch = jest.fn((url) => {
+    if (String(url).includes('/api/teams')) {
+      return Promise.resolve({ ok: true, status: 200,
+                               json: () => Promise.resolve(TEAMS_BODY) });
+    }
     if (!String(url).includes('/api/predict')) {
       return Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) });
     }
@@ -168,9 +200,9 @@ function mockFetchControlled(state) {
 
 function pickBosDen() {
   fireEvent.mouseDown(screen.getByRole('combobox', { name: /home team/i }));
-  fireEvent.click(screen.getByRole('option', { name: 'Boston Celtics' }));
+  fireEvent.click(screen.getByRole('option', { name: new RegExp('^Boston Celtics') }));
   fireEvent.mouseDown(screen.getByRole('combobox', { name: /away team/i }));
-  fireEvent.click(screen.getByRole('option', { name: 'Denver Nuggets' }));
+  fireEvent.click(screen.getByRole('option', { name: new RegExp('^Denver Nuggets') }));
 }
 
 /** The sample with enough home players to reach the four-absence cap. */
@@ -234,7 +266,7 @@ describe('a stale prediction cannot sit under a different matchup', () => {
 
     state.fail = true;
     fireEvent.mouseDown(screen.getByRole('combobox', { name: /home team/i }));
-    fireEvent.click(screen.getByRole('option', { name: 'Atlanta Hawks' }));
+    fireEvent.click(screen.getByRole('option', { name: new RegExp('^Atlanta Hawks') }));
 
     await waitFor(() => expect(screen.queryByText(HOME_PCT)).toBeNull());
     expect(screen.getByText(/Could not reach the prediction service/)).toBeInTheDocument();
@@ -316,7 +348,7 @@ describe('changing a team says so rather than silently discarding the overrides'
     await screen.findByText(/What-if scenario/);
 
     fireEvent.mouseDown(screen.getByRole('combobox', { name: /home team/i }));
-    fireEvent.click(screen.getByRole('option', { name: 'Atlanta Hawks' }));
+    fireEvent.click(screen.getByRole('option', { name: new RegExp('^Atlanta Hawks') }));
 
     await waitFor(() => {
       const spoken = screen.getAllByRole('status').map((r) => r.textContent).join(' | ');
@@ -451,6 +483,10 @@ describe('a failed request can be retried from the page', () => {
   test('the retry asks again and the answer replaces the error', async () => {
     let asked = 0;
     global.fetch = jest.fn((url) => {
+      if (String(url).includes('/api/teams')) {
+        return Promise.resolve({ ok: true, status: 200,
+                                 json: () => Promise.resolve(TEAMS_BODY) });
+      }
       if (!String(url).includes('/api/predict')) {
         return Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) });
       }
@@ -705,5 +741,94 @@ describe('a team is one colour everywhere', () => {
       .toBe(asRgb(homeFill));
     expect(window.getComputedStyle(screen.getByText('DEN', { selector: 'div' })).backgroundColor)
       .toBe(asRgb(awayFill));
+  });
+});
+
+describe('the landing page notices that the service is down', () => {
+  /**
+   * THE DEFECT. The team names in the pickers are a static import, so with the
+   * backend stopped, which is the exact order a stranger starts things in, the
+   * landing page rendered its header, its disclaimer and both pickers filled
+   * with all 30 teams and showed no error of any kind. A regex for
+   * "could not reach|unavailable|error|offline" over the whole rendered body
+   * returned false. Nothing on the page was asking the service anything that
+   * it would admit had failed, so the page looked healthy against a service
+   * that was not running, and a visitor concluded the app was broken rather
+   * than that one process was down.
+   */
+  test('an unreachable service is reported before any team is picked', async () => {
+    global.fetch = jest.fn(() => Promise.reject(new TypeError('Failed to fetch')));
+    render(<App />);
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/Could not reach the prediction service/);
+    expect(screen.getByRole('button', { name: /try again/i })).toBeInTheDocument();
+  });
+
+  test('a refusal from the team list is reported in the service\'s own words', async () => {
+    global.fetch = jest.fn((url) => {
+      if (String(url).includes('/api/teams')) {
+        return Promise.resolve({
+          ok: false,
+          status: 503,
+          json: () => Promise.resolve({ error: { code: 'ModelNotLoaded',
+                                                 message: 'the bundle could not be loaded' } }),
+        });
+      }
+      return Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) });
+    });
+    render(<App />);
+    expect(await screen.findByText(/the bundle could not be loaded/)).toBeInTheDocument();
+  });
+
+  test('Try again asks the service for the team list again', async () => {
+    let asked = 0;
+    global.fetch = jest.fn((url) => {
+      if (String(url).includes('/api/teams')) {
+        asked += 1;
+        if (asked === 1) return Promise.reject(new TypeError('Failed to fetch'));
+        return Promise.resolve({ ok: true, status: 200,
+                                 json: () => Promise.resolve(TEAMS_BODY) });
+      }
+      return Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) });
+    });
+    render(<App />);
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /try again/i }));
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+    expect(asked).toBe(2);
+  });
+
+  test('a healthy service produces no banner at all', async () => {
+    mockFetchOnce(sample);
+    render(<App />);
+    await waitFor(() => expect(global.fetch).toHaveBeenCalled());
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+});
+
+describe('the picker gives a reader something to choose on', () => {
+  test('the record and the rating rank come from the service, not from the client', async () => {
+    mockFetchOnce(sample);
+    render(<App />);
+    // Boston is the first team alphabetically after Atlanta and Brooklyn, so
+    // its row in the mocked list is the third. Read the figures out of the
+    // payload rather than typing them, so this pins that the page prints what
+    // the SERVICE said.
+    const bos = TEAMS_BODY.teams.find((t) => t.code === 'bos');
+    const expected = `${bos.record.w}-${bos.record.l}`;
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: /home team/i }));
+    const option = await screen.findByRole('option', { name: new RegExp('^Boston Celtics') });
+    expect(option).toHaveTextContent(expected);
+    expect(option).toHaveTextContent(`rated ${bos.elo_rank}`);
+  });
+
+  test('without the service the names still work and no figure is invented', async () => {
+    global.fetch = jest.fn(() => Promise.reject(new TypeError('Failed to fetch')));
+    render(<App />);
+    await screen.findByRole('alert');
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: /home team/i }));
+    const options = await screen.findAllByRole('option');
+    expect(options).toHaveLength(30);
+    expect(options.map((o) => o.textContent).join(' ')).not.toMatch(/rated \d/);
   });
 });

@@ -1,5 +1,5 @@
 import React, { useId } from 'react';
-import { Box, FormControl, InputLabel, MenuItem, Select } from '@mui/material';
+import { Box, FormControl, InputLabel, MenuItem, Select, Typography } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import { chartInk } from '../theme';
 import { allTeams, getTeam, onFillLabel, teamFill } from '../lib/teamColors';
@@ -12,8 +12,45 @@ import { allTeams, getTeam, onFillLabel, teamFill } from '../lib/teamColors';
  * options by reference and warned about an out-of-range value; it also made
  * `props.opTeam !== getTeam(...)` an identity comparison that filtered nothing
  * reliably. Comparing codes fixes both.
+ *
+ * WHY THE RECORD AND THE RANK ARE HERE
+ *
+ * This was 30 names in alphabetical order, so a reader who does not follow the
+ * NBA had nothing to choose on and no way to answer "is Denver better than
+ * Boston" except by inventing a matchup and reading the answer. `/api/teams`
+ * has served `record` and `elo_rank` for all 30 teams since the route existed
+ * and nothing asked for it.
+ *
+ * It says "rated" and not "ranked", and the rank is the Elo order the API
+ * sends, not a standings position. The two are different and a reader who
+ * takes one for the other will think the page is wrong. The sentence that says
+ * the win-loss record is not one of the model's inputs is NOT repeated here:
+ * it belongs beside the probability it explains, which is where the
+ * contradiction a reader notices actually appears.
  */
-export default function TeamPicker({ label, value, exclude, onChange, fill }) {
+
+/** One team's orientation line, "15-9 · rated 3rd", or '' when nothing is known. */
+export function teamContextLine(info) {
+  if (!info) return '';
+  const parts = [];
+  if (info.record) parts.push(info.record);
+  if (info.eloRank != null) parts.push(`rated ${ordinal(info.eloRank)}`);
+  return parts.join(' · ');
+}
+
+/** 1 to "1st", 2 to "2nd", and so on, for the 30 ranks this ever sees. */
+function ordinal(n) {
+  const v = Math.round(n);
+  const tens = v % 100;
+  if (tens >= 11 && tens <= 13) return `${v}th`;
+  const last = v % 10;
+  if (last === 1) return `${v}st`;
+  if (last === 2) return `${v}nd`;
+  if (last === 3) return `${v}rd`;
+  return `${v}th`;
+}
+
+export default function TeamPicker({ label, value, exclude, onChange, fill, info }) {
   const labelId = useId();
   const theme = useTheme();
   const surface = theme.palette.background.paper;
@@ -81,13 +118,40 @@ export default function TeamPicker({ label, value, exclude, onChange, fill }) {
         >
           {/* A disabled option announced as "unavailable" with no reason left
               the reader to work it out. Saying why costs four words. */}
-          {allTeams().map((t) => (
-            <MenuItem key={t.team} value={t.team} disabled={t.team === exclude}>
-              {t.team === exclude ? `${t.full_name} (picked on the other side)` : t.full_name}
-            </MenuItem>
-          ))}
+          {allTeams().map((t) => {
+            const context = teamContextLine((info || {})[t.team]);
+            return (
+              <MenuItem key={t.team} value={t.team} disabled={t.team === exclude}>
+                <Box sx={{ display: 'flex', alignItems: 'baseline', gap: 1,
+                           justifyContent: 'space-between', width: '100%' }}>
+                  <Box component="span">
+                    {t.team === exclude
+                      ? `${t.full_name} (picked on the other side)`
+                      : t.full_name}
+                  </Box>
+                  {/* Not aria-hidden. The record and the rank are the reason
+                      this is here at all, and hiding them from the accessible
+                      name would put the whole point of the change out of reach
+                      of the reader who has the least other way to get it. */}
+                  {context && (
+                    <Box component="span" sx={{ color: 'text.secondary', fontSize: '0.8125rem',
+                                                whiteSpace: 'nowrap' }}>
+                      {context}
+                    </Box>
+                  )}
+                </Box>
+              </MenuItem>
+            );
+          })}
         </Select>
       </FormControl>
+      {/* The same line for the team already chosen, so the orientation does not
+          vanish the moment the menu closes. */}
+      {value && teamContextLine((info || {})[String(value).toLowerCase()]) && (
+        <Typography variant="body2" sx={{ color: 'text.secondary' }}>
+          {teamContextLine((info || {})[String(value).toLowerCase()])}
+        </Typography>
+      )}
     </Box>
   );
 }

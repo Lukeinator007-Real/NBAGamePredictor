@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-
-const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000';
+import { API_URL, apiLabel, crossOriginNote } from '../lib/apiBase';
 
 /**
  * No debounce. The pickers are MUI Selects, so a choice is one discrete event,
@@ -133,8 +132,9 @@ export default function usePrediction(homeCode, awayCode, overrides, gameDate) {
       } catch (err) {
         if (err.name === 'AbortError') return;
         if (id !== seq.current) return;
-        setError(`Could not reach the prediction service at ${API_URL}. `
-          + 'Check that the backend is running and that it allows requests from this page.');
+        setError([`Could not reach the prediction service at ${apiLabel()}.`,
+          'Check that the backend is running and that it allows requests from this page.',
+          crossOriginNote()].filter(Boolean).join(' '));
         dropStale();
       } finally {
         if (id === seq.current) setLoading(false);

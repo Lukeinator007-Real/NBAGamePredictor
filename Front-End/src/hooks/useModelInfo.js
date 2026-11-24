@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react';
 import { readTrackRecord } from '../lib/trackRecord';
 import { readCoverage } from '../lib/coverage';
-
-const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000';
+import { API_URL } from '../lib/apiBase';
 
 /** Routes already known to serve something else. Never probed for a record. */
 const KNOWN = ['/', '/api/health', '/api/model', '/api/teams', '/api/predict'];

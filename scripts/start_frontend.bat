@@ -87,6 +87,44 @@ if not exist "node_modules" (
     )
 )
 
+REM FAIL LOUDLY ON A PORT CLASH, rather than quietly on CORS.
+REM
+REM react-scripts assumes port 3000, and when something else holds 3000 it
+REM moves to the next free port without being asked. The API's CORS allowlist
+REM does not contain that port, so every request from the page is then blocked
+REM by the browser and the app looks like a backend that is not running. That
+REM happened for real on this laptop, twice in one day, and both times the
+REM first guess was that the API was down.
+REM
+REM So this stops here instead. One extra check at start costs a second and
+REM replaces a failure that is invisible in the interface.
+netstat -ano | findstr /R /C:"LISTENING" | findstr /C:":3000 " >nul 2>&1
+if %errorlevel% equ 0 (
+    echo.
+    echo ERROR: something is already listening on port 3000.
+    echo.
+    echo react-scripts would start on a DIFFERENT port, and the API only allows
+    echo localhost:3000 and localhost:5000 by name, so every request from the page
+    echo would be blocked by the browser and the app would look like a backend
+    echo that is not running.
+    echo.
+    echo Find what holds the port:
+    echo   netstat -ano ^| findstr :3000
+    echo   tasklist /fi "pid eq THE_PID_FROM_ABOVE"
+    echo.
+    echo Then either stop it, or start both halves on other ports, naming the
+    echo page's origin to the API so the browser allows it:
+    echo   set PORT=3001
+    echo   set NBA_API_CORS_ORIGINS=http://localhost:3001
+    echo   (restart the backend with that variable set, then run this again)
+    echo.
+    echo A built bundle served by Flask itself has one origin, so it has neither
+    echo a port clash nor any CORS to get wrong.
+    echo.
+    pause
+    exit /b 1
+)
+
 echo.
 echo Starting React development server...
 echo The app will open automatically in your browser at http://localhost:3000

@@ -13,8 +13,10 @@ import ModelHonestyPanel from './components/ModelHonestyPanel';
 import ErrorBoundary from './components/ErrorBoundary';
 import CopySummaryButton from './components/CopySummaryButton';
 import WhatThisIs from './components/WhatThisIs';
+import ServiceErrorAlert from './components/ServiceErrorAlert';
 import usePrediction from './hooks/usePrediction';
 import useModelInfo from './hooks/useModelInfo';
+import useTeams from './hooks/useTeams';
 import BucketCheck from './components/BucketCheck';
 import { matchupColors } from './lib/teamColors';
 import {
@@ -111,6 +113,12 @@ export default function App() {
   // to do with a matchup, and two of the three are needed outside the tab that
   // used to own them.
   const { payloads, coverage } = useModelInfo();
+  // The 30 teams as the SERVING build sees them: the record and the rating
+  // rank for the pickers, and, more importantly, the one request the landing
+  // page makes that it is allowed to be visibly wrong about. The names in the
+  // pickers are a static import, so before this the page filled itself in
+  // completely against a backend that was not running and said nothing at all.
+  const { byCode: teamInfo, error: teamsError, refetch: refetchTeams } = useTeams();
 
   const prefersDark = useMediaQuery('(prefers-color-scheme: dark)');
   const theme = useMemo(() => buildTheme(prefersDark ? 'dark' : 'light'), [prefersDark]);
@@ -261,7 +269,8 @@ export default function App() {
             <Box sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center',
                        gap: { xs: 2, sm: 4 }, flexWrap: 'wrap' }}>
               <TeamPicker label="Home team" value={homeCode} exclude={awayCode}
-                          onChange={pickHome} fill={pickerFill('home', homeCode)} />
+                          onChange={pickHome} fill={pickerFill('home', homeCode)}
+                          info={teamInfo} />
               <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 1 }}>
                 <Typography variant="h6" component="p" sx={{ color: 'text.secondary' }}>vs</Typography>
                 <Button size="small" variant="outlined" onClick={swapSides}
@@ -270,7 +279,8 @@ export default function App() {
                 </Button>
               </Box>
               <TeamPicker label="Away team" value={awayCode} exclude={homeCode}
-                          onChange={pickAway} fill={pickerFill('away', awayCode)} />
+                          onChange={pickAway} fill={pickerFill('away', awayCode)}
+                          info={teamInfo} />
               <TipoffDatePicker value={gameDate} min={earliestDate} onChange={pickDate} />
             </Box>
             {notice && (
@@ -285,19 +295,18 @@ export default function App() {
           <Box sx={{ mb: showProgress ? 2 : 0 }}>
             {showProgress && <LinearProgress aria-label="Updating prediction" />}
           </Box>
-          {error && (
-            <Alert
-              severity="error"
-              sx={{ mb: 2 }}
-              action={(
-                <Button color="inherit" size="small" onClick={refetch}>
-                  Try again
-                </Button>
-              )}
-            >
-              {error}
-            </Alert>
-          )}
+          {/* ONE banner for one problem. A prediction that could not be
+              fetched and a team list that could not be fetched are the same
+              service being down, and showing both would read as two faults.
+              The prediction error wins when there is one, because it names the
+              question that went unanswered; the team-list error is what a
+              reader sees when nothing has been asked for yet, which is exactly
+              the cold landing state that used to look healthy. Try again
+              retries both, because either one may be the one that failed. */}
+          <ServiceErrorAlert
+            message={error || teamsError}
+            onRetry={() => { refetch(); refetchTeams(); }}
+          />
 
           {!homeCode || !awayCode ? (
             <Paper variant="outlined" sx={{ p: 4, textAlign: 'center' }}>
