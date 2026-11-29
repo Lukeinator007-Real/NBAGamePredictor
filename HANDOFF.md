@@ -21,8 +21,9 @@ ledger, one JSON row per answer, gitignored. `Back-End/data/schedule/` is where 
 league schedule CSV is placed BY HAND, read only, gitignored, and empty today. Detail is in `docs/`, above all
 `HOLDOUT-LEDGER.md` and `DATA-PROVENANCE.md`.
 
-**Current state.** Nothing is deployed, and nothing has been put on the public internet:
-private GitHub repo, runs on this laptop. It is now DEPLOYABLE, which is a different claim
+**Current state.** The GitHub repository is PUBLIC as of 2026-11-28, with the decision and its
+reasoning in section 6 of `docs/DATA-PROVENANCE.md`. Nothing is deployed and there is no URL:
+the application still runs on this laptop only. It is now DEPLOYABLE, which is a different claim
 and the one `docs/DEPLOYMENT.md` makes: Flask serves `Front-End/build` at `/` when a build
 exists, so one process on one origin is the shape, and an optional password and rate limit
 (`NBA_API_PASSWORD`, `NBA_API_RATE_LIMIT`, both OFF unless set) are there for when it is.
@@ -65,13 +66,35 @@ items 1, 2, 4, 5 and 7 now closed. Item 3 is half done: the schedule store, its 
 landed, gated off. What is left, in order: a reader for a fetched source; then the data
 refresh, which is its OWN chunk and needs a pre-registered `docs/HOLDOUT-LEDGER.md` entry
 written before the code, because it changes a training input and a retrain moves figures
-published outside this repo; then the slate screen over the finished batch route. Q6 of the
-review, whether the player layer carries forward in training as well as in serving, is still
-latent and the refresh is what wakes it. Read it before starting that chunk.
+published outside this repo; then the slate screen over the finished batch route. The refresh
+now costs more than it did: section 6.2 of `docs/DATA-PROVENANCE.md` rests the publication
+argument partly on this being a frozen snapshot that nothing updates, and 6.4 names a refresh
+as a change that makes that argument no longer the argument that was made. Refreshing is
+therefore a publication decision as well as a modelling one, and 6.4 asks for it to be settled
+before the code rather than after. Q6 of the review, whether the player layer carries forward
+in training as well as in serving, is still latent and the refresh is what wakes it. Read it
+before starting that chunk.
 
 ---
 
 ## Log
+
+### 2026-11-28 (the repository is public, after a verification pass that trusted no document)
+Verified rather than assumed: clean at `7c3b0ae` with `origin/main` identical after a fetch,
+1,035 backend and 371 front-end tests green with NOTHING skipped, `/api/health` serving the
+expected `20261119T003555Z_specc08071dc` from a freshly started process, and the landing page
+opening on a live Boston against Denver prediction. Then the visibility flip, after a
+pre-flight found no tracked secrets, no workflow secrets, and no raw, processed or ledger data
+among the 360 tracked files. An anonymous `ls-remote` with the credential helper disabled now
+resolves HEAD, so the repository is genuinely reachable without credentials. Two corrections
+to what the documents claimed: `waitress` 3.0.2 IS installed and pinned at line 20 of
+`Back-End/config/requirements.txt`, so the stated blocker on deploying behind a password is
+gone and only a host and the licensing question remain; and
+`Back-End/data/interim/elo_state.json` IS tracked, 2 KB of 30 derived Elo ratings, which 6.1
+of `docs/DATA-PROVENANCE.md` does not mention when it calls `data/interim` gitignored. Four
+commits had also reached `main` with no entry here, now covered by this one: the Create React
+App cleanup, the favicon, the README screenshot with its "what is unusual" section, and
+`7c3b0ae` recording the publication decision. Nothing was deployed and no model changed.
 
 ### 2026-11-24 (groups A, B and C of the stress test: it opens on a result, at one origin)
 Three commits. A: the landing page could not notice the API was down, because the pickers
