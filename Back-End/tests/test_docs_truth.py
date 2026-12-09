@@ -397,6 +397,11 @@ PATH_EXEMPT_PREFIXES = (
     "logs/", "Back-End/logs",
     # The virtual environment is per machine.
     "Back-End/.venv", ".venv/",
+    # The production front end bundle. `npm run build` writes it and .gitignore
+    # excludes it, so a fresh clone or a CI runner has none until someone builds
+    # it; conftest.py pins NBA_STATIC_DIR at an empty directory for the same
+    # reason. A document may say what Flask does with it when it exists.
+    "Front-End/build",
     # Git refs are not filesystem paths, and they contain a slash.
     "origin/", "refs/",
 )
