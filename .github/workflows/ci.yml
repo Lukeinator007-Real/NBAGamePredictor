@@ -157,7 +157,12 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          # 24: the Node this project is developed on, and the current LTS (20 left
+          # support in April 2026). Its npm 11 reads the lockfile the way the npm
+          # that wrote it does. npm 10 on Node 20 failed `npm ci` with "Missing:
+          # yaml@2.9.1 from lock file" over an optional peer of a tailwindcss
+          # dependency, which npm 11 does not require to be locked.
+          node-version: "24"
           cache: npm
           cache-dependency-path: Front-End/package-lock.json
 
